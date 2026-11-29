@@ -390,17 +390,30 @@ final class AdminApp
         return $this->signIn($name, $this->tr('Your password is set. You are signed in.'));
     }
 
-    /** The full URL of an invite or reset link. */
-    private function linkUrl(string $token): string
+    /**
+     * The full URL of an invite or reset link. Shown to the admin who made it, it may use the address of their own
+     * request. Emailed, it must come from the configured base_url: the request's Host header is chosen by whoever
+     * sends the request, so "forgot password" with a forged Host would email a valid link to their own domain.
+     */
+    private function linkUrl(string $token, bool $forEmail = false): ?string
     {
-        return rtrim($this->app->siteUrl($this->req), '/') . $this->self() . '?r=welcome&t=' . $token;
+        if ($forEmail && !$this->app->baseUrlConfigured()) {
+            return null;
+        }
+        $base = $forEmail ? rtrim((string) $this->app->config['base_url'], '/') : rtrim($this->app->siteUrl($this->req), '/');
+        return $base . $this->self() . '?r=welcome&t=' . $token;
     }
 
     /** Email an invite or reset link. @return bool false when the email could not be sent (the caller decides what to say) */
     private function sendLinkEmail(string $name, string $email, string $purpose, string $token, int $ttl): bool
     {
         $site = (string) $this->app->config['name'];
-        $url = $this->linkUrl($token);
+        $url = $this->linkUrl($token, true);
+        if ($url === null) {
+            // no site address yet (Settings → Site address): the admin gets the link to pass on, nobody gets an email
+            @file_put_contents($this->app->varDir . '/error.log', gmdate('c') . " $purpose link for $name not emailed: set the site address (base_url) first\n", FILE_APPEND | LOCK_EX);
+            return false;
+        }
         $hours = intdiv($ttl, 3600);
         // in the user's own admin language when they have one, else the site's
         $lang = $this->users()->prefs($name)->lang ?: $this->siteAdminLanguage() ?: 'en';
@@ -1814,7 +1827,7 @@ final class AdminApp
     /** Remember a fresh invite or reset link for the next page view only (like a new assistant token). */
     private function keepNewLink(string $name, string $token, string $purpose, ?string $emailedTo): void
     {
-        $this->session->set('new_link', ['name' => $name, 'url' => $this->linkUrl($token), 'purpose' => $purpose, 'emailed' => $emailedTo]);
+        $this->session->set('new_link', ['name' => $name, 'url' => (string) $this->linkUrl($token), 'purpose' => $purpose, 'emailed' => $emailedTo]);
     }
 
     /** @return array{name: string, url: string, purpose: string, emailed: ?string}|null */
