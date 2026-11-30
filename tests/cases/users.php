@@ -10,6 +10,7 @@ use Lou\App;
 use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\LouException;
+use Lou\Support\Fs;
 
 /** An AdminApp signed in as $user (or logged out), with an ArrayMailer catching invite and reset emails. */
 function users_admin(App $app, ?string $user, ?ArrayMailer $mailer = null, ?int $now = null): array
@@ -23,6 +24,13 @@ function users_admin(App $app, ?string $user, ?ArrayMailer $mailer = null, ?int 
     $integrations->useMailer($mailer ?? new ArrayMailer());
     $admin->useIntegrations($integrations);
     return [$admin, $session];
+}
+
+/** The same install with its site address saved (Settings), as the installer does: emailed links need it. */
+function users_with_address(App $app, string $url = 'https://www.pelda.hu'): App
+{
+    Fs::writeJson($app->varDir . '/settings.json', ['base_url' => $url] + $app->settings());
+    return new App($app->root);
 }
 
 /** The token from the welcome link in an email body or a page. */
@@ -111,6 +119,7 @@ test('users: the last administrator can\'t be demoted or removed, and nobody rem
 
 test('users: invites email a one-time link where the person chooses their own password and is signed in', function () {
     [, , $app] = admin_setup();
+    $app = users_with_address($app);
     $mailer = new ArrayMailer();
     [$admin, $session] = users_admin($app, 'bence', $mailer);
     $r = $admin->handle(admin_req('POST', 'user-invite', ['name' => 'Anna', 'email' => 'anna@pelda.hu', 'role' => 'contributor'], HTML));
@@ -156,6 +165,7 @@ test('users: reset links expire, replace older links, and are shown to the admin
 
 test('users: "forgot password" answers the same for every account and is rate limited', function () {
     [, , $app] = admin_setup();
+    $app = users_with_address($app);
     (new Users($app->varDir . '/users.json'))->setEmail('kliens', 'kliens@pelda.hu');
     $mailer = new ArrayMailer();
     [$guest] = users_admin($app, null, $mailer);
@@ -174,6 +184,30 @@ test('users: "forgot password" answers the same for every account and is rate li
     $guest->handle(admin_req('POST', 'forgot', ['user' => 'nobody'], HTML));
     check($guest->handle(admin_req('POST', 'forgot', ['user' => 'kliens'], HTML))->status === 429, '5 requests an hour per IP');
     contains($guest->handle(admin_req('GET', 'login', [], HTML))->body, 'r=forgot');
+});
+
+test('users: emailed links use the saved site address, never the Host header of the request', function () {
+    [, , $app] = admin_setup();
+    (new Users($app->varDir . '/users.json'))->setEmail('kliens', 'kliens@pelda.hu');
+    $mailer = new ArrayMailer();
+    // site address still the example.com placeholder: a forged Host must not end up in an email
+    [$guest] = users_admin($app, null, $mailer);
+    $r = $guest->handle(admin_req('POST', 'forgot', ['user' => 'kliens'], ['headers' => ['host' => 'attacker.example.net', 'accept' => 'text/html']]));
+    check($r->status === 200 && $mailer->sent === [], 'no reset email without a site address');
+    contains($r->body, 'If that account exists', 'the answer is the same');
+    contains((string) file_get_contents($app->varDir . '/error.log'), 'set the site address');
+    // an admin invite without a site address: no email, the admin gets the link to pass on
+    [$admin] = users_admin($app, 'bence', $mailer);
+    $admin->handle(admin_req('POST', 'user-invite', ['name' => 'anna', 'email' => 'anna@pelda.hu', 'role' => 'contributor'], HTML));
+    check($mailer->sent === [], 'no invite email without a site address');
+    contains($admin->handle(admin_req('GET', 'users', [], HTML))->body, 'r=welcome&amp;t=', 'the admin sees the link');
+
+    $app = users_with_address($app);
+    [$guest] = users_admin($app, null, $mailer);
+    $guest->handle(admin_req('POST', 'forgot', ['user' => 'kliens'], ['headers' => ['host' => 'attacker.example.net', 'accept' => 'text/html']]));
+    check(count($mailer->sent) === 1, 'emailed once the site address is set');
+    contains($mailer->sent[0]->text, 'https://www.pelda.hu/');
+    check(!str_contains($mailer->sent[0]->text, 'attacker'), 'the Host header is ignored');
 });
 
 test('users: failed logins are limited per account too, from any IP', function () {
