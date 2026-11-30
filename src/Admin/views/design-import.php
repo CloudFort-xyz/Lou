@@ -38,13 +38,18 @@ $labels = static fn (array $paths): array => array_map(fn ($p) => ChangeList::la
 <?php endif ?>
 <?php if ($deleted): ?>
   <h3><?= $t('Removed ({n})', ['n' => count($deleted)]) ?></h3>
-  <p class="muted"><?= $t('No longer in the zip since the last upload.') ?></p>
+  <p class="muted"><?= !empty($switched) ? $t('Not part of this theme.') : $t('No longer in the zip since the last upload.') ?></p>
   <ul><?php foreach ($labels($deleted) as $l): ?><li><?= $e($l) ?></li><?php endforeach ?></ul>
 <?php endif ?>
 <?php if ($skipped): ?>
   <h3><?= $t('Kept the server\'s version ({n})', ['n' => count($skipped)]) ?></h3>
   <p class="muted"><?= $t('These were changed on the server since the last upload (for example by an assistant), so the zip did not overwrite them. To take the zip\'s version anyway, change the file to match in the repository, or ask an assistant to.') ?></p>
   <ul><?php foreach ($labels($skipped) as $l): ?><li><?= $e($l) ?></li><?php endforeach ?></ul>
+<?php endif ?>
+<?php if (!empty($replaced)): ?>
+  <h3><?= $t('Replaced changes made on the server ({n})', ['n' => count($replaced)]) ?></h3>
+  <p class="muted"><?= $t('These files had been changed on the server since the last upload, for example by an assistant. Switching themes replaced them. If they are needed, History has the old versions once this is published.') ?></p>
+  <ul><?php foreach ($labels($replaced) as $l): ?><li><?= $e($l) ?></li><?php endforeach ?></ul>
 <?php endif ?>
 <?php if ($rejected): ?>
   <h3><?= $t('Refused by the safety checks ({n})', ['n' => count($rejected)]) ?></h3>
@@ -55,7 +60,7 @@ $labels = static fn (array $paths): array => array_map(fn ($p) => ChangeList::la
 <details class="tech">
   <summary><?= $t('Technical details') ?></summary>
   <?php if ($first && $n): ?><p><?= $t('This is the first design upload on this site, so every template and asset that differs from the zip is proposed, including any changed on the server. Check the diffs in Review before publishing.') ?></p><?php endif ?>
-  <?php foreach (['written' => $t->plain('Written'), 'deleted' => $t->plain('Deleted'), 'skipped' => $t->plain('Skipped (changed on the server)'), 'rejected' => $t->plain('Rejected')] as $key => $label):
+  <?php $replaced ??= []; foreach (['written' => $t->plain('Written'), 'deleted' => $t->plain('Deleted'), 'skipped' => $t->plain('Skipped (changed on the server)'), 'replaced' => $t->plain('Replaced (changed on the server)'), 'rejected' => $t->plain('Rejected')] as $key => $label):
       if (!$$key) continue; ?>
     <h4><?= $e($label) ?></h4>
     <ul><?php foreach ($$key as $f): ?><li><code><?= $e($f) ?></code></li><?php endforeach ?></ul>

@@ -90,6 +90,14 @@ If a client site lives in its own repository but the server can't pull it, open 
 - Nothing goes live directly. The changes land in your draft, and you submit, preview and publish them under **Review** as usual. Once published, they become the baseline for the next deploy.
 - The first time (on a site that started from a starter), every file that differs from the zip is proposed, so check the diffs in Review. A site installed from a client zip already has its baseline.
 
+Every uploaded zip is also kept under **Admin → Theme → Themes**, together with the theme that was in use before it. From there you can:
+
+- **Preview** a theme on the current content. Nothing changes on the site, in drafts or on staging. If the theme lacks a template some pages use, the preview lists those pages instead.
+- **Use this theme** to switch to it. The design becomes exactly that theme's, files changed on the server since the last upload included (the result page lists them), and the switch goes to Review like any other change.
+- **Delete** a theme you no longer need. The theme in use can't be deleted.
+
+Stored themes live in `var/themes/` and are not included in backups.
+
 ## For maintainers: publishing a release
 
 1. Once per project, run `php lou release-key`. It writes `src/Setup/release-key.pub` (commit it) and prints a secret key. Add that secret as the repository's Actions secret `LOU_SIGNING_KEY`. Keep no other copy, and never commit it.
