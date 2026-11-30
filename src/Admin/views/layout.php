@@ -34,7 +34,7 @@ $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
 <title><?= $e($title) ?> · <?= $e($siteName) ?> · Lou</title>
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
 </head>
-<body class="<?= $user ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>"<?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
+<body class="<?= $user ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>"<?= !empty($updateCheckDue) ? ' data-update-check' : '' ?><?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
 <?php if ($user): ?>
 <header class="topbar">
   <button class="topbar-toggle" type="button" id="menu-toggle" aria-controls="sidebar" aria-expanded="false"><?= $svg('menu') ?><span class="sr"><?= $t('Menu') ?></span></button>
@@ -55,11 +55,11 @@ $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
   <?php foreach ($menu as $item):
       if ($item === '-'): ?><li class="sep" role="separator"></li><?php continue; endif;
       $sub = $item['children']; ?>
-    <li<?= $sub ? ' class="has-sub' . ($item['open'] ? ' open' : '') . '"' : '' ?>><a href="<?= $self ?>?<?= $e($item['href']) ?>"<?= $item['current'] ? ' aria-current="page"' : '' ?>><?= $svg($item['icon']) ?><span><?= $e($item['label']) ?></span><?php if ($item['count']): ?><span class="count" title="<?= $t('{n} staged', ['n' => $item['count']]) ?>"><?= $item['count'] ?></span><?php endif ?></a>
+    <li<?= $sub ? ' class="has-sub' . ($item['open'] ? ' open' : '') . '"' : '' ?>><a href="<?= $self ?>?<?= $e($item['href']) ?>"<?= $item['current'] ? ' aria-current="page"' : '' ?>><?= $svg($item['icon']) ?><span><?= $e($item['label']) ?></span><?php if ($item['count']): ?><span class="count" title="<?= $e($item['title'] ?? '') ?>"><?= $item['count'] ?></span><?php endif ?></a>
     <?php if ($sub): ?>
       <ul class="sub" aria-label="<?= $e($item['label']) ?>">
       <?php foreach ($sub as $c): ?>
-        <li><a href="<?= $self ?>?<?= $e($c['href']) ?>"<?= $c['current'] ? ' aria-current="page"' : '' ?>><span><?= $e($c['label']) ?></span><?php if ($c['count']): ?><span class="count"><?= $c['count'] ?></span><?php endif ?></a></li>
+        <li><a href="<?= $self ?>?<?= $e($c['href']) ?>"<?= $c['current'] ? ' aria-current="page"' : '' ?>><span><?= $e($c['label']) ?></span><?php if ($c['count']): ?><span class="count" title="<?= $e($c['title'] ?? '') ?>"><?= $c['count'] ?></span><?php endif ?></a></li>
       <?php endforeach ?>
       </ul>
     <?php endif ?></li>

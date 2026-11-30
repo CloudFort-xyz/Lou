@@ -446,7 +446,7 @@ test('admin: the dashboard is the start screen and the side menu follows the rol
 test('admin: every screen renders inside the shell without inline styles or scripts', function () {
     [$admin, , $app] = admin_setup();
     $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => 'Shell']));
-    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'subscribers', 'assistants', 'redirects', 'builds', 'backups', 'settings', 'search-engines', 'share-links'] as $route) {
+    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'subscribers', 'assistants', 'redirects', 'builds', 'backups', 'settings', 'email', 'search-engines', 'share-links'] as $route) {
         $r = $admin->handle(admin_req('GET', $route, [], ['headers' => ['accept' => 'text/html']]));
         check($r->status === 200, "$route got {$r->status}");
         contains($r->body, 'class="sidebar"', "$route: no side menu");
@@ -460,15 +460,16 @@ test('admin: every screen renders inside the shell without inline styles or scri
 test('admin: SMTP settings are stored owner-only, the password is never shown and empty keeps it', function () {
     [$admin, , $app] = admin_setup();
     file_put_contents($app->envFile(), "<?php return ['smtp' => ['host' => 'old.example.hu', 'pass' => 'from-env']];");
-    $html = fn () => $admin->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]))->body;
+    $html = fn () => $admin->handle(admin_req('GET', 'email', [], ['headers' => ['accept' => 'text/html']]))->body;
     contains($html(), 'value="old.example.hu"');
+    check(!str_contains($admin->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]))->body, 'id="email"'), 'email has its own Settings sub-page');
     contains($html(), 'Currently read from <code>.env.php</code>');
     check(!str_contains($html(), 'from-env'), 'the .env.php password must not be echoed');
 
     $post = ['transport' => 'smtp', 'from' => 'web@pelda.hu', 'from_name' => "Példa\r\nBcc: x@evil.test", 'host' => 'Mail.Pelda.hu',
         'port' => '465', 'secure' => 'ssl', 'user' => 'web@pelda.hu', 'pass' => ' s3cret pass '];
     $r = $admin->handle(admin_req('POST', 'mail-settings', $post));
-    check($r->status === 303, $r->body);
+    check($r->status === 303 && str_ends_with((string) $r->headers['Location'], '?r=email&mail-saved=1'), 'saving returns to the Email page');
     $secrets = Fs::readJson($app->secretsFile());
     check($secrets['smtp'] === ['host' => 'mail.pelda.hu', 'port' => 465, 'user' => 'web@pelda.hu', 'pass' => ' s3cret pass ', 'secure' => 'ssl'], json_encode($secrets));
     check((fileperms($app->secretsFile()) & 0777) === 0600, 'secrets.json must be 0600, got ' . decoct(fileperms($app->secretsFile()) & 0777));
@@ -479,7 +480,7 @@ test('admin: SMTP settings are stored owner-only, the password is never shown an
     check(($fresh->config['mail']['transport'] ?? '') === 'smtp', 'transport overrides site/config.php');
     check(\Lou\Env::load($fresh)->get('smtp.host') === 'mail.pelda.hu', 'the admin values win over .env.php');
     $page = (new AdminApp($fresh, new Database($fresh->databaseFile()), new ArraySession(['user' => 'bence', 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
-        ->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]))->body;
+        ->handle(admin_req('GET', 'email', [], ['headers' => ['accept' => 'text/html']]))->body;
     check(!str_contains($page, 's3cret'), 'the saved password must never be echoed');
     contains($page, 'Saved. Leave empty to keep it');
 
