@@ -29,6 +29,7 @@ use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\Http\Response;
 use Lou\LouException;
+use Lou\Setup\Deployer;
 use Lou\Setup\DesignImport;
 use Lou\Setup\Updater;
 use Lou\Support\Fs;
@@ -143,6 +144,7 @@ final class AdminApp
         'POST update-upload'  => 'admin',
         'POST update-unsigned' => 'admin',
         'POST rebuild'        => 'admin',
+        'GET theme'           => 'admin',
         'POST design-upload'  => 'admin',
         'GET users'           => 'admin',
         'GET user'            => 'admin',
@@ -1614,6 +1616,35 @@ final class AdminApp
         return Response::redirect($this->self() . '?r=updates');
     }
 
+    // ---------------------------------------------------------------- theme
+
+    /**
+     * The site's theme (templates, styles, scripts, design images): what was last uploaded, whether an upload
+     * is still waiting for review, and the upload form. Updating Lou itself stays on the Updates page.
+     */
+    private function rGetTheme(): Response
+    {
+        $last = $this->db->run("SELECT at, actor, detail FROM audit_log WHERE action = 'design-upload' ORDER BY id DESC LIMIT 1")->fetch() ?: null;
+        if ($last) {
+            $last['name'] = preg_match('/^(.*): \d+ written,/s', (string) $last['detail'], $m) ? $m[1] : '';
+        }
+        $files = array_keys(Deployer::designHashes($this->app->siteDir));
+        // theme files among changed files (staging, the admin's draft); editor photos are content, not theme
+        $design = static fn (array $changed): int => count(array_filter($changed, static fn (string $p): bool =>
+            (bool) preg_match('#^(templates|assets)/#', $p) && !str_starts_with($p, 'assets/uploads/')));
+        $count = static fn (callable $f): int => count(array_filter($files, $f));
+        return $this->page($this->tr('Theme'), 'theme', [
+            'last'      => $last,
+            'themeStaged'  => $design(Workspace::staging($this->app)->changedFiles()),
+            'themeDrafted' => $design($this->draft()->changedFiles()),
+            'baseline'  => is_file($this->app->varDir . '/deploy-design.json'),
+            'templates' => $count(static fn (string $p): bool => str_starts_with($p, 'templates/')),
+            'code'      => $count(static fn (string $p): bool => str_starts_with($p, 'assets/') && (bool) preg_match('/\.(css|js|mjs)$/i', $p)),
+            'images'    => $count(static fn (string $p): bool => str_starts_with($p, 'assets/') && !preg_match('/\.(css|js|mjs)$/i', $p)),
+            'maxUpload' => (string) ini_get('upload_max_filesize'),
+        ]);
+    }
+
     /** A client site zip: its templates and assets go into the uploader's draft, then through Review. */
     private function rPostDesignUpload(): Response
     {
@@ -1630,7 +1661,7 @@ final class AdminApp
             . count($r['skipped']) . ' skipped, ' . count($r['rejected']) . ' rejected', $this->user());
         $r += ['name' => $name, 'submitted' => false, 'held' => null, 'ready' => false];
         if (!$r['written'] && !$r['deleted']) {
-            return $this->page($this->tr('Site design'), 'design-import', $r);
+            return $this->page($this->tr('Theme'), 'design-import', $r);
         }
         // Straight to staging when asked and the draft held nothing else, so the reviewer gets a ready preview.
         // Otherwise it waits in the draft, and the result page says why.
@@ -1657,7 +1688,7 @@ final class AdminApp
                 'changes' => $this->tr('{n} change|{n} changes', ['n' => count($r['written']) + count($r['deleted'])])])
                 . ($r['ready'] ? ' ' . $this->tr('Check the preview, then publish.') : ''));
         }
-        return $this->page($this->tr('Site design'), 'design-import', $r);
+        return $this->page($this->tr('Theme'), 'design-import', $r);
     }
 
     /** Rebuild the live site and previews with the code on disk (after an update). */

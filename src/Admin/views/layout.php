@@ -15,6 +15,7 @@ $menu = [
     // assistants are listed under Users: they are the site's other editors
     ['users', $t->plain('Users'), 'users', 'admin', ['user', 'assistants']],
     ['redirects', $t->plain('Redirects'), 'shuffle', 'admin'],
+    ['theme', $t->plain('Theme'), 'brush', 'admin', ['theme', 'design-upload']],
     ['builds', $t->plain('Builds'), 'layers', 'admin'],
     ['backups', $t->plain('Backups'), 'archive', 'admin'],
     ['updates', $t->plain('Updates'), 'download', 'admin'],
@@ -38,6 +39,7 @@ $icons = [
     'layers'  => '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/>',
     'archive' => '<rect x="3" y="4" width="18" height="4"/><path d="M5 8v12h14V8"/><path d="M10 12h4"/>',
     'gear'    => '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',
+    'brush'   => '<path d="M14.5 4.5l5 5L11 18l-5-5z"/><path d="M6 13c-2 0-3 1.5-3 3.5S2 20 2 20s3 .5 5-1 1.5-3 1.5-3"/>',
     'shield'  => '<path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6z"/>',
     'code'    => '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>',
     'download' => '<path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 19h16"/>',

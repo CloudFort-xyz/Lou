@@ -82,7 +82,7 @@ An install that is a Git checkout, or that `php lou deploy` copies code into fro
 
 ## Deploying a client site's design from a zip
 
-If a client site lives in its own repository but the server can't pull it, open **Admin → Updates → Site design from a zip** and upload the repository as a zip (GitHub: **Code → Download ZIP**), or any zip with a `site/` folder.
+If a client site lives in its own repository but the server can't pull it, open **Admin → Theme** and upload the repository as a zip (GitHub: **Code → Download ZIP**), or any zip with a `site/` folder.
 
 - Templates and assets follow the zip. This is the same rule as `php lou deploy --site`: a file changed on the server since the last deploy (by an assistant, say) keeps the server's version and is listed as skipped.
 - Content, the menu, `config.php` and uploaded images (`assets/uploads/`) are never touched.
