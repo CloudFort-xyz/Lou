@@ -446,7 +446,7 @@ test('admin: the dashboard is the start screen and the side menu follows the rol
 test('admin: every screen renders inside the shell without inline styles or scripts', function () {
     [$admin, , $app] = admin_setup();
     $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => 'Shell']));
-    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'subscribers', 'assistants', 'redirects', 'builds', 'backups', 'settings'] as $route) {
+    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'subscribers', 'assistants', 'redirects', 'builds', 'backups', 'settings', 'search-engines'] as $route) {
         $r = $admin->handle(admin_req('GET', $route, [], ['headers' => ['accept' => 'text/html']]));
         check($r->status === 200, "$route got {$r->status}");
         contains($r->body, 'class="sidebar"', "$route: no side menu");

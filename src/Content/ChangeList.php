@@ -91,7 +91,8 @@ final class ChangeList
         if (PathPolicy::isBinary($path)) {
             return $item;
         }
-        if (str_ends_with($path, '.json') && $kind === 'changed') {
+        // code.json holds HTML, which field changes would show with its tags stripped: it gets a line diff instead
+        if (str_ends_with($path, '.json') && $kind === 'changed' && $path !== 'code.json') {
             $a = json_decode((string) $old, true);
             $b = json_decode((string) $new, true);
             if (is_array($a) && is_array($b)) {
@@ -120,7 +121,7 @@ final class ChangeList
         return match (true) {
             str_starts_with($path, 'content/pages/')                            => 'pages',
             str_starts_with($path, 'content/')                                  => 'text',
-            in_array($path, ['menu.json', 'config.php', 'redirects.json'], true) => 'menu',
+            in_array($path, ['menu.json', 'config.php', 'redirects.json', 'code.json'], true) => 'menu',
             str_starts_with($path, 'templates/'), (bool) preg_match('#^assets/(css|js|fonts?)/#', $path) => 'design',
             str_starts_with($path, 'assets/')                                   => 'images',
             default                                                             => 'other',
@@ -149,6 +150,7 @@ final class ChangeList
             $path === 'menu.json'      => self::say($tr, 'Menu'),
             $path === 'config.php'     => self::say($tr, 'Site settings'),
             $path === 'redirects.json' => self::say($tr, 'Redirects'),
+            $path === 'code.json'      => self::say($tr, 'Custom code (analytics, tracking)'),
             $path === 'templates/layout.php'           => self::say($tr, 'Template: layout (every page)'),
             str_starts_with($path, 'templates/partials/') => self::say($tr, 'Template part: {name}', ['name' => preg_replace('/\.php$/', '', substr($path, 19))]),
             str_starts_with($path, 'templates/')          => self::say($tr, 'Template: {name}', ['name' => preg_replace('/\.php$/', '', substr($path, 10))]),

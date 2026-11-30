@@ -8,6 +8,7 @@ use Lou\App;
 use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
+use Lou\Http\HttpClient;
 use Lou\LouException;
 use Lou\Support\Fs;
 use Lou\Support\Html;
@@ -18,7 +19,8 @@ use Lou\View;
  */
 final class Builder
 {
-    public function __construct(private readonly App $app)
+    /** @param HttpClient|null $http for the IndexNow ping (tests pass a fake) */
+    public function __construct(private readonly App $app, private readonly ?HttpClient $http = null)
     {
     }
 
@@ -31,6 +33,7 @@ final class Builder
      *                               {page} and {lang} are replaced with the page id and language
      * @return array{id: string, output: string, pages: int, warnings: list<string>, redirects: array, seo: list<string>}
      *         seo: search engine suggestions (SeoAudit), kept apart from the warnings
+     *         indexnow: the IndexNow result when changed addresses were sent (live builds with IndexNow on), else null
      */
     public function build(string $mode = View::MODE_LIVE, ?string $outDir = null, string $urlPrefix = '', string $inject = ''): array
     {
@@ -42,6 +45,8 @@ final class Builder
         $id = gmdate('Ymd-His') . '-' . bin2hex(random_bytes(3));
         $site = Site::load($this->app, $urlPrefix);
         $warnings = $site->warnings();
+        // admin code (analytics and the like) is for the live site only: previews run inside the admin's folder
+        $code = $live ? CustomCode::load($this->app->siteDir) : new CustomCode();
 
         // 1. URL manifest + redirects (validated before anything is written)
         $manifest = [];
@@ -80,12 +85,15 @@ final class Builder
         Fs::ensureDir($tmp);
         $audit = new SeoAudit($site, [...array_values($manifest), ...array_column(array_filter($rules, fn ($r) => $r['to'] !== null), 'from')], $urlPrefix);
         $lastmodFile = $this->app->varDir . '/lastmod.json';
-        $lastmod = $live ? LastMod::update(is_file($lastmodFile) ? Fs::readJson($lastmodFile) : [], $site, gmdate('Y-m-d')) : [];
+        $prevLastmod = $live && is_file($lastmodFile) ? Fs::readJson($lastmodFile) : [];
+        $lastmod = $live ? LastMod::update($prevLastmod, $site, gmdate('Y-m-d')) : [];
+        $indexNow = new IndexNow($this->app, $this->http);
         try {
             $count = 0;
             foreach ($site->allPages() as $page) {
                 $html = (new View($site, $page, $mode))->render();
                 $audit->page($page, $html);
+                $html = $code->inject($html, $warnings);
                 if ($inject !== '') {
                     $snippet = strtr($inject, ['{page}' => Html::escape($page->id), '{lang}' => Html::escape($page->lang)]);
                     $html = str_contains($html, '</body>') ? str_replace('</body>', $snippet . "\n</body>", $html) : $html . $snippet;
@@ -108,7 +116,7 @@ final class Builder
                     // endpoint stubs require Lou core from outside the web root
                     Fs::write($stub, str_replace('__LOU_ROOT__', var_export($this->app->root, true), (string) file_get_contents($stub)));
                 }
-                $this->writeHtaccess($tmp, $site, $rules, $out);
+                $this->writeHtaccess($tmp, $site, $rules, $out, $code, $warnings);
                 foreach ($rules as $r) {
                     $target = $tmp . rtrim($r['from'], '/') . '/index.html';
                     if ($r['to'] !== null && !str_ends_with($r['from'], '.html') && !is_file($target)) {
@@ -116,6 +124,9 @@ final class Builder
                     }
                 }
                 $this->writeSitemap($tmp, $site, $warnings, $lastmod);
+                if ($indexNow->enabled()) {
+                    Fs::write($tmp . '/' . $indexNow->keyFileName(), $indexNow->settings()['key']);
+                }
             } else {
                 // previews: pages + assets only, never indexed, never executable
                 Fs::write($tmp . '/robots.txt', "User-agent: *\nDisallow: /\n");
@@ -143,11 +154,16 @@ final class Builder
             if ($old !== null) {
                 $this->archive($old, $id);
             }
+            if ($indexNow->enabled()) {
+                $indexNow->queue(IndexNow::changes($site, $prevLastmod, $lastmod, $report));
+                $pinged = $indexNow->send();
+            }
         } elseif ($old !== null) {
             Fs::removeDir($old);
         }
 
-        return ['id' => $id, 'output' => $out, 'pages' => $count, 'warnings' => $warnings, 'redirects' => $report, 'seo' => $audit->finish()];
+        return ['id' => $id, 'output' => $out, 'pages' => $count, 'warnings' => array_values(array_unique($warnings)), 'redirects' => $report, 'seo' => $audit->finish(),
+            'indexnow' => $pinged ?? null];
     }
 
     /** Fingerprint of everything that affects the build, to detect unpublished changes. */
@@ -184,10 +200,23 @@ final class Builder
         return hash_final($h);
     }
 
-    private function writeHtaccess(string $dir, Site $site, array $rules, string $out): void
+    private function writeHtaccess(string $dir, Site $site, array $rules, string $out, CustomCode $code, array &$warnings): void
     {
         $file = $dir . '/.htaccess';
         $base = is_file($file) ? (string) file_get_contents($file) : '';
+        if (!$code->isEmpty()) {
+            $extended = CustomCode::extendCsp($base, $code->sources());
+            if ($extended === $base && $code->sources() !== []) {
+                $warnings[] = 'No Content-Security-Policy header found in stubs/.htaccess, so nothing was added for the custom code';
+            }
+            $base = $extended;
+            if (CustomCode::validMode($this->app->config['csp'] ?? null) === CustomCode::CSP_STRICT) {
+                foreach ($code->blocked() as $note) {
+                    $warnings[] = "Custom code: $note";
+                }
+            }
+        }
+        $base = CustomCode::cspMode($base, CustomCode::validMode($this->app->config['csp'] ?? null));
         $block = "# Generated by Lou: do not edit, change site/redirects.json instead\n"
             . (Redirects::htaccess($rules) ?: '# (no redirects)');
         $base = str_contains($base, '# LOU:REDIRECTS') ? str_replace('# LOU:REDIRECTS', $block, $base) : $base . "\n" . $block . "\n";

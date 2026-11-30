@@ -54,6 +54,7 @@ lou/                      ← repository / install root (NOT web-accessible)
 │   ├── config.php        ← site settings, languages, forms (no secrets)
 │   ├── menu.json         ← menu structure (page ids only)
 │   ├── redirects.json    ← old URL → page id / URL, maintained automatically
+│   ├── code.json         ← admin code for <head> / before </body> (analytics), optional
 │   ├── content/
 │   │   ├── site/<lang>.json      ← global content per language: company info, footer
 │   │   ├── strings/<lang>.json   ← UI strings ("Read more", form labels, errors)
@@ -353,11 +354,23 @@ outside service is called.
   `social_tags`, `structured_data`, `share_image`, `logo`, `same_as`). They
   are site content, so they go through drafts and review like any other
   change.
-- **Later:** an opt-in IndexNow ping on publish (Bing, Yandex), with links
-  to submit the sitemap by hand to engines that don't support it (Google
-  Search Console, and the others' webmaster tools); robots.txt additions and
-  verification codes; `llms.txt`; a "Search engines" admin page and an
-  MCP report tool.
+- **IndexNow** (opt-in, Settings → Search engines; an install setting in
+  `var/settings.json`, `"indexnow": {"enabled": true, "key": "<32 hex>"}`).
+  Turning it on makes a key and rebuilds, so `/<key>.txt` is live first.
+  After each live build Lou queues the addresses of pages whose content
+  fingerprint changed (new or edited, hidden pages left out) plus old
+  addresses that now redirect or are gone, and sends them in one POST to
+  `https://api.indexnow.org/indexnow`, which shares them with Bing, Yandex
+  and the other participants. The first build after an upgrade sends
+  nothing, because there is nothing to compare with. A failed send keeps the
+  queue (`var/indexnow-queue.json`) for the next build and never fails the
+  build; the last result is in `var/indexnow.json` and on the Settings page.
+  "Send all pages now" sends the whole sitemap once. Nothing is sent while
+  the site address is unset or still the example. The same section links to
+  Google Search Console (Google doesn't take part in IndexNow), Bing
+  Webmaster Tools and Yandex Webmaster, with the sitemap address to copy.
+- **Later:** robots.txt additions and verification codes; `llms.txt`; an
+  MCP report tool for the checks.
 
 ## 7. Runtime endpoint for the site (`public/_lou/submit.php`)
 
@@ -541,6 +554,39 @@ expiry).
   every page. Only existing text values change (nested one level at most,
   e.g. `social.facebook`), as plain text, into the person's draft; Review and
   publish work as for page edits, and a publish rebuilds every page.
+- **Custom code** (admins only): HTML that live builds put just before
+  `</head>` and just before `</body>` on every page, for analytics, tag
+  managers, cookie banners and chat widgets. Stored in `site/code.json`
+  (`{"head": "…", "body": "…", "csp": {"connect-src": ["https://…"]}}`), so
+  it goes through draft, Review, publish and History like any other change;
+  the save is CSRF-checked and audit-logged. Editors and contributors can't
+  open the page or bring an old version back from History. Previews, share
+  links and the editor never get the code: they are served from the admin's
+  own folder (same origin as the admin, with its own strict CSP), where
+  third-party scripts must not run. The live CSP is extended at build time
+  with exactly what the code needs: a `sha256` hash per inline `<script>` /
+  `<style>` (never `'unsafe-inline'`), the origins of `<script src>`,
+  `<iframe src>`, `<img src>` and stylesheet links, plus the extra sources the
+  admin lists per directive (`script-src`, `connect-src`, `img-src`,
+  `frame-src`, `style-src`, `font-src`) behind a "Technical details"
+  accordion. Sources end up in `.htaccess`, so only hosts, origins, a few
+  schemes (`https:`, `data:`, `blob:`, `wss:`), hashes and the keywords
+  `'unsafe-inline'`, `'unsafe-eval'` and `'wasm-unsafe-eval'` are accepted, on
+  save, in the bridge and again in the build. The page warns about what the
+  CSP blocks whatever is allowed (inline event handlers, `style=`
+  attributes, `javascript:` links). Assistants may edit `code.json` through
+  the bridge (they can already edit templates); it still needs a human
+  publish.
+  Previews leave the code out, and the editor, Review and the Custom code
+  page say so whenever there is custom code.
+- **Security** (admins only): the live site's CSP mode, a server setting
+  (`csp` in `var/settings.json`, never from `site/config.php`): `strict`
+  (default, the header from `stubs/.htaccess` plus what the custom code
+  needs), `report-only` (sent as `Content-Security-Policy-Report-Only`, so
+  browsers log what would be blocked) or `off` (no CSP header; the other
+  security headers stay). Saving rebuilds the live site and is audit-logged.
+  The admin folder and previews always keep their own strict policy. The page
+  links to the two-step login policy on Users.
 - **Repeating items:** elements marked with `$v->item()` show a small
   toolbar on hover or focus: Duplicate, move (↑↓ or ←→, picked from the
   layout), and Delete (with an inline "Delete this?" step, no browser

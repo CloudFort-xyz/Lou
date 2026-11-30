@@ -128,9 +128,10 @@ final class History
     /**
      * Put versions from an entry into a draft: 'before' undoes that publish, 'after' brings its result back.
      * @param list<string>|null $paths null = every file of the entry
+     * @param list<string>       $skip  files left out whatever $paths says (what this person may not change)
      * @return list<string> the files written into the draft
      */
-    public function restoreInto(Workspace $draft, string $id, string $side, ?array $paths = null): array
+    public function restoreInto(Workspace $draft, string $id, string $side, ?array $paths = null, array $skip = []): array
     {
         $e = $this->get($id);
         if (!in_array($side, ['before', 'after'], true)) {
@@ -139,7 +140,7 @@ final class History
         $draft->open();
         $done = [];
         foreach ($e['files'] as $path => $kind) {
-            if ($paths !== null && !in_array($path, $paths, true)) {
+            if (($paths !== null && !in_array($path, $paths, true)) || in_array($path, $skip, true)) {
                 continue;
             }
             $src = $this->dir() . "/$id/$side/$path";

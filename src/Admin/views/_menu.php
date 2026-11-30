@@ -28,6 +28,9 @@ return [
     ['route' => 'backups', 'label' => $t->plain('Backups'), 'icon' => 'archive', 'role' => 'admin'],
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
         ['route' => 'settings', 'label' => $t->plain('General')],
+        ['route' => 'search-engines', 'label' => $t->plain('Search engines')],
+        ['route' => 'code', 'label' => $t->plain('Custom code')],
+        ['route' => 'security', 'label' => $t->plain('Security')],
         ['route' => 'updates', 'label' => $t->plain('Updates')],
     ]],
     '-',
