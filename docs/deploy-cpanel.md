@@ -180,4 +180,4 @@ For layout changes after launch, use an assistant through the bridge, or the adm
 - **"No PHP 8.3+ binary found"**: run `ls /opt/cpanel/ /opt/alt/` to find your host's PHP path, then edit the list in `.cpanel.yml`.
 - **Admin works on the CLI but not in the browser**: the domain's PHP (MultiPHP Manager) is a different version, or it's missing an extension. Set it to the same version that `php lou check` used.
 - **500 error on every page**: the host doesn't allow a directive in `public/.htaccess`, usually `Options`. Remove it from `stubs/.htaccess` and redeploy. The error log is at `~/logs/` or under **Metrics → Errors**.
-- **Rollback**: **Admin → Builds**, or restore a backup.
+- **Rollback**: **Admin → History → Undo a publish**, or restore a backup.

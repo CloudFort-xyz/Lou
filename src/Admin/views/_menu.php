@@ -11,9 +11,14 @@ return [
     ['route' => 'pages', 'label' => $t->plain('Pages'), 'icon' => 'file', 'children' => [
         ['route' => 'pages', 'label' => $t->plain('All pages')],
         ['route' => 'site-details', 'label' => $t->plain('Site details')],
+        ['route' => 'share-links', 'label' => $t->plain('Shared links'), 'role' => 'admin'],
     ]],
     ['route' => 'review', 'label' => $t->plain('Review'), 'icon' => 'check', 'count' => $staged],
-    ['route' => 'history', 'label' => $t->plain('History'), 'icon' => 'clock', 'match' => ['history-entry']],
+    // History: undo a single file through the draft, or (admins) put a whole earlier live site back right away
+    ['route' => 'history', 'label' => $t->plain('History'), 'icon' => 'clock', 'children' => [
+        ['route' => 'history', 'label' => $t->plain('Changes'), 'match' => ['history-entry']],
+        ['route' => 'builds', 'label' => $t->plain('Undo a publish'), 'role' => 'admin'],
+    ]],
     '-',
     ['route' => 'submissions', 'label' => $t->plain('Submissions'), 'icon' => 'inbox', 'role' => 'editor', 'match' => ['submission']],
     ['route' => 'subscribers', 'label' => $t->plain('Subscribers'), 'icon' => 'mail', 'role' => 'editor'],
@@ -24,7 +29,6 @@ return [
         ['route' => 'assistants', 'label' => $t->plain('AI assistants')],
     ]],
     ['route' => 'theme', 'label' => $t->plain('Theme'), 'icon' => 'brush', 'role' => 'admin', 'match' => ['design-upload']],
-    ['route' => 'builds', 'label' => $t->plain('Builds'), 'icon' => 'layers', 'role' => 'admin'],
     ['route' => 'backups', 'label' => $t->plain('Backups'), 'icon' => 'archive', 'role' => 'admin'],
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
         ['route' => 'settings', 'label' => $t->plain('General')],

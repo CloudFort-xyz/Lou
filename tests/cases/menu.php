@@ -84,6 +84,21 @@ test('menu: the admin sidebar shows sub-pages, opens the current section and mar
     $page = $admin->handle(admin_req('GET', 'theme', [], ['headers' => ['accept' => 'text/html']]))->body;
     contains($page, '<a href="/_lou/admin.php?r=theme" aria-current="page"><svg', 'Theme is a top-level item');
 
+    $page = $admin->handle(admin_req('GET', 'builds', [], ['headers' => ['accept' => 'text/html']]))->body;
+    contains($page, '<li class="has-sub open"><a href="/_lou/admin.php?r=history"><svg', 'Undo a publish (builds) lives under History');
+    contains($page, '?r=builds" aria-current="page"><span>Undo a publish</span>');
+    check(!str_contains($page, 'Shared preview links'), 'share links have their own page now');
+    $page = $admin->handle(admin_req('GET', 'share-links', [], ['headers' => ['accept' => 'text/html']]))->body;
+    contains($page, '<h1>Shared preview links</h1>');
+    contains($page, '?r=share-links" aria-current="page"><span>Shared links</span>', 'Shared links is a Pages sub-page');
+    $r = $admin->handle(admin_req('POST', 'revoke', ['token' => str_repeat('a', 32)]));
+    check(str_ends_with((string) ($r->headers['Location'] ?? ''), '?r=share-links'), 'revoking returns to Shared links: ' . json_encode($r->headers));
+
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('GET', 'share-links'))->status === 403, 'share links are admin-only');
+    $page = $editor->handle(admin_req('GET', 'history', [], ['headers' => ['accept' => 'text/html']]))->body;
+    contains($page, '<li><a href="/_lou/admin.php?r=history" aria-current="page"><svg', 'editors only have Changes, so History is a plain item');
+
     [$contributor] = admin_setup('contributor');
     $page = $contributor->handle(admin_req('GET', 'site-details', [], ['headers' => ['accept' => 'text/html']]))->body;
     contains($page, '?r=site-details" aria-current="page"><span>Site details</span>');
