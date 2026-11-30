@@ -48,6 +48,10 @@ function i18n_keys(): array
         'The last item of a list can\'t be deleted. Ask your assistant to remove the whole section.'] as $text) {
         $keys[$text] = 'dynamic';
     }
+    // what the security policy blocks in custom code (CustomCode::blocked, shown on the Custom code page)
+    foreach (Lou\Build\CustomCode::BLOCKED as $text) {
+        $keys[$text] = 'dynamic';
+    }
     return $keys;
 }
 

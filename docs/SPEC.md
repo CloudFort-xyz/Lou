@@ -54,6 +54,7 @@ lou/                      ← repository / install root (NOT web-accessible)
 │   ├── config.php        ← site settings, languages, forms (no secrets)
 │   ├── menu.json         ← menu structure (page ids only)
 │   ├── redirects.json    ← old URL → page id / URL, maintained automatically
+│   ├── code.json         ← admin code for <head> / before </body> (analytics), optional
 │   ├── content/
 │   │   ├── site/<lang>.json      ← global content per language: company info, footer
 │   │   ├── strings/<lang>.json   ← UI strings ("Read more", form labels, errors)
@@ -476,6 +477,29 @@ expiry).
   every page. Only existing text values change (nested one level at most,
   e.g. `social.facebook`), as plain text, into the person's draft; Review and
   publish work as for page edits, and a publish rebuilds every page.
+- **Custom code** (admins only): HTML that live builds put just before
+  `</head>` and just before `</body>` on every page, for analytics, tag
+  managers, cookie banners and chat widgets. Stored in `site/code.json`
+  (`{"head": "…", "body": "…", "csp": {"connect-src": ["https://…"]}}`), so
+  it goes through draft, Review, publish and History like any other change;
+  the save is CSRF-checked and audit-logged. Editors and contributors can't
+  open the page or bring an old version back from History. Previews, share
+  links and the editor never get the code: they are served from the admin's
+  own folder (same origin as the admin, with its own strict CSP), where
+  third-party scripts must not run. The live CSP is extended at build time
+  with exactly what the code needs: a `sha256` hash per inline `<script>` /
+  `<style>` (never `'unsafe-inline'`), the origins of `<script src>`,
+  `<iframe src>`, `<img src>` and stylesheet links, plus the extra sources the
+  admin lists per directive (`script-src`, `connect-src`, `img-src`,
+  `frame-src`, `style-src`, `font-src`) behind a "Technical details"
+  accordion. Sources end up in `.htaccess`, so only hosts, origins, a few
+  schemes (`https:`, `data:`, `blob:`, `wss:`), hashes and the keywords
+  `'unsafe-inline'`, `'unsafe-eval'` and `'wasm-unsafe-eval'` are accepted, on
+  save, in the bridge and again in the build. The page warns about what the
+  CSP blocks whatever is allowed (inline event handlers, `style=`
+  attributes, `javascript:` links). Assistants may edit `code.json` through
+  the bridge (they can already edit templates); it still needs a human
+  publish.
 - **Repeating items:** elements marked with `$v->item()` show a small
   toolbar on hover or focus: Duplicate, move (↑↓ or ←→, picked from the
   layout), and Delete (with an inline "Delete this?" step, no browser

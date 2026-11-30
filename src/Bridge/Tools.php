@@ -368,6 +368,8 @@ final class Tools
         - assets/                    : css, js, images, fonts (referenced via $v->asset('css/site.css'))
         - config.php                 : site settings and form definitions (no secrets)
         - redirects.json             : managed automatically when slugs change; add manual entries if needed
+        - code.json                  : admin code for the live site, {"head": html, "body": html, "csp": {"connect-src": ["https://…"]}};
+                                       head/body go before </head> and </body> (analytics, tag managers). Only change it when asked.
 
         ## Template helper $v (output is escaped unless noted)
         $v->layout('layout'), $v->content(), $v->partial('name', [vars])
