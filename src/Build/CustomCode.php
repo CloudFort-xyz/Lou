@@ -22,6 +22,11 @@ use Lou\LouException;
 final class CustomCode
 {
     public const FILE = 'code.json';
+    /** The live site's Content-Security-Policy (setting csp in var/settings.json, Admin → Security). */
+    public const CSP_STRICT = 'strict';
+    public const CSP_REPORT = 'report-only';
+    public const CSP_OFF = 'off';
+    public const CSP_MODES = [self::CSP_STRICT, self::CSP_REPORT, self::CSP_OFF];
     public const MAX = 65536;
     /** Directives the admin can extend, in the order the admin page shows them. */
     public const DIRECTIVES = ['script-src', 'connect-src', 'img-src', 'frame-src', 'style-src', 'font-src'];
@@ -179,6 +184,25 @@ final class CustomCode
         }
         return (string) preg_replace_callback('/(Header\s+always\s+set\s+Content-Security-Policy\s+")([^"]*)(")/i',
             static fn (array $m): string => $m[1] . self::extendPolicy($m[2], $sources) . $m[3], $htaccess);
+    }
+
+    /**
+     * Applies the csp setting to the web root's .htaccess: strict keeps the header, report-only sends it as
+     * Content-Security-Policy-Report-Only (browsers log what it would block, nothing is blocked), off drops it.
+     */
+    public static function cspMode(string $htaccess, string $mode): string
+    {
+        return match ($mode) {
+            self::CSP_REPORT => (string) preg_replace('/(Header\s+always\s+set\s+)Content-Security-Policy(\s+")/i', '$1Content-Security-Policy-Report-Only$2', $htaccess),
+            self::CSP_OFF    => (string) preg_replace('/^[ \t]*Header\s+always\s+set\s+Content-Security-Policy\s+"[^"]*"[^\n]*\n/mi',
+                "    # Content-Security-Policy turned off in Admin → Security\n", $htaccess),
+            default          => $htaccess,
+        };
+    }
+
+    public static function validMode(mixed $mode): string
+    {
+        return in_array($mode, self::CSP_MODES, true) ? $mode : self::CSP_STRICT;
     }
 
     /** @param array<string, list<string>> $sources */

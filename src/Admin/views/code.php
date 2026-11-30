@@ -34,11 +34,21 @@ $hasFound = array_filter($found);
   </label>
   <p class="muted"><?= $t('For code the provider says to put at the end of the page, such as chat widgets.') ?></p>
 
-  <?php if ($blocked): ?>
+  <?php if ($blocked && $cspMode === Lou\Build\CustomCode::CSP_STRICT): ?>
     <div class="alert alert-error"><strong><?= $t('Part of this code will not work.') ?></strong><ul><?php foreach ($blocked as $b): ?><li><?= $e($b) ?></li><?php endforeach ?></ul></div>
   <?php endif ?>
 
-  <div class="alert"><strong><?= $t('Only paste code from services you trust.') ?></strong> <?= $t('It runs on every page for every visitor, with the same access as the site itself. Previews and the editor never run it, so check the live site after publishing.') ?></div>
+  <div class="alert"><strong><?= $t('Previews don\'t include this code.') ?></strong> <?= $t('The editor, the Review preview and shareable preview links never run it, so analytics don\'t count your own previews. Check the live site after publishing.') ?></div>
+
+  <div class="alert"><strong><?= $t('Only paste code from services you trust.') ?></strong> <?= $t('It runs on every page for every visitor, with the same access as the site itself.') ?></div>
+
+  <?php if ($cspMode === Lou\Build\CustomCode::CSP_STRICT): ?>
+    <p class="muted"><?= $t('The site\'s strict security policy blocks code from other sites unless it is allowed. Lou allows what this code needs by itself (see the technical details below). If a tool still doesn\'t work, the policy can be relaxed in the security settings.') ?> <a href="<?= $self ?>?r=security"><?= $t('Security settings') ?></a></p>
+  <?php elseif ($cspMode === Lou\Build\CustomCode::CSP_REPORT): ?>
+    <div class="alert"><?= $t('The security policy only reports problems in the browser console right now, nothing is blocked.') ?> <a href="<?= $self ?>?r=security"><?= $t('Security settings') ?></a></div>
+  <?php else: ?>
+    <div class="alert alert-error"><?= $t('The security policy is off, so this code (and anything it loads) runs without restrictions.') ?> <a href="<?= $self ?>?r=security"><?= $t('Security settings') ?></a></div>
+  <?php endif ?>
 
   <details class="fold fold-small"<?= $code->csp ? ' open' : '' ?>><summary><?= $t('Technical details: security policy (CSP)') ?></summary>
     <div class="stack">

@@ -500,6 +500,16 @@ expiry).
   attributes, `javascript:` links). Assistants may edit `code.json` through
   the bridge (they can already edit templates); it still needs a human
   publish.
+  Previews leave the code out, and the editor, Review and the Custom code
+  page say so whenever there is custom code.
+- **Security** (admins only): the live site's CSP mode, a server setting
+  (`csp` in `var/settings.json`, never from `site/config.php`): `strict`
+  (default, the header from `stubs/.htaccess` plus what the custom code
+  needs), `report-only` (sent as `Content-Security-Policy-Report-Only`, so
+  browsers log what would be blocked) or `off` (no CSP header; the other
+  security headers stay). Saving rebuilds the live site and is audit-logged.
+  The admin folder and previews always keep their own strict policy. The page
+  links to the two-step login policy on Users.
 - **Repeating items:** elements marked with `$v->item()` show a small
   toolbar on hover or focus: Duplicate, move (↑↓ or ←→, picked from the
   layout), and Delete (with an inline "Delete this?" step, no browser

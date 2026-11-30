@@ -126,6 +126,8 @@ final class AdminApp
         'POST oauth-client-delete' => 'admin',
         'GET code'            => 'admin',
         'POST code'           => 'admin',
+        'GET security'        => 'admin',
+        'POST security'       => 'admin',
         'GET settings'        => 'admin',
         'POST settings'       => 'admin',
         'POST mail-settings'  => 'admin',
@@ -781,7 +783,57 @@ final class AdminApp
             'found'    => (new CustomCode($code->head, $code->body))->sources(),
             'policy'   => $policy !== '' ? CustomCode::extendPolicy($policy, $code->sources()) : '',
             'live'     => $this->liveCode(),
+            'cspMode'  => CustomCode::validMode($this->app->config['csp'] ?? null),
         ], $extra ? 422 : 200);
+    }
+
+    /** Security: the live site's Content-Security-Policy (strict, report-only or off). A server setting, so it rebuilds at once. */
+    private function rGetSecurity(): Response
+    {
+        return $this->page($this->tr('Security'), 'security', [
+            'cspMode'    => CustomCode::validMode($this->app->config['csp'] ?? null),
+            'require2fa' => !empty($this->app->settings()['require_2fa']),
+        ]);
+    }
+
+    private function rPostSecurity(): Response
+    {
+        $mode = $this->req->input('csp');
+        if (!in_array($mode, CustomCode::CSP_MODES, true)) {
+            throw new LouException($this->tr('Unknown setting'));
+        }
+        $file = $this->app->varDir . '/settings.json';
+        $before = $this->app->settings();
+        $settings = $before;
+        if ($mode === CustomCode::CSP_STRICT) {
+            unset($settings['csp']);
+        } else {
+            $settings['csp'] = $mode;
+        }
+        Fs::writeJson($file, $settings);
+        try {
+            (new Builder(new App($this->app->root)))->build();
+        } catch (\Throwable $e) {
+            Fs::writeJson($file, $before);
+            throw $e;
+        }
+        $this->db->audit('admin', 'settings', "csp $mode", $this->user());
+        return $this->done('security', match ($mode) {
+            CustomCode::CSP_STRICT => $this->tr('The strict security policy is on again. The live site was rebuilt.'),
+            CustomCode::CSP_REPORT => $this->tr('The security policy now only reports problems in the browser console. The live site was rebuilt.'),
+            default                => $this->tr('The security policy is off. The live site was rebuilt.'),
+        });
+    }
+
+    /** Whether the person's draft (or else the live site) has custom code, for the "previews don't run it" notes. */
+    private function customCodeInUse(): bool
+    {
+        $d = $this->draft();
+        try {
+            return !CustomCode::load($d->exists() ? $d->siteDir() : $this->app->siteDir)->isEmpty();
+        } catch (LouException) {
+            return false;
+        }
     }
 
     /** Whether the live site has custom code (a broken file counts as none: the build would have failed). */
@@ -2131,6 +2183,7 @@ final class AdminApp
             'needsRebuild' => $this->session->get('user') ? Updater::needsRebuild($this->app) : false,
             'louVersion'  => App::VERSION,
             'flash'       => $this->takeFlash(),
+            'customCode'  => $this->session->get('user') && in_array($view, ['edit', 'review'], true) && $this->customCodeInUse(),
         ];
         $t = $this->i18n();
         $prefs = $this->prefs();

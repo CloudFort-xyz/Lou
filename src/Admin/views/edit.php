@@ -41,6 +41,7 @@
     </div>
     <p id="share-note" class="muted" role="status" aria-live="polite"></p>
     </details>
+    <?php if ($customCode): ?><p class="muted"><?= $t('Previews don\'t include the custom code (analytics, tracking). It only runs on the live site.') ?></p><?php endif ?>
     <details class="fold fold-panel"><summary><h2><?= $t('How to edit') ?></h2></summary>
     <p class="muted"><?= $t('Click any highlighted text in the preview to edit it, then click outside to save. Click an image to replace it or change its description.') ?></p>
     <p class="muted"><?= $t('Repeating parts (cards, columns, gallery images…) and paragraphs in longer texts show a small toolbar when you point at them: duplicate, move or delete. Duplicate an image, then click the copy to upload a new file.') ?></p>

@@ -145,3 +145,50 @@ test('custom code: admins save it to their draft, it goes live through Review an
     check(!str_contains($menu, '?r=code"'), 'not in the editor menu');
     contains($admin->handle(admin_req('GET', 'pages', [], code_html()))->body, '?r=code"');
 });
+
+test('security: the live CSP can be strict, report-only or off; admins only, CSRF-checked, previews stay strict', function () {
+    [$admin, , $app, $db] = admin_setup();
+    $htaccess = fn (): string => (string) file_get_contents((new App($app->root))->outputDir() . '/.htaccess');
+    contains($htaccess(), 'Header always set Content-Security-Policy "default-src');
+    $page = $admin->handle(admin_req('GET', 'security', [], code_html()));
+    check($page->status === 200 && str_contains($page->body, 'value="strict" checked'), (string) $page->status);
+
+    check($admin->handle(admin_req('POST', 'security', ['csp' => 'off', '_csrf' => 'bad'], code_html()))->status === 403, 'CSRF');
+    check($admin->handle(admin_req('POST', 'security', ['csp' => 'whatever'], code_html()))->status !== 303, 'unknown mode rejected');
+    check(!isset($app->settings()['csp']), 'nothing stored for an unknown mode');
+
+    check($admin->handle(admin_req('POST', 'security', ['csp' => 'report-only'], code_html()))->status === 303, 'report-only saved');
+    check(Fs::readJson($app->varDir . '/settings.json')['csp'] === 'report-only', 'stored as a server setting');
+    contains($htaccess(), 'Header always set Content-Security-Policy-Report-Only "default-src');
+
+    check($admin->handle(admin_req('POST', 'security', ['csp' => 'off'], code_html()))->status === 303, 'off saved');
+    check(!preg_match('/Header always set Content-Security-Policy/', $htaccess()), 'no CSP header when off');
+    contains($htaccess(), 'X-Content-Type-Options', 'other headers stay');
+    $endpoint = (string) file_get_contents((new App($app->root))->outputDir() . '/_lou/.htaccess');
+    contains($endpoint, 'Content-Security-Policy "default-src', 'admin folder (and previews) keep their own policy');
+    contains($admin->handle(admin_req('GET', 'code', [], code_html()))->body, 'The security policy is off');
+    check(str_contains((string) $db->run("SELECT detail FROM audit_log WHERE detail = 'csp off'")->fetchColumn(), 'csp off'), 'audit-logged');
+
+    check($admin->handle(admin_req('POST', 'security', ['csp' => 'strict'], code_html()))->status === 303, 'strict again');
+    check(!isset(Fs::readJson($app->varDir . '/settings.json')['csp']), 'strict is the default, not stored');
+    contains($htaccess(), 'Header always set Content-Security-Policy "default-src');
+
+    // site/config.php (which assistants can edit) can't turn it off
+    file_put_contents($app->siteDir . '/config.php', str_replace('return [', "return [\n    'csp' => 'off',", (string) file_get_contents($app->siteDir . '/config.php')));
+    (new Builder(new App($app->root)))->build();
+    contains($htaccess(), 'Header always set Content-Security-Policy "default-src');
+
+    $editor = new AdminApp($app, $db, new ArraySession(['user' => 'kliens', 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
+    check($editor->handle(admin_req('GET', 'security', [], code_html()))->status === 403, 'editor GET');
+    check($editor->handle(admin_req('POST', 'security', ['csp' => 'off'], code_html()))->status === 403, 'editor POST');
+});
+
+test('custom code: the editor and Review say previews leave it out, only when there is custom code', function () {
+    [$admin, , $app] = admin_setup();
+    $note = "Previews don't include the custom code";
+    $edit = fn (): string => $admin->handle(admin_req('GET', 'edit', [], ['query' => ['page' => 'home', 'lang' => 'hu']] + code_html()))->body;
+    check(!str_contains(html_entity_decode($edit(), ENT_QUOTES), $note), 'no note without code');
+    $admin->handle(admin_req('POST', 'code', ['head' => CODE_HEAD, 'body' => ''], code_html()));
+    contains(html_entity_decode($edit(), ENT_QUOTES), $note);
+    contains(html_entity_decode($admin->handle(admin_req('GET', 'review', [], code_html()))->body, ENT_QUOTES), $note);
+});
