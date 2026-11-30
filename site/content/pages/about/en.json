@@ -2,7 +2,7 @@
     "slug": "about-us",
     "title": "About us",
     "menu_label": "About",
-    "description": "Meet our team.",
+    "description": "Meet the team behind Example Ltd.: who we are, how we work and what we care about.",
     "template": "page",
     "fields": {
         "hero": {

@@ -1,7 +1,7 @@
 {
     "slug": "rolunk",
     "title": "Rólunk",
-    "description": "Ismerje meg csapatunkat.",
+    "description": "Ismerje meg a Példa Kft. csapatát: kik vagyunk, hogyan dolgozunk és mi fontos nekünk.",
     "template": "page",
     "fields": {
         "hero": {

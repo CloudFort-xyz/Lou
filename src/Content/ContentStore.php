@@ -80,11 +80,21 @@ final class ContentStore
         });
     }
 
-    /** @param array<string, string> $meta title, description, menu_label, slug */
+    /**
+     * @param array<string, string> $meta title, description, menu_label, seo_title, noindex ('1' or '0'), slug.
+     *                                    An empty description, menu label or search engine title removes it.
+     */
     public function setMeta(string $id, string $lang, array $meta, bool $allowSlug): void
     {
         $this->update($id, $lang, function (array $data) use ($meta, $allowSlug, $id): array {
-            foreach (['title' => 200, 'description' => 500, 'menu_label' => 80] as $k => $max) {
+            if (array_key_exists('noindex', $meta)) {
+                if (in_array((string) $meta['noindex'], ['1', 'true', 'on'], true)) {
+                    $data['noindex'] = true;
+                } else {
+                    unset($data['noindex']);
+                }
+            }
+            foreach (['title' => 200, 'description' => 500, 'menu_label' => 80, 'seo_title' => 200] as $k => $max) {
                 if (array_key_exists($k, $meta)) {
                     $v = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $meta[$k])) ?? '');
                     if (mb_strlen($v) > $max) {

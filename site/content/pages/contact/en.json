@@ -1,7 +1,7 @@
 {
     "slug": "contact",
     "title": "Contact",
-    "description": "Get in touch.",
+    "description": "Get in touch with Example Ltd. by email, phone or the contact form. We reply within one working day.",
     "template": "contact",
     "fields": {
         "hero": {
