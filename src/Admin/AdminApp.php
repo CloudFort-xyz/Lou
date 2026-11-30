@@ -97,6 +97,8 @@ final class AdminApp
         'GET builds'          => 'admin',
         'POST rollback'       => 'admin',
         'GET backups'         => 'admin',
+        'GET backup-new'      => 'admin',
+        'GET backup-restore'  => 'admin',
         'POST backup'         => 'admin',
         'GET download'        => 'admin',
         'POST backup-delete'  => 'admin',
@@ -1523,11 +1525,19 @@ final class AdminApp
             $manifest = Backup::manifest($path);
             $contains[$f] = $manifest ? Backup::partsOf($manifest) : null;
         }
-        $backup = new Backup($this->app);
-        return $this->page($this->tr('Backups'), 'backups', [
-            'files' => $files, 'sizes' => $sizes, 'contains' => $contains,
-            'parts' => $this->backupParts(), 'partSizes' => $backup->sizes(), 'defaults' => Backup::defaultParts(),
+        return $this->page($this->tr('Backups'), 'backups', ['files' => $files, 'sizes' => $sizes, 'contains' => $contains, 'parts' => $this->backupParts()]);
+    }
+
+    private function rGetBackupNew(): Response
+    {
+        return $this->page($this->tr('Create backup'), 'backup-new', [
+            'parts' => $this->backupParts(), 'partSizes' => (new Backup($this->app))->sizes(), 'defaults' => Backup::defaultParts(),
         ]);
+    }
+
+    private function rGetBackupRestore(): Response
+    {
+        return $this->page($this->tr('Restore a backup'), 'backup-restore', ['parts' => $this->backupParts()]);
     }
 
     /** @return array<string, array{0: string, 1: string}> part => [name, what it holds], in Backup::PARTS order */

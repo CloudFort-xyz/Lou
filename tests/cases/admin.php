@@ -585,7 +585,6 @@ test('admin: long or rarely used sections are native <details> accordions', func
     $a = $get('assistants');
     check(substr_count($a, '<details class="fold"') === 8 && substr_count($a, '<details class="fold" open>') === 1, 'one accordion per client (chat apps open), then tokens, app credentials and technical details');
     contains($a, 'data-fold-all="#clients"');
-    contains($get('backups'), '<details class="fold"><summary><h2>Restore a backup</h2>');
     contains($get('updates'), '<details class="fold" id="design"');
     contains($get('edit'), '<details class="fold fold-panel" open><summary><h2>Page settings</h2>');
 });
@@ -644,13 +643,30 @@ test('admin: admins choose what a backup includes and what a restore puts back',
     Fs::write("$site/assets/uploads/2026/kep.jpg", 'jpg');
     Fs::write("{$app->varDir}/history/20261130-120000-000000/meta.json", '{}');
 
+    // the list links to two subpages, which show as sub-items under Backups in the sidebar
     $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
-    contains($page, '<summary>Choose what to include</summary>');
-    contains($page, 'name="parts[]" value="content" form="backup-form" checked>');
-    contains($page, 'name="parts[]" value="media" form="backup-form" checked>');
-    contains($page, 'name="parts[]" value="history" form="backup-form">', 'edit history is left out unless ticked');
-    check(!str_contains($page, 'value="themes" form="backup-form"'), 'no stored themes here, so no option for them');
-    contains($page, '<summary>Choose what to restore</summary>');
+    contains($page, '<a class="btn btn-primary" href="/_lou/admin.php?r=backup-new">Create backup</a>');
+    contains($page, '<a class="btn" href="/_lou/admin.php?r=backup-restore">Restore a backup</a>');
+    contains($page, 'href="/_lou/admin.php?r=backups" aria-current="page">');
+    contains($page, '<ul class="sub"><li><a href="/_lou/admin.php?r=backup-new">Create backup</a></li>');
+    check(!str_contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, 'class="sub"'), 'sub-items show only inside Backups');
+
+    $page = $admin->handle(admin_req('GET', 'backup-new', [], $html))->body;
+    contains($page, 'href="/_lou/admin.php?r=backups" class="open">', 'the parent stays highlighted');
+    contains($page, '<li><a href="/_lou/admin.php?r=backup-new" aria-current="page">Create backup</a></li>');
+    contains($page, '<legend>What to include</legend>');
+    contains($page, 'name="parts[]" value="content" checked>');
+    contains($page, 'name="parts[]" value="media" checked>');
+    contains($page, 'name="parts[]" value="history">', 'edit history is left out unless ticked');
+    check(!str_contains($page, 'value="themes"'), 'no stored themes here, so no option for them');
+    check(strpos($page, 'value="history"') < strpos($page, '>Start backup now</button>'), 'the button comes after the choices');
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('GET', 'backup-new', [], $html))->status === 403, 'admins only');
+
+    $page = $admin->handle(admin_req('GET', 'backup-restore', [], $html))->body;
+    contains($page, '<li><a href="/_lou/admin.php?r=backup-restore" aria-current="page">Restore a backup</a></li>');
+    contains($page, '<legend>What to restore</legend>');
+    contains($page, 'name="parts[]" value="database" checked>');
 
     // the old form (no choice) and the default choice make the same backup
     $admin->handle(admin_req('POST', 'backup', [], $html));

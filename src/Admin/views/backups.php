@@ -1,25 +1,13 @@
 <div class="page-head">
   <h1><?= $t('Backups') ?></h1>
-  <form method="post" action="<?= $self ?>?r=backup" class="inline" id="backup-form">
-    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <input type="hidden" name="parts_chosen" value="1">
-    <button class="btn btn-primary" type="submit"><?= $t('Create backup now') ?></button>
-  </form>
+  <a class="btn btn-primary" href="<?= $self ?>?r=backup-new"><?= $t('Create backup') ?></a>
+  <a class="btn" href="<?= $self ?>?r=backup-restore"><?= $t('Restore a backup') ?></a>
 </div>
 <p class="muted"><?= $t('Content, images, templates and the database in one .zip. Passwords and API keys are not included.') ?></p>
 <?php
-$kb = static fn (int $bytes): string => $bytes >= 1048576 ? number_format($bytes / 1048576, 1) . ' MB' : number_format(max(1, (int) round($bytes / 1024))) . ' KB';
 $core = ['content', 'media', 'design', 'database'];
 $names = static fn (array $list): string => implode(', ', array_map(static fn ($p) => $parts[$p][0], $list));
 ?>
-<details class="fold-small"><summary><?= $t('Choose what to include') ?></summary>
-<ul class="choices">
-  <?php foreach ($partSizes as $part => $bytes): ?>
-  <li><label class="choice"><input type="checkbox" name="parts[]" value="<?= $e($part) ?>" form="backup-form"<?= in_array($part, $defaults, true) ? ' checked' : '' ?>>
-    <span><strong><?= $e($parts[$part][0]) ?></strong> <small class="muted"><?= $e($kb($bytes)) ?></small><br><small class="muted"><?= $e($parts[$part][1]) ?></small></span></label></li>
-  <?php endforeach ?>
-</ul>
-</details>
 <?php
 // Backup files end in -YYYYMMDD-HHMMSS.zip (UTC).
 $madeAt = static fn (string $f): string => preg_match('/-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.zip$/', $f, $m)
@@ -42,20 +30,3 @@ $madeAt = static fn (string $f): string => preg_match('/-(\d{4})(\d{2})(\d{2})-(
   </tbody>
 </table>
 <?php endif ?>
-<details class="fold"><summary><h2><?= $t('Restore a backup') ?></h2> <small class="muted"><?= $t('goes to Review first') ?></small></summary>
-<form method="post" action="<?= $self ?>?r=restore" enctype="multipart/form-data" class="stack" data-confirm="<?= $t('Put this backup on Review? Nothing goes live until you publish it. (The current state is backed up first.)') ?>">
-  <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-  <label><?= $t('Backup file') ?> <input type="file" name="backup" accept=".zip" required></label>
-  <label><?= $t('Password') ?> <small class="muted"><?= $t('(only for encrypted backups)') ?></small> <input type="password" name="password" autocomplete="off"></label>
-  <input type="hidden" name="parts_chosen" value="1">
-  <details class="fold-small"><summary><?= $t('Choose what to restore') ?></summary>
-    <small class="muted"><?= $t('Anything you untick, or that the backup doesn’t hold, stays as it is now.') ?></small>
-    <ul class="choices">
-      <?php foreach ($parts as $part => [$name, $about]): ?>
-      <li><label class="choice"><input type="checkbox" name="parts[]" value="<?= $e($part) ?>" checked> <span><strong><?= $e($name) ?></strong><br><small class="muted"><?= $e($about) ?></small></span></label></li>
-      <?php endforeach ?>
-    </ul>
-  </details>
-  <button class="btn btn-danger" type="submit"><?= $t('Restore') ?></button>
-</form>
-</details>

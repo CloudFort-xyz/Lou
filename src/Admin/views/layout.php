@@ -1,7 +1,8 @@
 <?php
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
-// Sidebar menu: [route, label, icon, roles, matches(route) or null for exact].
+// Sidebar menu: [route, label, icon, roles, matches(route) or null for exact, count, sub-items [[route, label]]].
+// Sub-items show under their item while one of its pages is open.
 $menu = [
     ['dashboard', $t->plain('Dashboard'), 'home', 'contributor'],
     ['pages', $t->plain('Pages'), 'file', 'contributor'],
@@ -16,7 +17,10 @@ $menu = [
     ['users', $t->plain('Users'), 'users', 'admin', ['user', 'assistants']],
     ['redirects', $t->plain('Redirects'), 'shuffle', 'admin'],
     ['builds', $t->plain('Builds'), 'layers', 'admin'],
-    ['backups', $t->plain('Backups'), 'archive', 'admin'],
+    ['backups', $t->plain('Backups'), 'archive', 'admin', 'backup', 0, [
+        ['backup-new', $t->plain('Create backup')],
+        ['backup-restore', $t->plain('Restore a backup')],
+    ]],
     ['updates', $t->plain('Updates'), 'download', 'admin'],
     ['settings', $t->plain('Settings'), 'gear', 'admin'],
     '-',
@@ -81,8 +85,10 @@ $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
       if (!Lou\Admin\Users::atLeast($role, $need)) continue;
       $prefix = $item[4] ?? null;
       $current = $prefix !== null ? (bool) array_filter((array) $prefix, static fn (string $p): bool => str_starts_with($route, $p)) : $route === $r;
-      $count = (int) ($item[5] ?? 0); ?>
-    <li><a href="<?= $self ?>?r=<?= $r ?>"<?= $current ? ' aria-current="page"' : '' ?>><?= $svg($icon) ?><span><?= $e($label) ?></span><?php if ($count): ?><span class="count" title="<?= $t('{n} staged', ['n' => $count]) ?>"><?= $count ?></span><?php endif ?></a></li>
+      $count = (int) ($item[5] ?? 0);
+      $subs = $item[6] ?? []; ?>
+    <li><a href="<?= $self ?>?r=<?= $r ?>"<?= $current && (!$subs || $route === $r) ? ' aria-current="page"' : ($current ? ' class="open"' : '') ?>><?= $svg($icon) ?><span><?= $e($label) ?></span><?php if ($count): ?><span class="count" title="<?= $t('{n} staged', ['n' => $count]) ?>"><?= $count ?></span><?php endif ?></a>
+      <?php if ($subs && $current): ?><ul class="sub"><?php foreach ($subs as [$sr, $sl]): ?><li><a href="<?= $self ?>?r=<?= $sr ?>"<?= $route === $sr ? ' aria-current="page"' : '' ?>><?= $e($sl) ?></a></li><?php endforeach ?></ul><?php endif ?></li>
   <?php endforeach ?>
   </ul>
 </nav>

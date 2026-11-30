@@ -609,8 +609,9 @@ There's a **single-file backup and restore** of everything that makes up the sit
     safe while the site is live (submissions, subscribers, audit log)
   - `manifest.json`: Lou version, date, file list with SHA-256 checksums,
     languages
-- **What goes in:** a backup is made of parts, and the admin ("Choose what
-  to include", folded under the button, with each part's current size) or
+- **What goes in:** a backup is made of parts, and the admin (Backups →
+  Create backup: a checklist with each part's current size, then "Start
+  backup now") or
   `php lou backup --parts=… / --exclude=…` picks them:
   - `content`: pages, site texts, menu, redirects, `config.php`
   - `media`: editor uploads (`site/assets/uploads/`)
@@ -643,7 +644,7 @@ There's a **single-file backup and restore** of everything that makes up the sit
   `config.php` get the same `TemplateGuard` checks as an assistant's, and
   dotfiles or PHP outside `templates/` and `config.php` are refused.
   **Partial restores:** only the parts the backup holds *and* that are ticked
-  ("Choose what to restore", or `--parts=… / --exclude=…` on the CLI) are
+  (Backups → Restore a backup, or `--parts=… / --exclude=…` on the CLI) are
   replaced; every other part stays as it is (missing parts of `site/` are
   taken from the live site before it goes to staging). Edit history and
   stored themes from a backup get the same checks (no dotfiles, PHP passes
