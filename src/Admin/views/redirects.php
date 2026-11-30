@@ -7,7 +7,21 @@ foreach ($site->allPages() as $p) {
 }
 asort($targets);
 ?>
-<h1><?= $t('Redirects') ?></h1>
+<div class="page-head">
+  <h1><?= $t('Redirects') ?></h1>
+  <a class="btn" href="<?= $self ?>?r=redirects-import"><?= $t('Import') ?></a>
+  <?php if ($entries): ?><a class="btn" href="<?= $self ?>?r=redirects-export&amp;format=xlsx" download><?= $t('Export to Excel') ?></a>
+  <a class="btn" href="<?= $self ?>?r=redirects-export&amp;format=csv" download><?= $t('Export as CSV') ?></a><?php endif ?>
+</div>
+<?php if ($undo): ?>
+<div class="alert">
+  <form method="post" action="<?= $self ?>?r=redirects-import-undo" class="inline" data-confirm="<?= $t('Put the redirects back as they were before importing {file}?', ['file' => $undo['name']]) ?>">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <?= $t('{name} imported <strong>{file}</strong> {!when}.', ['name' => $undo['by'], 'file' => $undo['name'], 'when' => $time($undo['at'])]) ?>
+    <button class="btn btn-link" type="submit"><?= $t('Undo the import') ?></button>
+  </form>
+</div>
+<?php endif ?>
 <p class="muted"><?= $t('Created automatically when pages are renamed, moved or deleted. Removed pages point to the home page until you choose a better target.') ?></p>
 <?php if (!$entries): ?><p class="muted"><?= $t('No redirects yet.') ?></p><?php else: ?>
 <table class="table list">
@@ -20,6 +34,7 @@ asort($targets);
         if ((int) ($r['status'] ?? 301) === 410) { echo '410 Gone'; }
         elseif (is_array($r['to'] ?? null)) { echo $e($targets[$r['to']['page'] . '|' . $r['to']['lang']] ?? $r['to']['page']); }
         else { echo $e($r['to'] ?? ''); }
+        if (!in_array((int) ($r['status'] ?? 301), [301, 410], true)) { echo ' <span class="badge badge-muted">' . (int) $r['status'] . '</span>'; }
       ?></td>
       <td>
         <form method="post" action="<?= $self ?>?r=redirect" class="inline">

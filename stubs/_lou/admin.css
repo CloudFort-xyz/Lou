@@ -311,3 +311,8 @@ ins{background:var(--ok-bg);color:#05603a;text-decoration:none;box-shadow:inset 
   .table-stack td.cell-actions{text-align:left;white-space:normal;width:auto;padding-top:0}
   .table-stack .cell-actions>*{margin:.2rem .4rem .2rem 0}
 }
+
+/* redirects import preview */
+.import-options{display:flex;flex-wrap:wrap;gap:1rem 2.5rem;align-items:flex-end;margin:1.2rem 0;padding:.8rem 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.import-options fieldset.plain{display:grid;gap:.25rem}
+.text-error{color:var(--err)}
