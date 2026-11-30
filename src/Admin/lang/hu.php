@@ -991,7 +991,8 @@ return [
     'Save security settings' => 'Biztonsági beállítások mentése',
     'Two-step login is required for everyone.' => 'A kétlépcsős bejelentkezés mindenkinek kötelező.',
     'Two-step login is optional.' => 'A kétlépcsős bejelentkezés nem kötelező.',
-    'Change it on the Users page' => 'Módosítás a Felhasználók oldalon',
+    'Change it in the security settings' => 'Módosítás a biztonsági beállításoknál',
+    'Who has it turned on, and resetting it for a lost phone, are on the Users page.' => 'Hogy kinél van bekapcsolva, és az elveszett telefon miatti visszaállítás a Felhasználók oldalon található.',
 
     // ------------------------------------------------------------------ search engines (editor box, Review)
     'Search engines' => 'Keresőmotorok',
