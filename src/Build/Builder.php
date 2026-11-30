@@ -8,6 +8,7 @@ use Lou\App;
 use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
+use Lou\Http\HttpClient;
 use Lou\LouException;
 use Lou\Support\Fs;
 use Lou\Support\Html;
@@ -18,7 +19,8 @@ use Lou\View;
  */
 final class Builder
 {
-    public function __construct(private readonly App $app)
+    /** @param HttpClient|null $http for the IndexNow ping (tests pass a fake) */
+    public function __construct(private readonly App $app, private readonly ?HttpClient $http = null)
     {
     }
 
@@ -31,6 +33,7 @@ final class Builder
      *                               {page} and {lang} are replaced with the page id and language
      * @return array{id: string, output: string, pages: int, warnings: list<string>, redirects: array, seo: list<string>}
      *         seo: search engine suggestions (SeoAudit), kept apart from the warnings
+     *         indexnow: the IndexNow result when changed addresses were sent (live builds with IndexNow on), else null
      */
     public function build(string $mode = View::MODE_LIVE, ?string $outDir = null, string $urlPrefix = '', string $inject = ''): array
     {
@@ -80,7 +83,9 @@ final class Builder
         Fs::ensureDir($tmp);
         $audit = new SeoAudit($site, [...array_values($manifest), ...array_column(array_filter($rules, fn ($r) => $r['to'] !== null), 'from')], $urlPrefix);
         $lastmodFile = $this->app->varDir . '/lastmod.json';
-        $lastmod = $live ? LastMod::update(is_file($lastmodFile) ? Fs::readJson($lastmodFile) : [], $site, gmdate('Y-m-d')) : [];
+        $prevLastmod = $live && is_file($lastmodFile) ? Fs::readJson($lastmodFile) : [];
+        $lastmod = $live ? LastMod::update($prevLastmod, $site, gmdate('Y-m-d')) : [];
+        $indexNow = new IndexNow($this->app, $this->http);
         try {
             $count = 0;
             foreach ($site->allPages() as $page) {
@@ -116,6 +121,9 @@ final class Builder
                     }
                 }
                 $this->writeSitemap($tmp, $site, $warnings, $lastmod);
+                if ($indexNow->enabled()) {
+                    Fs::write($tmp . '/' . $indexNow->keyFileName(), $indexNow->settings()['key']);
+                }
             } else {
                 // previews: pages + assets only, never indexed, never executable
                 Fs::write($tmp . '/robots.txt', "User-agent: *\nDisallow: /\n");
@@ -143,11 +151,16 @@ final class Builder
             if ($old !== null) {
                 $this->archive($old, $id);
             }
+            if ($indexNow->enabled()) {
+                $indexNow->queue(IndexNow::changes($site, $prevLastmod, $lastmod, $report));
+                $pinged = $indexNow->send();
+            }
         } elseif ($old !== null) {
             Fs::removeDir($old);
         }
 
-        return ['id' => $id, 'output' => $out, 'pages' => $count, 'warnings' => $warnings, 'redirects' => $report, 'seo' => $audit->finish()];
+        return ['id' => $id, 'output' => $out, 'pages' => $count, 'warnings' => $warnings, 'redirects' => $report, 'seo' => $audit->finish(),
+            'indexnow' => $pinged ?? null];
     }
 
     /** Fingerprint of everything that affects the build, to detect unpublished changes. */

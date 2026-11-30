@@ -353,11 +353,23 @@ outside service is called.
   `social_tags`, `structured_data`, `share_image`, `logo`, `same_as`). They
   are site content, so they go through drafts and review like any other
   change.
-- **Later:** an opt-in IndexNow ping on publish (Bing, Yandex), with links
-  to submit the sitemap by hand to engines that don't support it (Google
-  Search Console, and the others' webmaster tools); robots.txt additions and
-  verification codes; `llms.txt`; a "Search engines" admin page and an
-  MCP report tool.
+- **IndexNow** (opt-in, Settings → Search engines; an install setting in
+  `var/settings.json`, `"indexnow": {"enabled": true, "key": "<32 hex>"}`).
+  Turning it on makes a key and rebuilds, so `/<key>.txt` is live first.
+  After each live build Lou queues the addresses of pages whose content
+  fingerprint changed (new or edited, hidden pages left out) plus old
+  addresses that now redirect or are gone, and sends them in one POST to
+  `https://api.indexnow.org/indexnow`, which shares them with Bing, Yandex
+  and the other participants. The first build after an upgrade sends
+  nothing, because there is nothing to compare with. A failed send keeps the
+  queue (`var/indexnow-queue.json`) for the next build and never fails the
+  build; the last result is in `var/indexnow.json` and on the Settings page.
+  "Send all pages now" sends the whole sitemap once. Nothing is sent while
+  the site address is unset or still the example. The same section links to
+  Google Search Console (Google doesn't take part in IndexNow), Bing
+  Webmaster Tools and Yandex Webmaster, with the sitemap address to copy.
+- **Later:** robots.txt additions and verification codes; `llms.txt`; an
+  MCP report tool for the checks.
 
 ## 7. Runtime endpoint for the site (`public/_lou/submit.php`)
 
