@@ -5,15 +5,20 @@
  *
  * @var Lou\Admin\I18n $t
  * @var int $staged
+ * @var bool $updateAvailable
  */
 return [
-    ['route' => 'dashboard', 'label' => $t->plain('Dashboard'), 'icon' => 'home'],
+    // like WordPress: Updates sits under Dashboard, and both show a badge when a new version is out
+    ['route' => 'dashboard', 'label' => $t->plain('Dashboard'), 'icon' => 'home', 'count' => (int) !empty($updateAvailable), 'title' => $t->plain('Update available'), 'children' => [
+        ['route' => 'dashboard', 'label' => $t->plain('Home')],
+        ['route' => 'updates', 'label' => $t->plain('Updates'), 'role' => 'admin', 'count' => (int) !empty($updateAvailable), 'title' => $t->plain('Update available')],
+    ]],
     ['route' => 'pages', 'label' => $t->plain('Pages'), 'icon' => 'file', 'children' => [
         ['route' => 'pages', 'label' => $t->plain('All pages')],
         ['route' => 'site-details', 'label' => $t->plain('Site details')],
         ['route' => 'share-links', 'label' => $t->plain('Shared links'), 'role' => 'admin'],
     ]],
-    ['route' => 'review', 'label' => $t->plain('Review'), 'icon' => 'check', 'count' => $staged],
+    ['route' => 'review', 'label' => $t->plain('Review'), 'icon' => 'check', 'count' => $staged, 'title' => $t->plain('{n} staged', ['n' => $staged])],
     // History: undo a single file through the draft, or (admins) put a whole earlier live site back right away
     ['route' => 'history', 'label' => $t->plain('History'), 'icon' => 'clock', 'children' => [
         ['route' => 'history', 'label' => $t->plain('Changes'), 'match' => ['history-entry']],
@@ -36,11 +41,11 @@ return [
     ]],
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
         ['route' => 'settings', 'label' => $t->plain('General')],
+        ['route' => 'email', 'label' => $t->plain('Email')],
         ['route' => 'search-engines', 'label' => $t->plain('Search engines')],
         ['route' => 'redirects', 'label' => $t->plain('Redirects')],
         ['route' => 'code', 'label' => $t->plain('Custom code')],
         ['route' => 'security', 'label' => $t->plain('Security')],
-        ['route' => 'updates', 'label' => $t->plain('Updates')],
     ]],
     '-',
     ['route' => 'profile', 'label' => $t->plain('Profile'), 'icon' => 'user'],

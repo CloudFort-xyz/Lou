@@ -15,6 +15,7 @@ namespace Lou\Admin;
  *   'role'     => 'admin'              the lowest role that sees it (default contributor)
  *   'match'    => ['backup', 'download'] other routes that belong to it (it always matches its own route)
  *   'count'    => 3                    an optional badge
+ *   'title'    => '3 staged'           the badge's tooltip
  *   'children' => [ [...], ... ]       sub-pages, same keys without icon and children
  *
  * A section with sub-pages links to its first visible sub-page and opens (shows its sub-pages) while one of them is

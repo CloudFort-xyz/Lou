@@ -1067,4 +1067,6 @@ return [
     'General' => 'Általános',
     'Undo a publish' => 'Közzététel visszavonása',
     'Shared links' => 'Megosztott linkek',
+    'Home' => 'Kezdőlap',
+    'Update available' => 'Frissítés érhető el',
 ];

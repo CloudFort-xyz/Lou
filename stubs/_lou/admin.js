@@ -145,6 +145,14 @@
     });
   }
 
+  // admins: the daily update check runs in the background, so no page waits for GitHub (Updater::autoCheckDue)
+  if (body.hasAttribute('data-update-check')) {
+    var fd = new FormData();
+    fd.append('_csrf', csrf);
+    fetch(self + '?r=update-auto', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Lou-CSRF': csrf } })
+      .catch(function () {});
+  }
+
   // SMTP settings: follow the usual port when the encryption changes (only if the port is still a default one)
   var secure = document.getElementById('smtp-secure');
   var port = document.getElementById('smtp-port');

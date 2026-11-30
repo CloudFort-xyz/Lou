@@ -64,9 +64,9 @@ Then fill in:
 
 ## Updating
 
-**Admin → Updates** (admins only):
+**Admin → Dashboard → Updates** (admins only):
 
-- **Check for updates** asks GitHub for the latest release. Lou never checks by itself.
+- **Check for updates** asks GitHub for the latest release. Lou also checks by itself once a day, but only while an admin has the admin open: the page asks for it in the background, so nothing waits for GitHub, and there is no cron job. A new version shows as a badge on **Dashboard → Updates**.
 - **Update to x.y.z** downloads the zip, verifies it, swaps in the new code and asks for one rebuild.
 - **Upload a release** does the same with a zip you downloaded yourself, for servers that can't reach GitHub. It can also go back to an older version.
 

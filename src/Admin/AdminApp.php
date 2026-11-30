@@ -137,6 +137,7 @@ final class AdminApp
         'POST security'       => 'admin',
         'GET settings'        => 'admin',
         'POST settings'       => 'admin',
+        'GET email'           => 'admin',
         'POST mail-settings'  => 'admin',
         'POST mail-test'      => 'admin',
         'POST admin-language' => 'admin',
@@ -145,6 +146,7 @@ final class AdminApp
         'POST indexnow'       => 'admin',
         'GET updates'         => 'admin',
         'POST update-check'   => 'admin',
+        'POST update-auto'    => 'admin',
         'POST update'         => 'admin',
         'POST update-upload'  => 'admin',
         'POST update-unsigned' => 'admin',
@@ -1321,12 +1323,9 @@ final class AdminApp
 
     // ---------------------------------------------------------------- builds, backups, redirects
 
-    private function rGetSettings(array $extra = []): Response
+    private function rGetSettings(): Response
     {
-        $env = Env::load($this->app);
-        $smtp = (array) $env->get('smtp', []);
-        $mail = (array) ($this->app->config['mail'] ?? []);
-        return $this->page($this->tr('Settings'), 'settings', $extra + [
+        return $this->page($this->tr('Settings'), 'settings', [
             'adminLanguage' => (string) ($this->app->config['admin_language'] ?? ''),
             'adminLanguageSaved' => isset($this->req->query['language-saved']),
             'endpointDir' => (string) $this->app->config['endpoint_dir'],
@@ -1336,6 +1335,15 @@ final class AdminApp
             'configured' => $this->app->baseUrlConfigured(),
             'suggested'  => $this->req->origin(),
             'saved'      => isset($this->req->query['saved']),
+        ]);
+    }
+
+    /** Settings → Email: sender, SMTP server and the test email. */
+    private function rGetEmail(array $extra = []): Response
+    {
+        $smtp = (array) Env::load($this->app)->get('smtp', []);
+        $mail = (array) ($this->app->config['mail'] ?? []);
+        return $this->page($this->tr('Email'), 'email', $extra + [
             'mailSaved'  => isset($this->req->query['mail-saved']),
             'mail'       => [
                 'transport' => (string) ($mail['transport'] ?? 'smtp'),
@@ -1368,7 +1376,7 @@ final class AdminApp
         $settings['mail'] = $in['mail'];
         Fs::writeJson($this->app->varDir . '/settings.json', $settings);
         $this->db->audit('admin', 'settings', "mail $transport" . ($host !== '' ? " via $host" : ''), $this->user());
-        return Response::redirect($this->self() . '?r=settings&mail-saved=1');
+        return Response::redirect($this->self() . '?r=email&mail-saved=1');
     }
 
     /** Send a test email with the saved settings and show what happened. */
@@ -1391,7 +1399,7 @@ final class AdminApp
             $result = ['ok' => false, 'message' => $this->tr($e->getMessage())];
         }
         $this->db->audit('admin', 'mail-test', ($result['ok'] ? 'ok ' : 'failed ') . $to, $this->user());
-        return $this->rGetSettings(['testResult' => $result, 'testTo' => $to]);
+        return $this->rGetEmail(['testResult' => $result, 'testTo' => $to]);
     }
 
     /** For tests: use these integrations (and their mailer) for the test email. */
@@ -1543,6 +1551,13 @@ final class AdminApp
             return $this->rGetUpdates(['checkError' => $e->getMessage()]);
         }
         return Response::redirect($this->self() . '?r=updates');
+    }
+
+    /** The background check admin.js asks for when the page says one is due (at most once a day). */
+    private function rPostUpdateAuto(): Response
+    {
+        $this->updater()->autoCheck($this->time());
+        return Response::json(200, ['ok' => true, 'available' => $this->updater()->available()]);
     }
 
     /** Download the release found by the last check and swap in its code. The rebuild runs on the next request. */
@@ -2410,6 +2425,9 @@ final class AdminApp
             'drafted'     => $this->session->get('user') ? count($this->draft()->changedFiles()) : 0,
             'needsRebuild' => $this->session->get('user') ? Updater::needsRebuild($this->app) : false,
             'louVersion'  => App::VERSION,
+            // admins: a badge on Updates, and admin.js asks for the daily background check when one is due
+            'updateAvailable' => $this->role() === 'admin' && $this->updater()->available(),
+            'updateCheckDue'  => $this->role() === 'admin' && $this->updater()->autoCheckDue($this->time()),
             'flash'       => $this->takeFlash(),
             'customCode'  => $this->session->get('user') && in_array($view, ['edit', 'review'], true) && $this->customCodeInUse(),
         ];
