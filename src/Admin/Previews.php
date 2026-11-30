@@ -8,6 +8,7 @@ use Lou\App;
 use Lou\Build\Builder;
 use Lou\Content\Workspace;
 use Lou\LouException;
+use Lou\Setup\ThemeLibrary;
 use Lou\Support\Fs;
 use Lou\View;
 
@@ -19,6 +20,7 @@ use Lou\View;
  *   - "live":    like share, but reloads by itself whenever its source changes (show the client edits as you make them)
  *   - "draft":   an assistant's preview of its draft (stable link)
  *   - "staging": the review preview of everything on staging (stable link)
+ *   - "theme":   the live content with a stored theme (ThemeLibrary) in place of the live one (stable link)
  */
 final class Previews
 {
@@ -61,7 +63,8 @@ final class Previews
     }
 
     /**
-     * $source: "site", "staging" or "draft:<owner>" (that person's draft, or what they see if they have none).
+     * $source: "site", "staging", "draft:<owner>" (that person's draft, or what they see if they have none) or
+     * "theme:<id>" (a stored theme on the live content).
      */
     public function create(string $kind, string $source, int $ttl, ?string $by = null): string
     {
@@ -175,6 +178,9 @@ final class Previews
         }
         if (str_starts_with($source, 'draft:')) {
             return Workspace::draft($this->app, substr($source, 6))->app();
+        }
+        if (str_starts_with($source, 'theme:')) {
+            return new App($this->app->root, (new ThemeLibrary($this->app))->composeSite(substr($source, 6)));
         }
         return $this->app;
     }
