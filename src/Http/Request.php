@@ -77,4 +77,11 @@ final class Request
         $v = $this->post[$key] ?? '';
         return is_string($v) ? $v : '';
     }
+
+    /** @return list<string> a posted list (name="key[]"); anything that isn't a string is dropped */
+    public function inputs(string $key): array
+    {
+        $v = $this->post[$key] ?? [];
+        return is_array($v) ? array_values(array_filter($v, 'is_string')) : [];
+    }
 }
