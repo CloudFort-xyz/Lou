@@ -114,12 +114,13 @@ test('indexnow: hidden pages are not announced, an invalid key or the example ad
     check($ix->send()['ok'] === false && $http->requests === [], 'nothing goes out while the site address is the example');
 });
 
-test('admin: Settings turns IndexNow on with a new key, publishes the key file and can send all pages', function () {
+test('admin: Settings → Search engines turns IndexNow on with a new key, publishes the key file and can send all pages', function () {
     [$admin, $session, $app, $db] = admin_setup();
     $admin->handle(admin_req('POST', 'settings', ['base_url' => 'https://www.acme.test']));
     $admin = new \Lou\Admin\AdminApp(new App($app->root), $db, $session);   // the next request sees the new address
-    $r = $admin->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]));
+    $r = $admin->handle(admin_req('GET', 'search-engines', [], ['headers' => ['accept' => 'text/html']]));
     contains($r->body, 'id="search-engines"');
+    check(!str_contains($admin->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]))->body, 'id="search-engines"'), 'it has its own page now');
     contains($r->body, 'https://www.acme.test/sitemap.xml');
     contains($r->body, 'search.google.com/search-console');
 
@@ -133,7 +134,7 @@ test('admin: Settings turns IndexNow on with a new key, publishes the key file a
     $ix = new IndexNow(new App($app->root));
     check(!$ix->enabled() && $ix->settings()['key'] === $key, 'turning it off keeps the key for later');
     check(!is_file($app->outputDir() . "/$key.txt"), 'and removes the key file');
-    $r = $admin->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]));
+    $r = $admin->handle(admin_req('GET', 'search-engines', [], ['headers' => ['accept' => 'text/html']]));
     check(!str_contains($r->body, 'Send all pages now'), 'the send button shows only while it is on');
 
     $editor = admin_setup('editor')[0];

@@ -35,6 +35,22 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .sidebar a[aria-current]{background:var(--side-active);color:#fff;border-left-color:#9db7f5}
 .sidebar .sep{height:1px;margin:.5rem .9rem;background:#2f3748}
 .sidebar .count{margin-left:auto;min-width:1.3rem;padding:0 .4rem;border-radius:1rem;background:#f79009;color:#1d2330;font-size:11px;font-weight:700;text-align:center;line-height:1.3rem}
+/* sub-pages: listed under the open section; other sections show theirs in a flyout on hover or keyboard focus */
+.sidebar .sub{display:none}
+.sidebar .sub a{padding:.32rem .9rem .32rem 2.65rem;font-size:13px}
+.sidebar .open>a{background:var(--side-active);color:#fff;border-left-color:#9db7f5}
+.sidebar .open>.sub{display:block;background:#151a25;padding:.25rem 0 .4rem}
+.sidebar .sub a[aria-current]{background:none;color:#fff;font-weight:600;border-left-color:#9db7f5}
+.sidebar .sub a:hover{background:var(--side-hover)}
+@media(min-width:50.01rem) and (min-height:42rem){
+  .sidebar{overflow:visible}
+  .sidebar .has-sub{position:relative}
+  .sidebar .has-sub:not(.open)>a::after{content:"";margin-left:auto;width:.38rem;height:.38rem;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);opacity:.45}
+  .sidebar .has-sub:not(.open):is(:hover,:focus-within)>a{background:var(--side-hover);color:#fff}
+  .sidebar .has-sub:not(.open):is(:hover,:focus-within)>.sub{display:block;position:absolute;left:100%;top:0;z-index:30;min-width:11rem;padding:.3rem 0;background:var(--side-hover);box-shadow:4px 4px 14px rgba(0,0,0,.25)}
+  .sidebar .has-sub:not(.open)>.sub a{padding-left:.9rem;white-space:nowrap}
+  .sidebar .has-sub:not(.open)>.sub a:hover{background:var(--side-active)}
+}
 
 /* content */
 .content{margin:var(--top-h) 0 0 var(--side-w);padding:1.4rem 1.8rem 3rem;max-width:calc(var(--side-w) + 78rem)}
@@ -156,6 +172,7 @@ dialog::backdrop{background:rgba(16,24,40,.4)}
 
 /* settings */
 .settings-section{margin-bottom:1.2rem;padding-bottom:1rem}
+.settings-section>:first-child:not(h2){margin-top:1rem}
 .settings-section h3{margin-top:1.4rem}
 /* sections use the full width; forms and running text keep a readable line length inside them */
 .settings-section .stack{max-width:52rem}

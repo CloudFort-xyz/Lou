@@ -1041,4 +1041,6 @@ return [
     'The theme in use cannot be deleted.' => 'A használatban lévő téma nem törölhető.',
     'Deleted the theme {name}.' => 'A(z) {name} téma törölve.',
     'Switch to the theme {name}' => 'Váltás a(z) {name} témára',
+    'All pages' => 'Összes oldal',
+    'General' => 'Általános',
 ];
