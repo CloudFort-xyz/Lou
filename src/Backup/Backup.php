@@ -191,7 +191,7 @@ final class Backup
                 $problems[] = "$rel: hidden files (starting with a dot) are not allowed";
             } elseif (str_ends_with(strtolower($rel), '.php') && !str_starts_with($rel, 'templates/') && $rel !== 'config.php') {
                 $problems[] = "$rel: PHP files may only be in templates/ or be config.php";
-            } elseif (str_starts_with($rel, 'templates/') || $rel === 'config.php') {
+            } elseif (str_starts_with($rel, 'templates/') || $rel === 'config.php' || $rel === \Lou\Build\CustomCode::FILE) {
                 array_push($problems, ...PathPolicy::checkContent($rel, (string) file_get_contents("$siteDir/$rel")));
             }
         }

@@ -15,6 +15,7 @@ use Lou\Bridge\OAuthError;
 use Lou\Bridge\OAuthServer;
 use Lou\Bridge\Tokens;
 use Lou\Build\Builder;
+use Lou\Build\CustomCode;
 use Lou\Build\IndexNow;
 use Lou\Build\Output;
 use Lou\Content\ChangeList;
@@ -125,6 +126,10 @@ final class AdminApp
         'POST oauth-client-add' => 'admin',
         'POST oauth-client-redirect' => 'admin',
         'POST oauth-client-delete' => 'admin',
+        'GET code'            => 'admin',
+        'POST code'           => 'admin',
+        'GET security'        => 'admin',
+        'POST security'       => 'admin',
         'GET settings'        => 'admin',
         'POST settings'       => 'admin',
         'POST mail-settings'  => 'admin',
@@ -754,6 +759,126 @@ final class AdminApp
             ? $this->tr('Saved {n} change to your draft. It shows on every page once it is published: submit it on the Review page.|Saved {n} changes to your draft. They show on every page once they are published: submit them on the Review page.', ['n' => count($changed)])
             : $this->tr('Nothing changed.'));
         return Response::redirect($this->self() . '?r=site-details&lang=' . rawurlencode($lang));
+    }
+
+    /**
+     * Custom code: HTML that live builds put before </head> and </body> on every page (analytics, tag managers),
+     * with the extra Content-Security-Policy sources it needs. Kept in site/code.json, so it goes through the draft,
+     * Review and History like every other change. Admins only: it runs for every visitor.
+     */
+    private function rGetCode(array $extra = []): Response
+    {
+        $d = $this->draft();
+        $d->rebase();
+        $siteDir = $d->app()->siteDir;
+        $problems = [];
+        try {
+            $code = CustomCode::load($siteDir);
+        } catch (LouException $e) {
+            $code = new CustomCode();
+            $problems[] = $e->getMessage();
+        }
+        $code = $extra['code'] ?? $code;
+        $stub = (string) file_get_contents($this->app->stubsDir . '/.htaccess');
+        $policy = preg_match('/Content-Security-Policy\s+"([^"]*)"/i', $stub, $m) ? $m[1] : '';
+        return $this->page($this->tr('Custom code'), 'code', [
+            'code'     => $code,
+            'problems' => array_merge($problems, $extra['problems'] ?? []),
+            'blocked'  => array_map(fn (string $n): string => $this->tr($n), $code->blocked()),
+            'found'    => (new CustomCode($code->head, $code->body))->sources(),
+            'policy'   => $policy !== '' ? CustomCode::extendPolicy($policy, $code->sources()) : '',
+            'live'     => $this->liveCode(),
+            'cspMode'  => CustomCode::validMode($this->app->config['csp'] ?? null),
+        ], $extra ? 422 : 200);
+    }
+
+    /** Security: the live site's Content-Security-Policy (strict, report-only or off). A server setting, so it rebuilds at once. */
+    private function rGetSecurity(): Response
+    {
+        return $this->page($this->tr('Security'), 'security', [
+            'cspMode'    => CustomCode::validMode($this->app->config['csp'] ?? null),
+            'require2fa' => !empty($this->app->settings()['require_2fa']),
+        ]);
+    }
+
+    private function rPostSecurity(): Response
+    {
+        $mode = $this->req->input('csp');
+        if (!in_array($mode, CustomCode::CSP_MODES, true)) {
+            throw new LouException($this->tr('Unknown setting'));
+        }
+        $file = $this->app->varDir . '/settings.json';
+        $before = $this->app->settings();
+        $settings = $before;
+        if ($mode === CustomCode::CSP_STRICT) {
+            unset($settings['csp']);
+        } else {
+            $settings['csp'] = $mode;
+        }
+        Fs::writeJson($file, $settings);
+        try {
+            (new Builder(new App($this->app->root)))->build();
+        } catch (\Throwable $e) {
+            Fs::writeJson($file, $before);
+            throw $e;
+        }
+        $this->db->audit('admin', 'settings', "csp $mode", $this->user());
+        return $this->done('security', match ($mode) {
+            CustomCode::CSP_STRICT => $this->tr('The strict security policy is on again. The live site was rebuilt.'),
+            CustomCode::CSP_REPORT => $this->tr('The security policy now only reports problems in the browser console. The live site was rebuilt.'),
+            default                => $this->tr('The security policy is off. The live site was rebuilt.'),
+        });
+    }
+
+    /** Whether the person's draft (or else the live site) has custom code, for the "previews don't run it" notes. */
+    private function customCodeInUse(): bool
+    {
+        $d = $this->draft();
+        try {
+            return !CustomCode::load($d->exists() ? $d->siteDir() : $this->app->siteDir)->isEmpty();
+        } catch (LouException) {
+            return false;
+        }
+    }
+
+    /** Whether the live site has custom code (a broken file counts as none: the build would have failed). */
+    private function liveCode(): bool
+    {
+        try {
+            return !CustomCode::load($this->app->siteDir)->isEmpty();
+        } catch (LouException) {
+            return false;
+        }
+    }
+
+    private function rPostCode(): Response
+    {
+        $csp = array_map('strval', array_filter((array) ($this->req->post['csp'] ?? []), 'is_string'));
+        try {
+            $code = CustomCode::fromInput($this->req->input('head'), $this->req->input('body'), $csp);
+        } catch (LouException $e) {
+            // keep what was typed, so a typo in one address doesn't lose the pasted snippets
+            return $this->rGetCode(['problems' => [$this->tr($e->getMessage())],
+                'code' => new CustomCode($this->req->input('head'), $this->req->input('body'))]);
+        }
+        $d = $this->draft();
+        $d->open();
+        $file = $d->siteDir() . '/' . CustomCode::FILE;
+        $before = is_file($file) ? (string) file_get_contents($file) : null;
+        $changed = $before === null ? !$code->isEmpty() : $before !== $code->json();
+        if ($changed) {
+            Fs::write($file, $code->json());
+            $d->touch();
+        }
+        if (!$d->hasChanges()) {
+            $d->discard();
+        }
+        $this->db->audit('admin', 'code', $changed ? sprintf('head %d bytes, body %d bytes, %d extra CSP sources', strlen($code->head), strlen($code->body),
+            array_sum(array_map('count', $code->csp))) : 'unchanged', $this->user());
+        $this->session->set('flash', $changed
+            ? $this->tr('Saved to your draft. The code goes live when the change is published on the Review page.')
+            : $this->tr('Nothing changed.'));
+        return Response::redirect($this->self() . '?r=code');
     }
 
     /** JSON: page meta for the settings panel (when the editor navigates inside the preview). */
@@ -1741,7 +1866,9 @@ final class AdminApp
     {
         $files = array_values(array_filter((array) ($this->req->post['files'] ?? []), 'is_string'));
         $side = $this->req->input('side') === 'after' ? 'after' : 'before';
-        $done = (new History($this->app))->restoreInto($this->draft(), $this->req->input('id'), $side, $files ?: null);
+        // custom code runs for every visitor, so only admins may bring an old version of it back
+        $skip = Users::atLeast($this->role(), 'admin') ? [] : [CustomCode::FILE];
+        $done = (new History($this->app))->restoreInto($this->draft(), $this->req->input('id'), $side, $files ?: null, $skip);
         (new Previews($this->app))->rebuild('draft:' . $this->owner());
         $this->db->audit('editor', 'history-restore', $this->req->input('id') . " $side: " . implode(', ', $done), $this->user());
         return $this->done('review', $this->tr('Put {n} file into your draft. Submit it to make it live.|Put {n} files into your draft. Submit it to make it live.', ['n' => count($done)]));
@@ -2120,6 +2247,7 @@ final class AdminApp
             'needsRebuild' => $this->session->get('user') ? Updater::needsRebuild($this->app) : false,
             'louVersion'  => App::VERSION,
             'flash'       => $this->takeFlash(),
+            'customCode'  => $this->session->get('user') && in_array($view, ['edit', 'review'], true) && $this->customCodeInUse(),
         ];
         $t = $this->i18n();
         $prefs = $this->prefs();

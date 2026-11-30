@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lou\Bridge;
 
+use Lou\Build\CustomCode;
 use Lou\LouException;
 
 /** Which files under site/ the LLM bridge may read and write. */
@@ -39,8 +40,8 @@ final class PathPolicy
             throw new LouException("Text files must be one of: " . implode(', ', self::TEXT_EXT) . ' (use upload_site_image for images)');
         }
         $top = explode('/', $path)[0];
-        if (!in_array($top, ['templates', 'content', 'assets', 'config.php', 'menu.json', 'redirects.json'], true)) {
-            throw new LouException("Files must be under templates/, content/ or assets/, or be config.php, menu.json, redirects.json");
+        if (!in_array($top, ['templates', 'content', 'assets', 'config.php', 'menu.json', 'redirects.json', CustomCode::FILE], true)) {
+            throw new LouException("Files must be under templates/, content/ or assets/, or be config.php, menu.json, redirects.json, code.json");
         }
     }
 
@@ -64,7 +65,7 @@ final class PathPolicy
                 TemplateGuard::check($content, $path),
                 $path === 'config.php' && !preg_match('/^\s*<\?php\s.*return\s*\[/s', $content) ? ['config.php must return an array'] : [],
             ),
-            'json' => json_decode($content) === null && trim($content) !== 'null' ? ["$path: invalid JSON (" . json_last_error_msg() . ')'] : [],
+            'json' => $path === CustomCode::FILE ? CustomCode::check($content) : (json_decode($content) === null && trim($content) !== 'null' ? ["$path: invalid JSON (" . json_last_error_msg() . ')'] : []),
             'svg'  => preg_match('/<script|\son[a-z]+\s*=|javascript:|<foreignObject|<!ENTITY/i', $content) ? ["$path: SVGs may not contain scripts, event handlers or entities"] : [],
             'html' => preg_match('/<\?/', $content) ? ["$path: no PHP in .html files"] : [],
             default => [],
