@@ -1,8 +1,8 @@
 {
     "slug": "thank-you",
     "title": "Thank you!",
+    "noindex": true,
     "template": "page",
-    "sitemap": false,
     "fields": {
         "hero": {
             "title": "Thank you!",

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lou;
 
 use Lou\Content\Page;
+use Lou\Content\Seo;
 use Lou\Content\Site;
 use Lou\Support\Arr;
 use Lou\Support\Html;
@@ -25,6 +26,7 @@ final class View
     private string $content = '';
     /** @var array<string, string> */
     private array $assetHashes = [];
+    private ?Seo $seo = null;
 
     public function __construct(
         public readonly Site $site,
@@ -262,6 +264,31 @@ final class View
         return Html::escape($this->page->description);
     }
 
+    /** The <title> text: the page's seo_title, else the site's title pattern ("{page} | {site}"). Escaped. */
+    public function metaTitle(): string
+    {
+        return Html::escape($this->seo()->title($this->page));
+    }
+
+    /**
+     * Everything search engines and social networks read, for the layout's <head>: <title>, meta description,
+     * canonical and hreflang links, robots rule, Open Graph/Twitter tags and structured data.
+     */
+    public function head(): string
+    {
+        $out = '<title>' . $this->metaTitle() . "</title>\n";
+        if (trim($this->page->description) !== '') {
+            $out .= '<meta name="description" content="' . $this->description() . "\">\n";
+        }
+        return $out . $this->seoLinks();
+    }
+
+    /** Search engine settings and data for this site (see Content\Seo). Private: templates use the helpers above. */
+    private function seo(): Seo
+    {
+        return $this->seo ??= new Seo($this->site);
+    }
+
     /** Escape any string. */
     public function e(mixed $s): string
     {
@@ -391,23 +418,66 @@ final class View
         return $out;
     }
 
-    /** <link rel=canonical> + hreflang alternates (needs base_url). */
+    /**
+     * The <head> tags after the title and description: the robots rule for hidden pages, and (with base_url)
+     * the canonical link, hreflang alternates, Open Graph/Twitter tags and JSON-LD. $v->head() includes it.
+     */
     public function seoLinks(): string
     {
-        if ($this->site->app->config['base_url'] === '' || $this->page->isSpecial()) {
-            return '';
+        $seo = $this->seo();
+        $noindex = $seo->noindex($this->page);
+        $out = $noindex ? "<meta name=\"robots\" content=\"noindex\">\n" : '';
+        $base = rtrim((string) $this->site->app->config['base_url'], '/');
+        if ($base === '' || $this->page->isSpecial()) {
+            return $out;
         }
-        $out = '<link rel="canonical" href="' . $this->absoluteUrl($this->page->id) . '">' . "\n";
-        $alts = $this->alternates();
+        $canonical = $this->absoluteUrl($this->page->id);
+        $out .= '<link rel="canonical" href="' . $canonical . '">' . "\n";
+        // hidden pages don't take part in hreflang, and are never named as another page's alternate
+        $alts = $noindex ? [] : array_values(array_filter($this->alternates(),
+            fn (array $a) => !$seo->noindex($this->site->page($this->page->id, $a['lang']))));
         if (count($alts) > 1) {
             foreach ($alts as $a) {
                 $out .= '<link rel="alternate" hreflang="' . $a['lang'] . '" href="' . $a['absolute'] . '">' . "\n";
             }
             $def = $this->site->defaultLanguage();
-            if ($this->site->page($this->page->id, $def) !== null) {
+            if (in_array($def, array_column($alts, 'lang'), true)) {
                 $out .= '<link rel="alternate" hreflang="x-default" href="' . $this->absoluteUrl($this->page->id, $def) . '">' . "\n";
             }
         }
+        if ($seo->enabled('social_tags')) {
+            $out .= $this->socialTags($base, $canonical);
+        }
+        if ($seo->enabled('structured_data') && ($doc = $seo->jsonLd($this->page)) !== null) {
+            // a data block, not a script: browsers don't run it, so the CSP doesn't apply
+            $out .= '<script type="application/ld+json">' . Seo::encodeJsonLd($doc) . "</script>\n";
+        }
         return $out;
+    }
+
+    /** Open Graph and Twitter card tags (seo.social_tags, on by default). */
+    private function socialTags(string $base, string $canonical): string
+    {
+        $seo = $this->seo();
+        $meta = static fn (string $attr, string $name, string $value): string
+            => '<meta ' . $attr . '="' . $name . '" content="' . Html::escape($value) . "\">\n";
+        $out = $meta('property', 'og:type', 'website')
+            . $meta('property', 'og:site_name', $seo->siteName($this->page->lang))
+            . $meta('property', 'og:title', $seo->shareTitle($this->page));
+        if (trim($this->page->description) !== '') {
+            $out .= $meta('property', 'og:description', $this->page->description);
+        }
+        $out .= '<meta property="og:url" content="' . $canonical . "\">\n";
+        $img = $seo->shareImage($this->page);
+        if ($img !== null) {
+            $out .= $meta('property', 'og:image', Seo::absolute($base, $img['src']));
+            if ($img['width'] > 0 && $img['height'] > 0) {
+                $out .= $meta('property', 'og:image:width', (string) $img['width']) . $meta('property', 'og:image:height', (string) $img['height']);
+            }
+            if ($img['alt'] !== '') {
+                $out .= $meta('property', 'og:image:alt', $img['alt']);
+            }
+        }
+        return $out . $meta('name', 'twitter:card', $img !== null ? 'summary_large_image' : 'summary');
     }
 }

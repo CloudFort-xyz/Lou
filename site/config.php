@@ -8,6 +8,16 @@ return [
     'default_language' => 'hu',
     'prefix_default'   => false,   // hu at /, en at /en/
 
+    // Search engines and social sharing. Every key is optional; these are the defaults.
+    'seo' => [
+        'title_pattern'   => '{page} | {site}',   // {site}: site_name or company from Site details, else 'name' above
+        'social_tags'     => true,                // Open Graph + Twitter card tags (share previews)
+        'structured_data' => true,                // JSON-LD: Organization + WebSite on home pages, breadcrumbs elsewhere
+        'share_image'     => '/assets/img/share.png', // fallback share image (JPEG or PNG, about 1200×630)
+        'logo'            => '',                  // e.g. /assets/img/logo.png, for the Organization data
+        'same_as'         => [],                  // the company's profiles, e.g. ['https://www.linkedin.com/company/example']
+    ],
+
     'mail' => [
         'transport' => 'log',      // 'smtp' in production (credentials in .env.php), 'log' writes to var/mail.log
         'from'      => 'web@example.com',

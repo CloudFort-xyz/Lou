@@ -1,5 +1,5 @@
 <?php /** @var Lou\Content\Page $page */ ?>
-<div class="editor" data-page="<?= $e($page->id) ?>" data-lang="<?= $e($page->lang) ?>" data-can-slug="<?= $role === 'admin' ? '1' : '' ?>">
+<div class="editor" data-page="<?= $e($page->id) ?>" data-lang="<?= $e($page->lang) ?>" data-can-slug="<?= $role === 'admin' ? '1' : '' ?>" data-assets="<?= $e($assets) ?>" data-seo="<?= $e(json_encode($seo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
   <aside class="panel">
     <p><a href="<?= $self ?>?r=pages">← <?= $t('Pages') ?></a></p>
     <div class="langs">
@@ -23,6 +23,39 @@
       <?php endif ?>
       <button class="btn" type="submit"><?= $t('Save settings') ?></button>
     </form>
+    </details>
+    <details class="fold fold-panel" id="seo-box"><summary><h2><?= $t('Search engines') ?></h2></summary>
+    <p class="muted"><?= $t('How this page may look in search results and when someone shares it.') ?></p>
+    <div class="serp" aria-label="<?= $t('Search result preview') ?>">
+      <span class="serp-url" id="serp-url"></span>
+      <span class="serp-title" id="serp-title"></span>
+      <span class="serp-desc" id="serp-desc"></span>
+    </div>
+    <p class="muted serp-note" id="serp-note" aria-live="polite"></p>
+    <div class="share-card" id="share-card"<?= $seo['social'] ? '' : ' hidden' ?> aria-label="<?= $t('Share preview') ?>">
+      <img id="share-img" alt="" hidden>
+      <span class="share-domain" id="share-domain"></span>
+      <strong class="share-title" id="share-title"></strong>
+      <span class="share-desc" id="share-desc"></span>
+    </div>
+    <div class="stack">
+      <label><?= $t('Search engine title') ?> <small class="muted"><?= $t('(optional)') ?></small>
+        <input name="seo_title" form="meta-form" maxlength="200" value="<?= $e($seo['seo_title']) ?>">
+        <small class="muted"><?= $t('Leave it empty to use the page title with the site name.') ?></small></label>
+      <input type="hidden" name="noindex" value="0" form="meta-form">
+      <label class="check"><input type="checkbox" name="noindex" value="1" form="meta-form"<?= $seo['noindex'] ? ' checked' : '' ?>> <?= $t('Hide this page from search engines') ?></label>
+      <p class="muted"><?= $t('For pages such as a thank-you page. The page stays on the site, but it is left out of the sitemap and search engines are asked not to list it.') ?></p>
+      <button class="btn" type="submit" form="meta-form"><?= $t('Save settings') ?></button>
+    </div>
+    <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
+      <dl class="seo-tech">
+        <dt><?= $t('Canonical address') ?></dt><dd><code id="seo-canonical"></code></dd>
+        <dt><?= $t('Robots') ?></dt><dd><code id="seo-robots"></code></dd>
+        <dt><?= $t('Share image') ?></dt><dd><code id="seo-image"></code></dd>
+        <dt><?= $t('Structured data') ?></dt><dd><code id="seo-structured"></code></dd>
+      </dl>
+      <p class="muted"><?= $t('Title pattern, share tags and structured data are set under <code>seo</code> in <code>site/config.php</code>.') ?></p>
+    </details>
     </details>
     <h2><?= $t('Your draft') ?></h2>
     <div class="row undo-row">

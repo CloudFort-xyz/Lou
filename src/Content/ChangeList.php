@@ -45,6 +45,7 @@ final class ChangeList
     private const PAGE_KEYS = [
         'slug' => 'Web address', 'title' => 'Title', 'menu_label' => 'Menu label', 'description' => 'Search engine description',
         'template' => 'Layout', 'parent' => 'Parent page', 'hidden' => 'Hidden',
+        'seo_title' => 'Search engine title', 'noindex' => 'Hidden from search engines', 'share_image' => 'Share image',
     ];
 
     /**

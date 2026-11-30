@@ -1,7 +1,7 @@
 {
     "slug": "szolgaltatasok",
     "title": "Szolgáltatások",
-    "description": "Szolgáltatásaink áttekintése.",
+    "description": "Szolgáltatásaink áttekintése: céges weboldalak tervezése, arculata, fejlesztése és támogatása.",
     "template": "page",
     "fields": {
         "hero": {

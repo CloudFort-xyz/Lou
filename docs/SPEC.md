@@ -109,12 +109,15 @@ site/content/pages/about/hu.json
 - The **page id** (folder name) never changes and never appears in URLs.
   The **slug** is per language and can change freely. That's what makes
   renaming and redirects safe (see 6.1).
+- Optional search engine keys: `seo_title` (the whole `<title>`), `noindex`
+  (`true` hides the page from search engines and the sitemap) and
+  `share_image` (an `/assets/` path). See 6.2.
 - `home` is a reserved id that builds to the language root.
 - Nested pages: `"parent": "services"` in the JSON. The URL becomes
   `/services-slug/child-slug/`, built from each language's slugs.
 - **`fields` is the client-editable surface.** The inline editor can only
-  change values inside `fields` (plus `title`, `menu_label` and
-  `description`). It never touches templates, `template`, `slug` or
+  change values inside `fields` (plus `title`, `menu_label`,
+  `description`, `seo_title` and `noindex`). It never touches templates, `template`, `slug` or
   structure, apart from duplicating, moving and deleting items of lists that
   already exist in `fields` (see 8).
 - Field types are inferred from the template: plain text, rich text (a small
@@ -210,7 +213,8 @@ Templates are plain PHP files that receive a `View` helper as `$v`.
    URLs, no rewrites needed).
 3. Copies `site/assets/`, then `stubs/` (`.htaccess`, `_lou/*.php`).
 4. Generates the redirect rules (6.1), `sitemap.xml` (with hreflang
-   alternates), `robots.txt` and a `404.html` per language.
+   alternates and `lastmod`), `robots.txt` and a `404.html` per language,
+   and runs the search engine checks (6.2).
 5. Writes a **URL manifest** (`page id + language → URL`) into
    `var/builds/<id>/manifest.json`.
 6. Writes everything into a fresh temp directory next to the output, then
@@ -294,6 +298,79 @@ came from the editor, an LLM or a hand edit over FTP.
   are sources or targets with whitespace, quotes, backslashes or control
   characters (they would break out of the `.htaccess` line) and sources with
   `.`/`..` segments (the fallback page must stay inside the build).
+
+### 6.2 Search engines and sharing
+
+Everything here happens at build time. Nothing runs per request, and no
+outside service is called.
+
+- **Head tags.** `<?= $v->head() ?>` in the layout prints the `<title>`, the
+  meta description, the canonical link, hreflang alternates, the robots rule,
+  Open Graph/Twitter card tags and JSON-LD. `$v->seoLinks()` prints the same
+  without title and description, so older layouts keep working.
+  `$v->metaTitle()` is the title on its own. `$v->title()` stays the plain
+  page title, for headings.
+- **Title.** `seo.title_pattern` (default `{page} | {site}`). `{site}` is
+  `site_name` or `company` from Site details, else `name` in the config. A
+  page title that already contains the site name is used as it is, and a
+  page's `seo_title` replaces the whole title.
+- **Social tags** (`seo.social_tags`, on by default): `og:type`, `og:site_name`,
+  `og:title` (`seo_title` or the title, without the site name),
+  `og:description`, `og:url`, `og:image` (+ size and alt) and `twitter:card`.
+  The share image is the page's `share_image`, else its first JPEG/PNG/WebP/GIF
+  image field, else `seo.share_image`. SVG is skipped, because social networks
+  don't show it.
+- **Hidden pages** (`"noindex": true`): `<meta name="robots"
+  content="noindex">`, left out of the sitemap, of hreflang sets and of
+  structured data. The older `"sitemap": false` still only drops a page from
+  the sitemap.
+- **Structured data** (`seo.structured_data`, on by default), as a
+  `<script type="application/ld+json">` data block. Browsers don't run data
+  blocks, so the CSP's `script-src` doesn't apply, and `<`, `>` and `&` are
+  escaped so content can't close the tag. Home pages get `Organization`
+  (name, URL, `seo.logo`, email, phone and address from Site details,
+  `seo.same_as` https profiles) and `WebSite`. Other pages get a
+  `BreadcrumbList` (home → parents → page). Type-specific data such as
+  articles or FAQs is left to templates for now.
+- **lastmod.** Live builds keep a fingerprint of each page's JSON in
+  `var/lastmod.json`. A changed page gets the build date and an unchanged one
+  keeps its date. On the first build the file date is used.
+- **Checks.** Every build (live and preview) checks the rendered pages:
+  title present and its own part under about 60 characters, description
+  50–160 characters, duplicate titles and descriptions per language, exactly
+  one `<h1>`, alt text on image fields and an `alt` on every `<img>`,
+  internal links that lead to a page, redirect, asset or endpoint, image
+  files over 400 KB, a missing or unusable share image, and a layout whose
+  `<title>` skips the pattern. They are suggestions, not warnings: they never
+  block a build or a publish. The CLI prints them as `seo:` lines,
+  `build_preview` returns them as `seo`, and Review lists them under "Search
+  engine suggestions".
+- **Admin.** The editor's "Search engines" box shows a search result preview
+  and a share card that update as you type, the optional search engine
+  title, and "Hide this page from search engines". The canonical address,
+  robots rule, share image source and structured data types sit under
+  "Technical details".
+- **Settings** live in `site/config.php` under `seo` (`title_pattern`,
+  `social_tags`, `structured_data`, `share_image`, `logo`, `same_as`). They
+  are site content, so they go through drafts and review like any other
+  change.
+- **IndexNow** (opt-in, Settings → Search engines; an install setting in
+  `var/settings.json`, `"indexnow": {"enabled": true, "key": "<32 hex>"}`).
+  Turning it on makes a key and rebuilds, so `/<key>.txt` is live first.
+  After each live build Lou queues the addresses of pages whose content
+  fingerprint changed (new or edited, hidden pages left out) plus old
+  addresses that now redirect or are gone, and sends them in one POST to
+  `https://api.indexnow.org/indexnow`, which shares them with Bing, Yandex
+  and the other participants. The first build after an upgrade sends
+  nothing, because there is nothing to compare with. A failed send keeps the
+  queue (`var/indexnow-queue.json`) for the next build and never fails the
+  build; the last result is in `var/indexnow.json` and on the Settings page.
+  "Send all pages now" sends the whole sitemap once. Nothing is sent while
+  the site address is unset or still the example. The same section links to
+  Google Search Console (Google doesn't take part in IndexNow), Bing
+  Webmaster Tools and Yandex Webmaster, with the sitemap address to copy.
+- **Later:** robots.txt additions and verification codes; `llms.txt`; an
+  MCP report tool for the checks.
 
 ## 7. Runtime endpoint for the site (`public/_lou/submit.php`)
 

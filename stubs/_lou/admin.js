@@ -276,6 +276,12 @@
         if (metaForm.elements[k]) metaForm.elements[k].value = m[k] || '';
       });
       if (metaForm.elements.slug) metaForm.elements.slug.closest('label').hidden = m.special;
+      if (m.seo) {
+        seo = m.seo;
+        metaForm.elements.seo_title.value = seo.seo_title || '';
+        noindexBox.checked = !!seo.noindex;
+        renderSeo();
+      }
       setHistory(m.history);
       document.title = t('Edit: {title}', { title: m.title }) + ' · Lou';
       document.querySelectorAll('.langs a').forEach(function (a) {
@@ -286,6 +292,42 @@
       history.replaceState(null, '', self + '?r=edit&page=' + encodeURIComponent(state.page) + '&lang=' + encodeURIComponent(state.lang));
     });
   }
+
+  // search engines box: result and share card previews, updated while typing
+  var seo = JSON.parse(editor.dataset.seo || '{}');
+  var noindexBox = document.querySelector('#seo-box input[type=checkbox][name=noindex]');
+  function setText(id, text) { document.getElementById(id).textContent = text; }
+  function cut(text, max) { return text.length > max ? text.slice(0, max - 1).trim() + '…' : text; }
+  function renderSeo() {
+    var f = metaForm.elements;
+    var title = f.title.value.trim(), own = f.seo_title.value.trim(), desc = f.description.value.trim();
+    var site = seo.site_name || '', pattern = seo.pattern || '';
+    var full = own || (pattern && site && pattern.indexOf('{page}') >= 0 && title.toLowerCase().indexOf(site.toLowerCase()) < 0
+      ? pattern.replace('{page}', title).replace('{site}', site).trim() : title);
+    var hidden = noindexBox.checked;
+    setText('serp-url', seo.url || '');
+    setText('serp-title', cut(full, 70));
+    setText('serp-desc', cut(desc, 160));
+    document.querySelector('#seo-box .serp').classList.toggle('serp-hidden', hidden);
+    setText('serp-note', hidden ? t('This page is hidden from search engines.')
+      : t('Title: {t}/60 characters. Description: {d}/160 characters.', { t: (own || title).length, d: desc.length }));
+    var host = '';
+    try { host = new URL(seo.url).host; } catch (e) { /* no site address yet */ }
+    setText('share-domain', host);
+    setText('share-title', own || title);
+    setText('share-desc', cut(desc, 110));
+    var img = document.getElementById('share-img');
+    img.hidden = !seo.image;
+    if (seo.image) img.src = (seo.image.charAt(0) === '/' ? editor.dataset.assets : '') + seo.image;
+    var from = { page: t('set on this page'), content: t('first image of the page'), site: t('site default') };
+    setText('seo-canonical', seo.url || '');
+    setText('seo-robots', hidden ? 'noindex' : 'index, follow');
+    setText('seo-image', seo.image ? seo.image + ' (' + (from[seo.image_from] || '') + ')' : t('none'));
+    setText('seo-structured', (!hidden && seo.structured) || t('none'));
+  }
+  ['title', 'description', 'seo_title'].forEach(function (k) { metaForm.elements[k].addEventListener('input', renderSeo); });
+  noindexBox.addEventListener('change', renderSeo);
+  renderSeo();
 
   // image dialog
   var dialog = document.getElementById('image-dialog');

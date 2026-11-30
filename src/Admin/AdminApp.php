@@ -16,11 +16,13 @@ use Lou\Bridge\OAuthServer;
 use Lou\Bridge\Tokens;
 use Lou\Build\Builder;
 use Lou\Build\CustomCode;
+use Lou\Build\IndexNow;
 use Lou\Build\Output;
 use Lou\Content\ChangeList;
 use Lou\Content\ContentStore;
 use Lou\Content\History;
 use Lou\Content\Page;
+use Lou\Content\Seo;
 use Lou\Content\Site;
 use Lou\Content\Workspace;
 use Lou\Db\Database;
@@ -134,6 +136,7 @@ final class AdminApp
         'POST mail-test'      => 'admin',
         'POST admin-language' => 'admin',
         'POST endpoint-dir'   => 'admin',
+        'POST indexnow'       => 'admin',
         'GET updates'         => 'admin',
         'POST update-check'   => 'admin',
         'POST update'         => 'admin',
@@ -711,6 +714,8 @@ final class AdminApp
             'site'    => $site,
             'page'    => $page,
             'preview' => Previews::urlPrefix($this->app, $token) . $site->path($id, $lang),
+            'assets'  => Previews::urlPrefix($this->app, $token),
+            'seo'     => $this->seoInfo($site, $page),
             'history' => $this->historyState($id),
         ], 200, 'edit-layout');
     }
@@ -885,7 +890,33 @@ final class AdminApp
         return Response::json(200, ['ok' => true, 'page' => $page->id, 'lang' => $page->lang, 'title' => $page->title,
             'description' => $page->description, 'menu_label' => $page->data['menu_label'] ?? '', 'slug' => $page->slug,
             'special' => in_array($page->id, [Page::HOME, Page::NOT_FOUND], true),
+            'seo' => $this->seoInfo($site, $page),
             'history' => $this->historyState($page->id)]);
+    }
+
+    /**
+     * What the page settings' "Search engines" box shows: the result and share card previews and the technical details.
+     * @return array{title: string, seo_title: string, noindex: bool, site_name: string, pattern: string, url: string,
+     *               image: string, image_from: string, social: bool, structured: string}
+     */
+    private function seoInfo(Site $site, Page $page): array
+    {
+        $seo = new Seo($site);
+        $img = $seo->shareImage($page);
+        $doc = $seo->enabled('structured_data') ? $seo->jsonLd($page) : null;
+        $types = $doc === null ? [] : (isset($doc['@graph']) ? array_column($doc['@graph'], '@type') : [$doc['@type']]);
+        return [
+            'title'      => $seo->title($page),
+            'seo_title'  => $seo->ownTitle($page),
+            'noindex'    => $seo->noindex($page),
+            'site_name'  => $seo->siteName($page->lang),
+            'pattern'    => (string) $seo->config()['title_pattern'],
+            'url'        => rtrim((string) $site->app->config['base_url'], '/') . $site->path($page->id, $page->lang),
+            'image'      => $img['src'] ?? '',
+            'image_from' => $img['from'] ?? '',
+            'social'     => $seo->enabled('social_tags'),
+            'structured' => implode(', ', $types),
+        ];
     }
 
     private function rPostSave(): Response
@@ -926,7 +957,7 @@ final class AdminApp
     {
         [$id, $lang] = $this->pageParams();
         $meta = [];
-        foreach (['title', 'description', 'menu_label', 'slug'] as $k) {
+        foreach (['title', 'description', 'menu_label', 'seo_title', 'noindex', 'slug'] as $k) {
             if (array_key_exists($k, $this->req->post)) {
                 $meta[$k] = $this->req->input($k);
             }
@@ -1291,6 +1322,9 @@ final class AdminApp
             'endpointDir' => (string) $this->app->config['endpoint_dir'],
             'endpointSaved' => isset($this->req->query['endpoint-saved']),
             'neutralEndpointDir' => App::NEUTRAL_ENDPOINT_DIR,
+            'indexNow'   => $indexNow = new IndexNow($this->app),
+            'indexNowStatus' => $indexNow->status(),
+            'indexNowQueued' => count($indexNow->queued()),
             'current'    => (string) $this->app->config['base_url'],
             'configured' => $this->app->baseUrlConfigured(),
             'suggested'  => $this->req->origin(),
@@ -1405,6 +1439,36 @@ final class AdminApp
         $this->db->audit('admin', 'settings', "endpoint_dir $dir", $this->user());
         (new Previews($app))->rebuild();
         return Response::redirect($app->endpoint('admin.php') . '?r=settings&endpoint-saved=1#endpoint-dir');
+    }
+
+    /**
+     * Settings → Search engines: turn IndexNow on or off (a key is made the first time), or send every page now.
+     * Turning it on rebuilds the live site, so the key file is published before anything is sent.
+     */
+    private function rPostIndexnow(): Response
+    {
+        $indexNow = new IndexNow($this->app);
+        if ($this->req->input('action') === 'send-all') {
+            if (!$indexNow->enabled()) {
+                throw new LouException($this->tr('Turn on IndexNow first.'));
+            }
+            $indexNow->queue(IndexNow::allPages(Site::load($this->app)));
+            $r = $indexNow->send();
+            $this->db->audit('admin', 'indexnow', 'send all: ' . ($r['ok'] ?? false ? 'ok' : 'failed'), $this->user());
+            return $this->done('settings#search-engines', $r !== null && $r['ok']
+                ? $this->tr('Sent {n} addresses to IndexNow.', ['n' => $r['count']])
+                : $this->tr('Nothing was sent: {reason}', ['reason' => $r['message'] ?? $this->tr('the site has no pages to send.')]));
+        }
+        $on = $this->req->input('enabled') === '1';
+        $settings = $this->app->settings();
+        $current = (array) ($settings['indexnow'] ?? []);
+        $settings['indexnow'] = ['enabled' => $on, 'key' => (string) ($current['key'] ?? '') ?: IndexNow::newKey()];
+        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        $this->db->audit('admin', 'settings', 'indexnow ' . ($on ? 'on' : 'off'), $this->user());
+        (new Builder(new App($this->app->root)))->build();   // publishes or removes the key file
+        return $this->done('settings#search-engines', $on
+            ? $this->tr('IndexNow is on. Changed pages are sent to the search engines each time you publish.')
+            : $this->tr('IndexNow is off.'));
     }
 
     private function rPostSettings(): Response
