@@ -37,7 +37,7 @@ return [
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
         ['route' => 'settings', 'label' => $t->plain('General')],
         ['route' => 'search-engines', 'label' => $t->plain('Search engines')],
-        ['route' => 'redirects', 'label' => $t->plain('Redirects')],
+        ['route' => 'redirects', 'label' => $t->plain('Redirects'), 'match' => ['redirects-import']],
         ['route' => 'code', 'label' => $t->plain('Custom code')],
         ['route' => 'security', 'label' => $t->plain('Security')],
         ['route' => 'updates', 'label' => $t->plain('Updates')],

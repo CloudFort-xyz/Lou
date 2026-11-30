@@ -28,6 +28,15 @@ function i18n_keys(): array
     foreach ($m[1] as $lit) {
         $keys[stripcslashes($lit)] = 'ChangeList.php';
     }
+    // the redirect import's row messages, and why an uploaded spreadsheet could not be read
+    preg_match_all('/say\(\$(?:this->)?tr, \'((?:[^\'\\\\]|\\\\.)*)\'/', (string) file_get_contents(dirname(__DIR__, 2) . '/src/Content/RedirectTable.php'), $m);
+    foreach ($m[1] as $lit) {
+        $keys[stripcslashes($lit)] = 'RedirectTable.php';
+    }
+    preg_match_all('/new LouException\(\'([^\']*)\'\)/', (string) file_get_contents(dirname(__DIR__, 2) . '/src/Support/Xlsx.php'), $m);
+    foreach ($m[1] as $lit) {
+        $keys[$lit] = 'Xlsx.php';
+    }
     $consts = (new ReflectionClass(Lou\Content\ChangeList::class))->getConstants();
     foreach ([...array_values($consts['GROUPS']), ...array_values($consts['LANGUAGES']), ...array_values($consts['PAGE_KEYS']), 'yes', 'no'] as $text) {
         $keys[$text] = 'ChangeList.php';
