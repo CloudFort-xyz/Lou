@@ -73,6 +73,9 @@ function lou_report_build(array $r): void
     foreach ($r['warnings'] as $w) {
         echo "  warning: $w\n";
     }
+    foreach ($r['seo'] ?? [] as $s) {
+        echo "  seo: $s\n";
+    }
 }
 
 /** Prints check results; returns true when nothing failed. */

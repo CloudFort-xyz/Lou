@@ -4,9 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title><?= $v->title() ?></title>
-<meta name="description" content="<?= $v->description() ?>">
-<?= $v->seoLinks() ?>
+<?= $v->head() ?>
 <link rel="stylesheet" href="<?= $v->asset('css/site.css') ?>">
 </head>
 <body>

@@ -223,6 +223,12 @@ $diffList = static function (array $list, array $diffs) use ($e, $t, $diffPre): 
           <?php foreach ($preview['redirects']['gone'] as $g): ?><li><?= $t('<code>{from}</code> is removed and sends visitors to the home page', ['from' => $g['from']]) ?></li><?php endforeach ?>
         </ul></div>
     <?php endif ?>
+    <?php if ($preview && !empty($preview['seo'])): ?>
+      <details class="fold seo-checks"><summary><?= $t('Search engine suggestions ({n})', ['n' => count($preview['seo'])]) ?></summary>
+        <p class="muted"><?= $t('Things that help search engines and social networks show the site well. They don’t stop publishing.') ?></p>
+        <ul><?php foreach ($preview['seo'] as $s): ?><li><?= $e($s) ?></li><?php endforeach ?></ul>
+      </details>
+    <?php endif ?>
 
     <div class="fold-head"><h3><?= $t('What changes') ?></h3><?php $expandAll($items, $diffs, '#staging-changes') ?></div>
     <div id="staging-changes"><?php $changes($items, 'staging', $diffs) ?></div>

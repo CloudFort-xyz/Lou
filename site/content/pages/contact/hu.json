@@ -1,7 +1,7 @@
 {
     "slug": "kapcsolat",
     "title": "Kapcsolat",
-    "description": "Vegye fel velünk a kapcsolatot.",
+    "description": "Vegye fel velünk a kapcsolatot e-mailben, telefonon vagy az űrlapon. Egy munkanapon belül válaszolunk.",
     "template": "contact",
     "fields": {
         "hero": {
