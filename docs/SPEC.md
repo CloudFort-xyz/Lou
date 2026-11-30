@@ -544,7 +544,7 @@ expiry).
     password (a 5-minute pending step, not a session); codes work once, one
     30 s step of drift, wrong codes count towards the login limits. A reset
     link doesn't skip the code. Turning it off or renewing recovery codes needs
-    the password. Admins can **require it for everyone** on the Users page
+    the password. Admins can **require it for everyone** on the Security page
     (`require_2fa` in `var/settings.json`, never from `site/config.php`, so an
     assistant's draft can't turn it off; they must have it on themselves
     first): people without it can only set it up. Admins reset it for a lost
@@ -603,8 +603,9 @@ expiry).
   needs), `report-only` (sent as `Content-Security-Policy-Report-Only`, so
   browsers log what would be blocked) or `off` (no CSP header; the other
   security headers stay). Saving rebuilds the live site and is audit-logged.
-  The admin folder and previews always keep their own strict policy. The page
-  links to the two-step login policy on Users.
+  The admin folder and previews always keep their own strict policy. The same page
+  holds the "require two-step login for everyone" switch (moved from Users,
+  which now shows its state and links here).
 - **Repeating items:** elements marked with `$v->item()` show a small
   toolbar on hover or focus: Duplicate, move (↑↓ or ←→, picked from the
   layout), and Delete (with an inline "Delete this?" step, no browser

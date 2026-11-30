@@ -162,7 +162,7 @@ final class AdminApp
         'POST user-signout'   => 'admin',
         'POST user-remove'    => 'admin',
         'POST user-2fa-reset' => 'admin',
-        'POST users-2fa-policy' => 'admin',
+        'POST security-2fa'   => 'admin',
     ];
 
     private Request $req;
@@ -2053,7 +2053,7 @@ final class AdminApp
     }
 
     /** Require two-step login for everyone (or not). Admins turn it on for themselves first, so they can't lock themselves out. */
-    private function rPostUsers2faPolicy(): Response
+    private function rPostSecurity2fa(): Response
     {
         $on = $this->req->input('require_2fa') === '1';
         if ($on && !$this->users()->hasTotp((string) $this->user())) {
@@ -2063,7 +2063,7 @@ final class AdminApp
         $settings['require_2fa'] = $on;
         Fs::writeJson($this->app->varDir . '/settings.json', $settings);
         $this->db->audit('admin', 'settings', 'require_2fa ' . ($on ? 'on' : 'off'), $this->user());
-        return $this->done('users', $on ? $this->tr('Two-step login is now required. People without it set it up the next time they open the admin.')
+        return $this->done('security#two-step-policy', $on ? $this->tr('Two-step login is now required. People without it set it up the next time they open the admin.')
             : $this->tr('Two-step login is optional again.'));
     }
 

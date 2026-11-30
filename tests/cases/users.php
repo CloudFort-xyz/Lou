@@ -336,9 +336,9 @@ test('totp: admins can require it for everyone (after turning it on themselves) 
     [, , $app] = admin_setup();
     $now = time();
     [$admin, $session] = users_admin($app, 'bence', null, $now);
-    contains($admin->handle(admin_req('POST', 'users-2fa-policy', ['require_2fa' => '1'], HTML))->body, 'Turn on two-step login for yourself first');
+    contains($admin->handle(admin_req('POST', 'security-2fa', ['require_2fa' => '1'], HTML))->body, 'Turn on two-step login for yourself first');
     users_enable_totp($admin, $session, $now);
-    check($admin->handle(admin_req('POST', 'users-2fa-policy', ['require_2fa' => '1'], HTML))->status === 303, 'required');
+    check($admin->handle(admin_req('POST', 'security-2fa', ['require_2fa' => '1'], HTML))->status === 303, 'required');
     check((new App($app->root))->settings()['require_2fa'] === true, 'stored in var/settings.json');
 
     // someone without it can only set it up
@@ -360,8 +360,11 @@ test('totp: admins can require it for everyone (after turning it on themselves) 
     check($admin->handle(admin_req('POST', 'user-2fa-reset', ['name' => 'kliens'], HTML))->status === 303, 'reset');
     check(!(new Users($app->varDir . '/users.json'))->hasTotp('kliens'), 'off');
     check($kliens->handle(admin_req('GET', 'pages', [], HTML))->status === 303 && $ks->get('user') === null, 'signed out');
+    contains($admin->handle(admin_req('GET', 'security', [], HTML))->body, 'name="require_2fa" value="1" checked');
     $list = $admin->handle(admin_req('GET', 'users', [], HTML))->body;
-    contains($list, 'name="require_2fa" value="1" checked');
+    contains($list, 'Two-step login is required for everyone.');
+    contains($list, '?r=security#two-step-policy');
+    check(!str_contains($list, 'name="require_2fa"'), 'the switch moved to Security');
     contains($list, '<span class="badge">on</span>');
 });
 
