@@ -96,7 +96,7 @@ Every uploaded zip is also kept under **Admin → Theme → Themes**, together w
 - **Use this theme** to switch to it. The design becomes exactly that theme's, files changed on the server since the last upload included (the result page lists them), and the switch goes to Review like any other change.
 - **Delete** a theme you no longer need. The theme in use can't be deleted.
 
-Stored themes live in `var/themes/` and are not included in backups.
+Stored themes live in `var/themes/`. Backups include them ("Stored themes" under Backups → Create backup), and a restore can put them back.
 
 ## For maintainers: publishing a release
 

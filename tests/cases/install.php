@@ -482,6 +482,15 @@ test('installer: seeds site/ from an uploaded GitHub-style zip or a Lou backup',
     $i2->install(install_form($i2, ['starter' => 'upload']), $backup, "$root2/public");
     check((int) (new PDO("sqlite:$root2/var/lou.sqlite"))->query('SELECT COUNT(*) FROM submissions')->fetchColumn() === 1, 'database restored');
 
+    // a backup of only the pages can't seed a site
+    $partial = (new Lou\Backup\Backup($app))->create(null, null, null, ['content', 'database']);
+    try {
+        SiteArchive::extract($partial, temp_dir() . '/site', temp_dir());
+        check(false, 'partial backup refused');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'only part of the site');
+    }
+
     foreach (['no site' => ['readme.txt' => 'x'], 'traversal' => ['site/config.php' => '<?php return [];', 'site/content/x' => 'x', 'site/../../evil.php' => 'x']] as $label => $entries) {
         $bad = temp_dir() . '/bad.zip';
         $zip = new ZipArchive();

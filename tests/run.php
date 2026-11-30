@@ -268,6 +268,126 @@ test('tampered backups are rejected', function () {
     }
 });
 
+test('backups hold the chosen parts, and restoring a partial backup keeps everything else', function () {
+    $root = install();
+    $app = new App($root);
+    $b = new Backup($app);
+    Fs::write("$root/site/assets/uploads/2026/kep.jpg", 'jpg');
+    Fs::write("$root/var/history/20261130-120000-000000/meta.json", '{}');
+    $pdo = new PDO("sqlite:$root/var/lou.sqlite");
+    $pdo->exec("CREATE TABLE t (v TEXT); INSERT INTO t VALUES ('eredeti')");
+    $pdo = null;
+    $names = function (string $file): array {
+        $zip = new ZipArchive();
+        $zip->open($file);
+        $out = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $out[] = $zip->getNameIndex($i);
+        }
+        $zip->close();
+        return $out;
+    };
+    $has = fn (array $names, string $prefix) => (bool) array_filter($names, fn ($n) => str_starts_with($n, $prefix));
+
+    check(Backup::partOf('assets/uploads/2026/a.jpg') === 'media' && Backup::partOf('assets/css/site.css') === 'design'
+        && Backup::partOf('templates/page.php') === 'design' && Backup::partOf('content/pages/home/en.json') === 'content'
+        && Backup::partOf('config.php') === 'content' && Backup::partOf('menu.json') === 'content', 'site/ is split into content, media and design');
+
+    $full = $names($b->create("$root/full.zip"));
+    check($has($full, 'site/content/') && $has($full, 'site/templates/') && $has($full, 'site/assets/uploads/') && in_array('lou.sqlite', $full, true), 'the default holds the site and the database');
+    check(!$has($full, 'history/'), 'but not the edit history');
+    check(Backup::manifest("$root/full.zip")['parts'] === ['content', 'media', 'design', 'database'], 'stored themes are listed only when there are some: ' . json_encode(Backup::manifest("$root/full.zip")['parts']));
+
+    $only = $names($b->create("$root/content.zip", null, null, ['content']));
+    check($has($only, 'site/content/') && in_array('site/config.php', $only, true), 'content is in');
+    check(!$has($only, 'site/templates/') && !$has($only, 'site/assets/') && !in_array('lou.sqlite', $only, true), 'nothing else: ' . json_encode($only));
+    check(in_array('history/20261130-120000-000000/meta.json', $names($b->create("$root/history.zip", null, null, ['history'])), true), 'history on request');
+
+    foreach ([[], ['nope']] as $bad) {
+        try {
+            $b->create(null, null, null, $bad);
+            check(false, 'refused: ' . json_encode($bad));
+        } catch (LouException) {
+        }
+    }
+
+    // change everything, then restore only parts of it
+    editJson("$root/site/content/pages/about/hu.json", fn ($d) => ['title' => 'ELRONTVA'] + $d);
+    file_put_contents("$root/site/templates/page.php", file_get_contents("$root/site/templates/page.php") . "\n<!-- új -->");
+    unlink("$root/site/assets/uploads/2026/kep.jpg");
+    (new PDO("sqlite:$root/var/lou.sqlite"))->exec("UPDATE t SET v = 'rossz'");
+    $db = fn () => (new PDO("sqlite:$root/var/lou.sqlite"))->query('SELECT v FROM t')->fetchColumn();
+
+    $b->restore("$root/content.zip");
+    check(Fs::readJson("$root/site/content/pages/about/hu.json")['title'] === 'Rólunk', 'content restored');
+    check(str_contains((string) file_get_contents("$root/site/templates/page.php"), '<!-- új -->'), 'design the backup does not hold stays');
+    check(!is_file("$root/site/assets/uploads/2026/kep.jpg") && $db() === 'rossz', 'so do media and the database');
+
+    $b->restore("$root/full.zip", null, ['media']);
+    check(is_file("$root/site/assets/uploads/2026/kep.jpg"), 'media restored on its own');
+    check(str_contains((string) file_get_contents("$root/site/templates/page.php"), '<!-- új -->') && $db() === 'rossz', 'parts left out stay');
+
+    // a database-only backup has no site/ at all
+    $dbOnly = $b->create("$root/db.zip", null, null, ['database']);
+    (new PDO("sqlite:$root/var/lou.sqlite"))->exec("UPDATE t SET v = 'harmadik'");
+    $b->restore($dbOnly);
+    check($db() === 'rossz' && is_file("$root/site/config.php"), 'database restored, site untouched');
+    try {
+        $b->restore($dbOnly, null, ['content']);
+        check(false, 'nothing to restore');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'none of the parts');
+    }
+
+    // edit history is replaced as a whole
+    Fs::write("$root/var/history/20261201-000000-000000/meta.json", '{}');
+    $b->restore("$root/history.zip");
+    check(is_dir("$root/var/history/20261130-120000-000000") && !is_dir("$root/var/history/20261201-000000-000000"), 'history restored');
+
+    // stored themes are a part once there are some, and come back on restore
+    Fs::write("$root/var/themes/t1/theme.json", '{"id":"t1"}');
+    Fs::write("$root/var/themes/t1/site/templates/page.php", '<?= $v->text("x") ?>');
+    $withThemes = $b->create("$root/themes.zip");
+    check(in_array('themes', Backup::manifest($withThemes)['parts'], true), 'themes listed');
+    Fs::removeDir("$root/var/themes");
+    $b->restore($withThemes, null, ['themes']);
+    check(is_file("$root/var/themes/t1/site/templates/page.php"), 'themes restored');
+
+    // backups from before parts existed hold the site, plus the database when there was one
+    check(Backup::partsOf(['files' => ['site/config.php' => 'x', 'lou.sqlite' => 'y']]) === ['content', 'media', 'design', 'database'], 'old backup');
+    check(Backup::partsOf(['files' => ['site/config.php' => 'x']]) === ['content', 'media', 'design'], 'old backup without a database');
+
+    // the zip may only hold what Lou writes
+    $zip = new ZipArchive();
+    $zip->open("$root/odd.zip", ZipArchive::CREATE);
+    $zip->addFromString('elsewhere/x.txt', 'x');
+    $zip->addFromString('manifest.json', json_encode(['format' => 1, 'parts' => ['content'], 'files' => ['elsewhere/x.txt' => hash('sha256', 'x')]]));
+    $zip->close();
+    try {
+        $b->restore("$root/odd.zip");
+        check(false, 'unknown entries refused');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'Unsafe path');
+    }
+});
+
+test('cli: backup --parts / --exclude and restore --parts', function () {
+    $root = install();
+    $lou = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lou') . ' --root=' . escapeshellarg($root);
+    $out = (string) shell_exec("$lou backup --exclude=media,database --out=" . escapeshellarg("$root/a.zip") . ' 2>&1');
+    contains($out, '(content, design)');
+    check(Backup::manifest("$root/a.zip")['parts'] === ['content', 'design'], 'excluded');
+    Fs::write("$root/var/history/1/meta.json", '{}');
+    shell_exec("$lou backup --parts=content,history --out=" . escapeshellarg("$root/b.zip"));
+    check(Backup::manifest("$root/b.zip")['parts'] === ['content', 'history'], 'chosen');
+    contains((string) shell_exec("$lou backup --parts=pictures 2>&1"), 'Unknown backup part: pictures');
+    editJson("$root/site/content/pages/about/hu.json", fn ($d) => ['title' => 'ELRONTVA'] + $d);
+    shell_exec("$lou restore " . escapeshellarg("$root/a.zip") . ' --parts=design');
+    check(Fs::readJson("$root/site/content/pages/about/hu.json")['title'] === 'ELRONTVA', 'content left out stays');
+    shell_exec("$lou restore " . escapeshellarg("$root/a.zip") . ' --no-db');
+    check(Fs::readJson("$root/site/content/pages/about/hu.json")['title'] === 'Rólunk', 'restored');
+});
+
 test('slugs and file names are transliterated to ASCII', function () {
     check(Lou\Support\Str::slug('Példa Kft. – Árvíztűrő tükörfúrógép') === 'pelda-kft-arvizturo-tukorfurogep', Lou\Support\Str::slug('Példa Kft. – Árvíztűrő tükörfúrógép'));
     check(Lou\Support\Str::fileName('Árvíz KÉP.JPG') === 'arviz-kep.jpg', Lou\Support\Str::fileName('Árvíz KÉP.JPG'));

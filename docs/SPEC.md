@@ -276,7 +276,8 @@ Deploy options:
   replacement (`DesignImport::fromDir(..., replace: true)`: files the theme
   lacks are deleted, files changed on the server since the last deploy are
   replaced and listed) and submits it to Review with the summary "Switch to
-  the theme <name>". Stored themes are not part of backups.
+  the theme <name>". Stored themes are a backup part of their own
+  (`themes`, see 8.1).
 - **Git (optional):** the server's Git clone is kept separate from the live
   install. `php lou deploy DIR` copies the code (`src/`, `stubs/`,
   `vendor-bundled/`, `lou`) into the install, seeds `site/` only when the
@@ -737,6 +738,24 @@ There's a **single-file backup and restore** of everything that makes up the sit
     safe while the site is live (submissions, subscribers, audit log)
   - `manifest.json`: Lou version, date, file list with SHA-256 checksums,
     languages
+- **What goes in:** a backup is made of parts, and the admin (Backups →
+  Create backup: a checklist with each part's current size, then "Start
+  backup now") or
+  `php lou backup --parts=… / --exclude=…` picks them:
+  - `content`: pages, site texts, menu, redirects, `config.php`
+  - `media`: editor uploads (`site/assets/uploads/`)
+  - `design`: `templates/` and the rest of `assets/`
+  - `database`: the SQLite snapshot
+  - `history`: the edit history (`var/history/`), **left out by default**
+    because it only matters for undoing old changes and can grow large
+  - `themes`: stored themes (`var/themes/`), when there are any
+
+  The manifest lists the parts a backup holds (`history` and `themes` only
+  when there were some, so restoring elsewhere never wipes them). Backups
+  from before parts existed count as content, media, design and (when it was
+  there) the database. The Backups list shows "Everything" or "Partial" plus
+  what's in it. Safety backups before a publish or restore always hold the
+  default parts, plus whatever the restore replaces.
 - **Encoding:** file names are stored as UTF-8 with the zip UTF-8 flag set
   (PHP's `ZipArchive`/libzip does this automatically, verified with
   Hungarian accented names). File contents are binary-safe. Uploaded files
@@ -752,10 +771,18 @@ There's a **single-file backup and restore** of everything that makes up the sit
   report before anything goes live, and publishing it works like any other
   change. Because a backup is a zip anyone could have made, its templates and
   `config.php` get the same `TemplateGuard` checks as an assistant's, and
-  dotfiles or PHP outside `templates/` and `config.php` are refused. The
-  database is restored right away (it can be skipped: content only). The CLI
-  restore needs shell access and replaces `site/` directly.
-- **Scheduled:** an optional cron (`php lou backup --keep=14`) keeps the
+  dotfiles or PHP outside `templates/` and `config.php` are refused.
+  **Partial restores:** only the parts the backup holds *and* that are ticked
+  (Backups → Restore a backup, or `--parts=… / --exclude=…` on the CLI) are
+  replaced; every other part stays as it is (missing parts of `site/` are
+  taken from the live site before it goes to staging). Edit history and
+  stored themes from a backup get the same checks (no dotfiles, PHP passes
+  `TemplateGuard`). The database, edit history and stored themes are
+  restored right away; when only those are restored, nothing goes to Review.
+  The installer only seeds a site from a backup that holds both content and
+  design. The CLI restore needs shell access and replaces `site/` directly.
+- **Scheduled:** an optional cron (`php lou backup --keep=14`, add e.g.
+  `--exclude=media` for a lighter nightly) keeps the
   last N backups in `var/backups/` (outside the web root). Backups are also
   downloadable from the admin.
 - Builds (`public/`) are not backed up, because they're always regenerated

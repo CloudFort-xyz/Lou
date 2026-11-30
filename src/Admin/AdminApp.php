@@ -103,6 +103,8 @@ final class AdminApp
         'GET share-links'     => 'admin',
         'POST rollback'       => 'admin',
         'GET backups'         => 'admin',
+        'GET backup-new'      => 'admin',
+        'GET backup-restore'  => 'admin',
         'POST backup'         => 'admin',
         'GET download'        => 'admin',
         'POST backup-delete'  => 'admin',
@@ -1813,17 +1815,67 @@ final class AdminApp
     private function rGetBackups(): Response
     {
         $files = array_reverse(array_map('basename', glob($this->app->varDir . '/backups/*.zip') ?: []));
-        $sizes = [];
+        $sizes = $contains = [];
         foreach ($files as $f) {
-            $sizes[$f] = filesize($this->app->varDir . "/backups/$f");
+            $path = $this->app->varDir . "/backups/$f";
+            $sizes[$f] = filesize($path);
+            $manifest = Backup::manifest($path);
+            $contains[$f] = $manifest ? Backup::partsOf($manifest) : null;
         }
-        return $this->page($this->tr('Backups'), 'backups', ['files' => $files, 'sizes' => $sizes]);
+        return $this->page($this->tr('Backups'), 'backups', ['files' => $files, 'sizes' => $sizes, 'contains' => $contains, 'parts' => $this->backupParts()]);
+    }
+
+    private function rGetBackupNew(): Response
+    {
+        return $this->page($this->tr('Create backup'), 'backup-new', [
+            'parts' => $this->backupParts(), 'partSizes' => (new Backup($this->app))->sizes(), 'defaults' => Backup::defaultParts(),
+        ]);
+    }
+
+    private function rGetBackupRestore(): Response
+    {
+        return $this->page($this->tr('Restore a backup'), 'backup-restore', ['parts' => $this->backupParts()]);
+    }
+
+    /** @return array<string, array{0: string, 1: string}> part => [name, what it holds], in Backup::PARTS order */
+    private function backupParts(): array
+    {
+        return [
+            'content'  => [$this->tr('Pages and texts'), $this->tr('Every page in every language, the menu, redirects and site settings.')],
+            'media'    => [$this->tr('Uploaded images'), $this->tr('Images and files added in the editor.')],
+            'design'   => [$this->tr('Design'), $this->tr('Templates, styles, scripts and the design’s own images.')],
+            'database' => [$this->tr('Form submissions and subscribers'), $this->tr('Also the activity log and connected assistants.')],
+            'history'  => [$this->tr('Edit history'), $this->tr('Older versions of every published change. Only needed to undo old changes, and can be large.')],
+            'themes'   => [$this->tr('Stored themes'), $this->tr('Earlier designs you can switch back to.')],
+        ];
+    }
+
+    /** @return list<string>|null the parts ticked in the form, or null when the form had no part choice */
+    private function chosenParts(): ?array
+    {
+        if ($this->req->input('parts_chosen') !== '1') {
+            return null;
+        }
+        $parts = Backup::parts(array_values(array_intersect($this->req->inputs('parts'), Backup::PARTS)));
+        if ($parts === []) {
+            throw new LouException($this->tr('Choose at least one thing to include.'));
+        }
+        return $parts;
+    }
+
+    /** "Pages and texts, Design" */
+    private function partNames(array $parts): string
+    {
+        $names = $this->backupParts();
+        return implode(', ', array_map(static fn ($p) => $names[$p][0], $parts));
     }
 
     private function rPostBackup(): Response
     {
-        $file = (new Backup($this->app))->create(null, null, 30);
-        $this->db->audit('admin', 'backup', basename($file), $this->user());
+        $parts = $this->chosenParts();
+        $file = (new Backup($this->app))->create(null, null, 30, $parts);
+        $parts ??= Backup::defaultParts();
+        $this->db->audit('admin', 'backup', basename($file) . ' (' . implode(', ', $parts) . ')', $this->user());
         return $this->done('backups', $this->tr('Backup created: {file}.', ['file' => basename($file)]));
     }
 
@@ -1861,11 +1913,14 @@ final class AdminApp
         }
         $password = $this->req->input('password') ?: null;
         $staging = Workspace::staging($this->app);
-        $r = (new Backup($this->app))->restoreToStaging((string) $file['tmp_name'], $password, $this->req->input('content_only') === '', $staging);
+        $r = (new Backup($this->app))->restoreToStaging((string) $file['tmp_name'], $password, $this->chosenParts(), $staging);
         $this->db = new Database($this->app->databaseFile());
         $name = mb_substr(basename(str_replace('\\', '/', (string) ($file['name'] ?? ''))), 0, 100) ?: 'a backup';
-        $this->db->audit('admin', 'restore', basename($r['safety']) . ' → staging: ' . count($r['files']) . ' files', $this->user());
+        $this->db->audit('admin', 'restore', basename($r['safety']) . ' → staging: ' . count($r['files']) . ' files (' . implode(', ', $r['parts']) . ')', $this->user());
         $previews = new Previews($this->app);
+        if (!array_intersect(['content', 'media', 'design'], $r['parts'])) {
+            return $this->done('backups', $this->tr('Restored: {parts}. The site itself was not changed. The current state was saved as {file}.', ['parts' => $this->partNames($r['parts']), 'file' => basename($r['safety'])]));
+        }
         if ($r['files'] === []) {
             return $this->done('backups', $this->tr('The backup’s content is the same as the live site, so nothing was put on Review. The current state was saved as {file}.', ['file' => basename($r['safety'])]));
         }

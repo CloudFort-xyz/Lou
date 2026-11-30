@@ -29,7 +29,11 @@ return [
         ['route' => 'assistants', 'label' => $t->plain('AI assistants')],
     ]],
     ['route' => 'theme', 'label' => $t->plain('Theme'), 'icon' => 'brush', 'role' => 'admin', 'match' => ['design-upload']],
-    ['route' => 'backups', 'label' => $t->plain('Backups'), 'icon' => 'archive', 'role' => 'admin'],
+    ['route' => 'backups', 'label' => $t->plain('Backups'), 'icon' => 'archive', 'role' => 'admin', 'children' => [
+        ['route' => 'backups', 'label' => $t->plain('All backups'), 'match' => ['download']],
+        ['route' => 'backup-new', 'label' => $t->plain('Create backup')],
+        ['route' => 'backup-restore', 'label' => $t->plain('Restore a backup')],
+    ]],
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
         ['route' => 'settings', 'label' => $t->plain('General')],
         ['route' => 'search-engines', 'label' => $t->plain('Search engines')],
