@@ -308,6 +308,19 @@ came from the editor, an LLM or a hand edit over FTP.
   someone answers, it defaults to a 301 to the language's home page.
 - Manual entries (`/old-campaign/ → contact`, or to an external URL) can be
   added in the admin or by an LLM.
+- **Import and export** (Settings → Redirects): the list downloads as `.xlsx`
+  or CSV (From, To, Status, Note) and a file in the same shape can be
+  uploaded. Nothing is saved until the person has seen a preview: new,
+  changed (with "use the file's target" or "keep the current one"),
+  unchanged, duplicates, removed (in **replace** mode; the default
+  **merge** keeps everything not in the file) and rows that can't be
+  imported (live page addresses, the endpoint folder, query strings, loops,
+  unknown statuses, the same address twice with different targets). A To
+  that is the address of a page is stored as its page id. Status: 301
+  (default), 302, 307, 308 or 410. Applying writes `site/redirects.json`,
+  records a History entry and offers "Undo the import" while nothing else
+  changed the file. `.xlsx` is read and written with ZipArchive and DOM
+  (`Lou\Support\Xlsx`), not a spreadsheet library.
 - **Output:** `RewriteRule`/`Redirect 301` lines generated into
   `public/.htaccess`, with a documented nginx `map` snippet as an
   alternative. For hosts without either, the old path also gets a tiny
