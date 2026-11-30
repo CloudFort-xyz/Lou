@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Lou\App;
 use Lou\Content\ChangeList;
+use Lou\Admin\Previews;
 use Lou\Content\Workspace;
+use Lou\Setup\ThemeLibrary;
 use Lou\Support\Diff;
 use Lou\Support\Fs;
 
@@ -159,6 +161,107 @@ test('review: a design zip goes straight to staging with a preview, unless the d
     $r = $admin->handle(admin_req('POST', 'design-upload', [], $html, ['site' => ['tmp_name' => $zip, 'error' => UPLOAD_ERR_OK, 'name' => 'z.zip']]));
     contains($r->body, 'Submit it under Review when you are ready.');
     check(!Workspace::staging($app)->exists(), 'not submitted');
+});
+
+test('theme: the design zip upload lives on the Theme page, not on Updates', function () {
+    [$admin, , $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $get = fn (string $r) => $admin->handle(admin_req('GET', $r, [], $html));
+    $updates = $get('updates')->body;
+    check(!str_contains($updates, 'r=design-upload'), 'no design upload on Updates');
+    contains($updates, 'look is changed under Theme.</a>');
+    $page = $get('theme')->body;
+    contains($page, 'action="/_lou/admin.php?r=design-upload"');
+    contains($page, 'No theme has been uploaded here yet.');
+    contains($page, 'aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 4.5');
+    check(!str_contains($page, 'waiting for review'), 'nothing waiting');
+
+    $zip = client_zip($app->siteDir, ['assets/css/site.css' => "body{color:#c9a227}\n"]);
+    $r = $admin->handle(admin_req('POST', 'design-upload', [], $html, ['site' => ['tmp_name' => $zip, 'error' => UPLOAD_ERR_OK, 'name' => 'acme-main.zip']]));
+    contains($r->body, '?r=theme#upload');
+    $page = $get('theme')->body;
+    contains($page, 'Last theme upload: <strong>acme-main.zip</strong>');
+    contains($page, 'Your draft has theme changes that are not submitted yet (1 file).');
+    $admin->handle(admin_req('POST', 'submit', ['summary' => 'theme'], $html));
+    contains($get('theme')->body, 'Theme changes are waiting for review on staging (1 file).');
+
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('GET', 'theme', [], $html))->status === 403, 'admins only');
+});
+
+test('theme library: uploads are kept, previewed on live content without touching drafts, switched through Review', function () {
+    [$admin, , $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $site = $app->siteDir;
+    $original = (string) file_get_contents("$site/assets/css/site.css");
+    $publish = fn () => $admin->handle(admin_req('POST', 'publish', ['rev' => (string) Workspace::staging($app)->meta()['rev']], $html));
+    $upload = fn (string $zip, string $name) => $admin->handle(admin_req('POST', 'design-upload', ['review' => '1'], $html,
+        ['site' => ['tmp_name' => $zip, 'error' => UPLOAD_ERR_OK, 'name' => $name]]));
+    $library = new ThemeLibrary($app);
+
+    // an upload keeps both the zip's theme and the one in use before it, and goes live through Review as before
+    $upload(client_zip($site, ['assets/css/site.css' => "body{color:#0a7}\n", 'templates/partials/extra.php' => "<p>x</p>\n"]), 'acme-green.zip');
+    $publish();
+    $themes = $library->all();
+    check(array_column($themes, 'name') === ['acme-green.zip', 'Earlier theme (saved automatically)'], json_encode(array_column($themes, 'name')));
+    check($library->activeId() === $themes[0]['id'], 'the published upload is the theme in use');
+    $old = $themes[1]['id'];
+    $page = $admin->handle(admin_req('GET', 'theme', [], $html))->body;
+    contains($page, '<strong>acme-green.zip</strong> <span class="badge">In use</span>');
+    check(substr_count($page, 'r=theme-activate') === 1 && substr_count($page, 'r=theme-delete') === 1, 'only the other theme can be used or deleted');
+
+    // the same design again is not stored twice
+    $upload(client_zip($site, []), 'acme-green-again.zip');
+    check(count($library->all()) === 2 && $library->all()[0]['name'] === 'acme-green-again.zip', 'renamed, not duplicated');
+
+    // preview: live content, stored theme, nothing in drafts or staging
+    $r = $admin->handle(admin_req('POST', 'theme-preview', ['id' => $old], $html));
+    check($r->status === 303 && preg_match('#/_lou/p/[a-f0-9]{32}/$#', $r->headers['Location']), 'built, then opened: ' . strip_tags($r->body));
+    check(!Workspace::staging($app)->exists() && !Workspace::draft($app, 'user:bence')->hasChanges(), 'nothing staged or drafted');
+    $tokens = array_keys(array_filter((new Previews($app))->all(), fn ($p) => $p['source'] === "theme:$old"));
+    check(count($tokens) === 1, 'one stable theme preview');
+    $out = (new Previews($app))->baseDir() . '/' . $tokens[0];
+    check(is_file("$out/index.html") && file_get_contents("$out/assets/css/site.css") === $original, 'the preview has the old styles');
+    check(file_get_contents("$site/assets/css/site.css") === "body{color:#0a7}\n", 'the live site is unchanged');
+    contains($admin->handle(admin_req('GET', 'theme', [], $html))->body, 'target="_blank">');
+
+    // switching replaces the design exactly, including a file an assistant changed, and lists that
+    file_put_contents("$site/templates/partials/extra.php", "<p>changed on the server</p>\n");
+    $r = $admin->handle(admin_req('POST', 'theme-activate', ['id' => $old], $html));
+    contains($r->body, 'Replaced changes made on the server (1)');
+    $s = Workspace::staging($app);
+    check($s->meta()['submissions'][0]['summary'] === 'Switch to the theme Earlier theme (saved automatically)', $s->meta()['submissions'][0]['summary']);
+    check($s->changedFiles() === ['assets/css/site.css', 'templates/partials/extra.php'], json_encode($s->changedFiles()));
+    contains($admin->handle(admin_req('GET', 'review', [], $html))->body, 'Switch to the theme Earlier theme (saved automatically)');
+    $publish();
+    check(!is_file("$site/templates/partials/extra.php") && file_get_contents("$site/assets/css/site.css") === $original, 'switched');
+    check($library->activeId() === $old, 'the old theme is in use again');
+    check(count($library->all()) === 3, 'the edited design was kept before switching: ' . json_encode(array_column($library->all(), 'name')));
+
+    // a theme that lacks a template the content uses cannot be previewed, and says why
+    $tmp = temp_dir();
+    Fs::copyDir($site, "$tmp/site");
+    unlink("$tmp/site/templates/contact.php");
+    $broken = $library->add("$tmp/site", 'no-contact', 'bence');
+    $r = $admin->handle(admin_req('POST', 'theme-preview', ['id' => $broken], $html));
+    contains($r->body, 'This theme cannot show the current content yet.');
+    contains($r->body, 'Page &apos;contact&apos; (en) uses missing template &apos;contact&apos;');
+
+    // a switch with nothing to report goes straight to Review with its own notice
+    $green = array_column($library->all(), 'id', 'name')['acme-green-again.zip'];
+    $r = $admin->handle(admin_req('POST', 'theme-activate', ['id' => $green], $html));
+    check($r->status === 303 && str_ends_with($r->headers['Location'], '?r=review'), 'to Review');
+    $rv = $admin->handle(admin_req('GET', 'review', [], $html))->body;
+    contains($rv, 'The switch to the theme acme-green-again.zip is on staging (2 changes).');
+    $admin->handle(admin_req('POST', 'reject', [], $html));
+
+    // delete: not the theme in use; removes its preview too
+    contains($admin->handle(admin_req('POST', 'theme-delete', ['id' => $old], $html))->body, 'The theme in use cannot be deleted.');
+    $admin->handle(admin_req('POST', 'theme-preview', ['id' => $green], $html));
+    $admin->handle(admin_req('POST', 'theme-delete', ['id' => $green], $html));
+    check(!is_dir($library->dir() . "/$green"), 'deleted');
+    check(!array_filter((new Previews($app))->all(), fn ($p) => $p['source'] === "theme:$green"), 'its preview is gone');
+    contains($admin->handle(admin_req('POST', 'theme-activate', ['id' => '../x'], $html))->body, 'That theme is not in the library');
 });
 
 test('review: an assistant submitting gets the preview link back', function () {

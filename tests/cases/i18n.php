@@ -49,6 +49,10 @@ function i18n_keys(): array
         'This backup holds none of the parts you chose to restore.', 'There is nothing to back up in the parts you chose.'] as $text) {
         $keys[$text] = 'dynamic';
     }
+    // what the security policy blocks in custom code (CustomCode::blocked, shown on the Custom code page)
+    foreach (Lou\Build\CustomCode::BLOCKED as $text) {
+        $keys[$text] = 'dynamic';
+    }
     return $keys;
 }
 

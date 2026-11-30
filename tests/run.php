@@ -344,6 +344,15 @@ test('backups hold the chosen parts, and restoring a partial backup keeps everyt
     $b->restore("$root/history.zip");
     check(is_dir("$root/var/history/20261130-120000-000000") && !is_dir("$root/var/history/20261201-000000-000000"), 'history restored');
 
+    // stored themes are a part once there are some, and come back on restore
+    Fs::write("$root/var/themes/t1/theme.json", '{"id":"t1"}');
+    Fs::write("$root/var/themes/t1/site/templates/page.php", '<?= $v->text("x") ?>');
+    $withThemes = $b->create("$root/themes.zip");
+    check(in_array('themes', Backup::manifest($withThemes)['parts'], true), 'themes listed');
+    Fs::removeDir("$root/var/themes");
+    $b->restore($withThemes, null, ['themes']);
+    check(is_file("$root/var/themes/t1/site/templates/page.php"), 'themes restored');
+
     // backups from before parts existed hold the site, plus the database when there was one
     check(Backup::partsOf(['files' => ['site/config.php' => 'x', 'lou.sqlite' => 'y']]) === ['content', 'media', 'design', 'database'], 'old backup');
     check(Backup::partsOf(['files' => ['site/config.php' => 'x']]) === ['content', 'media', 'design'], 'old backup without a database');

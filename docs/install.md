@@ -82,13 +82,21 @@ An install that is a Git checkout, or that `php lou deploy` copies code into fro
 
 ## Deploying a client site's design from a zip
 
-If a client site lives in its own repository but the server can't pull it, open **Admin → Updates → Site design from a zip** and upload the repository as a zip (GitHub: **Code → Download ZIP**), or any zip with a `site/` folder.
+If a client site lives in its own repository but the server can't pull it, open **Admin → Theme** and upload the repository as a zip (GitHub: **Code → Download ZIP**), or any zip with a `site/` folder.
 
 - Templates and assets follow the zip. This is the same rule as `php lou deploy --site`: a file changed on the server since the last deploy (by an assistant, say) keeps the server's version and is listed as skipped.
 - Content, the menu, `config.php` and uploaded images (`assets/uploads/`) are never touched.
 - Templates go through the same safety check as assistants' templates.
 - Nothing goes live directly. The changes land in your draft, and you submit, preview and publish them under **Review** as usual. Once published, they become the baseline for the next deploy.
 - The first time (on a site that started from a starter), every file that differs from the zip is proposed, so check the diffs in Review. A site installed from a client zip already has its baseline.
+
+Every uploaded zip is also kept under **Admin → Theme → Themes**, together with the theme that was in use before it. From there you can:
+
+- **Preview** a theme on the current content. Nothing changes on the site, in drafts or on staging. If the theme lacks a template some pages use, the preview lists those pages instead.
+- **Use this theme** to switch to it. The design becomes exactly that theme's, files changed on the server since the last upload included (the result page lists them), and the switch goes to Review like any other change.
+- **Delete** a theme you no longer need. The theme in use can't be deleted.
+
+Stored themes live in `var/themes/`. Backups include them ("Stored themes" under Backups → Create backup), and a restore can put them back.
 
 ## For maintainers: publishing a release
 

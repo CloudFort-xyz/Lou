@@ -15,18 +15,23 @@ use Lou\Bridge\OAuthError;
 use Lou\Bridge\OAuthServer;
 use Lou\Bridge\Tokens;
 use Lou\Build\Builder;
+use Lou\Build\CustomCode;
+use Lou\Build\IndexNow;
 use Lou\Build\Output;
 use Lou\Content\ChangeList;
 use Lou\Content\ContentStore;
 use Lou\Content\History;
 use Lou\Content\Page;
+use Lou\Content\Seo;
 use Lou\Content\Site;
 use Lou\Content\Workspace;
 use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\Http\Response;
 use Lou\LouException;
+use Lou\Setup\Deployer;
 use Lou\Setup\DesignImport;
+use Lou\Setup\ThemeLibrary;
 use Lou\Setup\Updater;
 use Lou\Support\Fs;
 use Lou\Support\Git;
@@ -125,19 +130,28 @@ final class AdminApp
         'POST oauth-client-add' => 'admin',
         'POST oauth-client-redirect' => 'admin',
         'POST oauth-client-delete' => 'admin',
+        'GET code'            => 'admin',
+        'POST code'           => 'admin',
+        'GET security'        => 'admin',
+        'POST security'       => 'admin',
         'GET settings'        => 'admin',
         'POST settings'       => 'admin',
         'POST mail-settings'  => 'admin',
         'POST mail-test'      => 'admin',
         'POST admin-language' => 'admin',
         'POST endpoint-dir'   => 'admin',
+        'POST indexnow'       => 'admin',
         'GET updates'         => 'admin',
         'POST update-check'   => 'admin',
         'POST update'         => 'admin',
         'POST update-upload'  => 'admin',
         'POST update-unsigned' => 'admin',
         'POST rebuild'        => 'admin',
+        'GET theme'           => 'admin',
         'POST design-upload'  => 'admin',
+        'POST theme-preview'  => 'admin',
+        'POST theme-activate' => 'admin',
+        'POST theme-delete'   => 'admin',
         'GET users'           => 'admin',
         'GET user'            => 'admin',
         'POST user-invite'    => 'admin',
@@ -708,6 +722,8 @@ final class AdminApp
             'site'    => $site,
             'page'    => $page,
             'preview' => Previews::urlPrefix($this->app, $token) . $site->path($id, $lang),
+            'assets'  => Previews::urlPrefix($this->app, $token),
+            'seo'     => $this->seoInfo($site, $page),
             'history' => $this->historyState($id),
         ], 200, 'edit-layout');
     }
@@ -753,6 +769,126 @@ final class AdminApp
         return Response::redirect($this->self() . '?r=site-details&lang=' . rawurlencode($lang));
     }
 
+    /**
+     * Custom code: HTML that live builds put before </head> and </body> on every page (analytics, tag managers),
+     * with the extra Content-Security-Policy sources it needs. Kept in site/code.json, so it goes through the draft,
+     * Review and History like every other change. Admins only: it runs for every visitor.
+     */
+    private function rGetCode(array $extra = []): Response
+    {
+        $d = $this->draft();
+        $d->rebase();
+        $siteDir = $d->app()->siteDir;
+        $problems = [];
+        try {
+            $code = CustomCode::load($siteDir);
+        } catch (LouException $e) {
+            $code = new CustomCode();
+            $problems[] = $e->getMessage();
+        }
+        $code = $extra['code'] ?? $code;
+        $stub = (string) file_get_contents($this->app->stubsDir . '/.htaccess');
+        $policy = preg_match('/Content-Security-Policy\s+"([^"]*)"/i', $stub, $m) ? $m[1] : '';
+        return $this->page($this->tr('Custom code'), 'code', [
+            'code'     => $code,
+            'problems' => array_merge($problems, $extra['problems'] ?? []),
+            'blocked'  => array_map(fn (string $n): string => $this->tr($n), $code->blocked()),
+            'found'    => (new CustomCode($code->head, $code->body))->sources(),
+            'policy'   => $policy !== '' ? CustomCode::extendPolicy($policy, $code->sources()) : '',
+            'live'     => $this->liveCode(),
+            'cspMode'  => CustomCode::validMode($this->app->config['csp'] ?? null),
+        ], $extra ? 422 : 200);
+    }
+
+    /** Security: the live site's Content-Security-Policy (strict, report-only or off). A server setting, so it rebuilds at once. */
+    private function rGetSecurity(): Response
+    {
+        return $this->page($this->tr('Security'), 'security', [
+            'cspMode'    => CustomCode::validMode($this->app->config['csp'] ?? null),
+            'require2fa' => !empty($this->app->settings()['require_2fa']),
+        ]);
+    }
+
+    private function rPostSecurity(): Response
+    {
+        $mode = $this->req->input('csp');
+        if (!in_array($mode, CustomCode::CSP_MODES, true)) {
+            throw new LouException($this->tr('Unknown setting'));
+        }
+        $file = $this->app->varDir . '/settings.json';
+        $before = $this->app->settings();
+        $settings = $before;
+        if ($mode === CustomCode::CSP_STRICT) {
+            unset($settings['csp']);
+        } else {
+            $settings['csp'] = $mode;
+        }
+        Fs::writeJson($file, $settings);
+        try {
+            (new Builder(new App($this->app->root)))->build();
+        } catch (\Throwable $e) {
+            Fs::writeJson($file, $before);
+            throw $e;
+        }
+        $this->db->audit('admin', 'settings', "csp $mode", $this->user());
+        return $this->done('security', match ($mode) {
+            CustomCode::CSP_STRICT => $this->tr('The strict security policy is on again. The live site was rebuilt.'),
+            CustomCode::CSP_REPORT => $this->tr('The security policy now only reports problems in the browser console. The live site was rebuilt.'),
+            default                => $this->tr('The security policy is off. The live site was rebuilt.'),
+        });
+    }
+
+    /** Whether the person's draft (or else the live site) has custom code, for the "previews don't run it" notes. */
+    private function customCodeInUse(): bool
+    {
+        $d = $this->draft();
+        try {
+            return !CustomCode::load($d->exists() ? $d->siteDir() : $this->app->siteDir)->isEmpty();
+        } catch (LouException) {
+            return false;
+        }
+    }
+
+    /** Whether the live site has custom code (a broken file counts as none: the build would have failed). */
+    private function liveCode(): bool
+    {
+        try {
+            return !CustomCode::load($this->app->siteDir)->isEmpty();
+        } catch (LouException) {
+            return false;
+        }
+    }
+
+    private function rPostCode(): Response
+    {
+        $csp = array_map('strval', array_filter((array) ($this->req->post['csp'] ?? []), 'is_string'));
+        try {
+            $code = CustomCode::fromInput($this->req->input('head'), $this->req->input('body'), $csp);
+        } catch (LouException $e) {
+            // keep what was typed, so a typo in one address doesn't lose the pasted snippets
+            return $this->rGetCode(['problems' => [$this->tr($e->getMessage())],
+                'code' => new CustomCode($this->req->input('head'), $this->req->input('body'))]);
+        }
+        $d = $this->draft();
+        $d->open();
+        $file = $d->siteDir() . '/' . CustomCode::FILE;
+        $before = is_file($file) ? (string) file_get_contents($file) : null;
+        $changed = $before === null ? !$code->isEmpty() : $before !== $code->json();
+        if ($changed) {
+            Fs::write($file, $code->json());
+            $d->touch();
+        }
+        if (!$d->hasChanges()) {
+            $d->discard();
+        }
+        $this->db->audit('admin', 'code', $changed ? sprintf('head %d bytes, body %d bytes, %d extra CSP sources', strlen($code->head), strlen($code->body),
+            array_sum(array_map('count', $code->csp))) : 'unchanged', $this->user());
+        $this->session->set('flash', $changed
+            ? $this->tr('Saved to your draft. The code goes live when the change is published on the Review page.')
+            : $this->tr('Nothing changed.'));
+        return Response::redirect($this->self() . '?r=code');
+    }
+
     /** JSON: page meta for the settings panel (when the editor navigates inside the preview). */
     private function rGetMeta(): Response
     {
@@ -762,7 +898,33 @@ final class AdminApp
         return Response::json(200, ['ok' => true, 'page' => $page->id, 'lang' => $page->lang, 'title' => $page->title,
             'description' => $page->description, 'menu_label' => $page->data['menu_label'] ?? '', 'slug' => $page->slug,
             'special' => in_array($page->id, [Page::HOME, Page::NOT_FOUND], true),
+            'seo' => $this->seoInfo($site, $page),
             'history' => $this->historyState($page->id)]);
+    }
+
+    /**
+     * What the page settings' "Search engines" box shows: the result and share card previews and the technical details.
+     * @return array{title: string, seo_title: string, noindex: bool, site_name: string, pattern: string, url: string,
+     *               image: string, image_from: string, social: bool, structured: string}
+     */
+    private function seoInfo(Site $site, Page $page): array
+    {
+        $seo = new Seo($site);
+        $img = $seo->shareImage($page);
+        $doc = $seo->enabled('structured_data') ? $seo->jsonLd($page) : null;
+        $types = $doc === null ? [] : (isset($doc['@graph']) ? array_column($doc['@graph'], '@type') : [$doc['@type']]);
+        return [
+            'title'      => $seo->title($page),
+            'seo_title'  => $seo->ownTitle($page),
+            'noindex'    => $seo->noindex($page),
+            'site_name'  => $seo->siteName($page->lang),
+            'pattern'    => (string) $seo->config()['title_pattern'],
+            'url'        => rtrim((string) $site->app->config['base_url'], '/') . $site->path($page->id, $page->lang),
+            'image'      => $img['src'] ?? '',
+            'image_from' => $img['from'] ?? '',
+            'social'     => $seo->enabled('social_tags'),
+            'structured' => implode(', ', $types),
+        ];
     }
 
     private function rPostSave(): Response
@@ -803,7 +965,7 @@ final class AdminApp
     {
         [$id, $lang] = $this->pageParams();
         $meta = [];
-        foreach (['title', 'description', 'menu_label', 'slug'] as $k) {
+        foreach (['title', 'description', 'menu_label', 'seo_title', 'noindex', 'slug'] as $k) {
             if (array_key_exists($k, $this->req->post)) {
                 $meta[$k] = $this->req->input($k);
             }
@@ -1168,6 +1330,9 @@ final class AdminApp
             'endpointDir' => (string) $this->app->config['endpoint_dir'],
             'endpointSaved' => isset($this->req->query['endpoint-saved']),
             'neutralEndpointDir' => App::NEUTRAL_ENDPOINT_DIR,
+            'indexNow'   => $indexNow = new IndexNow($this->app),
+            'indexNowStatus' => $indexNow->status(),
+            'indexNowQueued' => count($indexNow->queued()),
             'current'    => (string) $this->app->config['base_url'],
             'configured' => $this->app->baseUrlConfigured(),
             'suggested'  => $this->req->origin(),
@@ -1282,6 +1447,36 @@ final class AdminApp
         $this->db->audit('admin', 'settings', "endpoint_dir $dir", $this->user());
         (new Previews($app))->rebuild();
         return Response::redirect($app->endpoint('admin.php') . '?r=settings&endpoint-saved=1#endpoint-dir');
+    }
+
+    /**
+     * Settings → Search engines: turn IndexNow on or off (a key is made the first time), or send every page now.
+     * Turning it on rebuilds the live site, so the key file is published before anything is sent.
+     */
+    private function rPostIndexnow(): Response
+    {
+        $indexNow = new IndexNow($this->app);
+        if ($this->req->input('action') === 'send-all') {
+            if (!$indexNow->enabled()) {
+                throw new LouException($this->tr('Turn on IndexNow first.'));
+            }
+            $indexNow->queue(IndexNow::allPages(Site::load($this->app)));
+            $r = $indexNow->send();
+            $this->db->audit('admin', 'indexnow', 'send all: ' . ($r['ok'] ?? false ? 'ok' : 'failed'), $this->user());
+            return $this->done('settings#search-engines', $r !== null && $r['ok']
+                ? $this->tr('Sent {n} addresses to IndexNow.', ['n' => $r['count']])
+                : $this->tr('Nothing was sent: {reason}', ['reason' => $r['message'] ?? $this->tr('the site has no pages to send.')]));
+        }
+        $on = $this->req->input('enabled') === '1';
+        $settings = $this->app->settings();
+        $current = (array) ($settings['indexnow'] ?? []);
+        $settings['indexnow'] = ['enabled' => $on, 'key' => (string) ($current['key'] ?? '') ?: IndexNow::newKey()];
+        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        $this->db->audit('admin', 'settings', 'indexnow ' . ($on ? 'on' : 'off'), $this->user());
+        (new Builder(new App($this->app->root)))->build();   // publishes or removes the key file
+        return $this->done('settings#search-engines', $on
+            ? $this->tr('IndexNow is on. Changed pages are sent to the search engines each time you publish.')
+            : $this->tr('IndexNow is off.'));
     }
 
     private function rPostSettings(): Response
@@ -1427,7 +1622,43 @@ final class AdminApp
         return Response::redirect($this->self() . '?r=updates');
     }
 
-    /** A client site zip: its templates and assets go into the uploader's draft, then through Review. */
+    // ---------------------------------------------------------------- theme
+
+    /**
+     * The site's theme (templates, styles, scripts, design images): what was last uploaded, whether an upload
+     * is still waiting for review, and the upload form. Updating Lou itself stays on the Updates page.
+     */
+    private function rGetTheme(array $extra = []): Response
+    {
+        $last = $this->db->run("SELECT at, actor, detail FROM audit_log WHERE action = 'design-upload' ORDER BY id DESC LIMIT 1")->fetch() ?: null;
+        if ($last) {
+            $last['name'] = preg_match('/^(.*): \d+ written,/s', (string) $last['detail'], $m) ? $m[1] : '';
+        }
+        $files = array_keys(Deployer::designHashes($this->app->siteDir));
+        // theme files among changed files (staging, the admin's draft); editor photos are content, not theme
+        $design = static fn (array $changed): int => count(array_filter($changed, static fn (string $p): bool =>
+            (bool) preg_match('#^(templates|assets)/#', $p) && !str_starts_with($p, 'assets/uploads/')));
+        $count = static fn (callable $f): int => count(array_filter($files, $f));
+        $library = new ThemeLibrary($this->app);
+        return $this->page($this->tr('Theme'), 'theme', $extra + [
+            'themes'    => $library->all(),
+            'activeId'  => $library->activeId(),
+            'previewError' => null,
+            'last'      => $last,
+            'themeStaged'  => $design(Workspace::staging($this->app)->changedFiles()),
+            'themeDrafted' => $design($this->draft()->changedFiles()),
+            'baseline'  => is_file($this->app->varDir . '/deploy-design.json'),
+            'templates' => $count(static fn (string $p): bool => str_starts_with($p, 'templates/')),
+            'code'      => $count(static fn (string $p): bool => str_starts_with($p, 'assets/') && (bool) preg_match('/\.(css|js|mjs)$/i', $p)),
+            'images'    => $count(static fn (string $p): bool => str_starts_with($p, 'assets/') && !preg_match('/\.(css|js|mjs)$/i', $p)),
+            'maxUpload' => (string) ini_get('upload_max_filesize'),
+        ]);
+    }
+
+    /**
+     * A client site zip: its design is kept in the theme library, and its templates and assets go into the
+     * uploader's draft (with the deploy rule: files changed on the server are kept), then through Review.
+     */
     private function rPostDesignUpload(): Response
     {
         $file = $this->req->files['site'] ?? null;
@@ -1435,27 +1666,74 @@ final class AdminApp
             throw new LouException($this->tr('Upload a site .zip'));
         }
         $name = mb_substr(basename(str_replace('\\', '/', (string) ($file['name'] ?? ''))), 0, 100) ?: 'a zip';
+        $library = new ThemeLibrary($this->app);
+        // the theme in use is kept too, so the library always has something to switch back to
+        $library->keepActive($this->tr('Earlier theme (saved automatically)'), $this->user());
+        $id = $library->addZip((string) $file['tmp_name'], $name, $this->user());
+        return $this->importDesign($library->siteDir($id), $name, false, 'design-upload', $this->req->input('review') === '1');
+    }
+
+    /** Switch to a stored theme: the design becomes exactly the theme's, in the draft, then through Review. */
+    private function rPostThemeActivate(): Response
+    {
+        $library = new ThemeLibrary($this->app);
+        $theme = $library->get($this->req->input('id'));
+        $library->keepActive($this->tr('Earlier theme (saved automatically)'), $this->user());
+        return $this->importDesign($library->siteDir($theme['id']), (string) $theme['name'], true, 'theme-activate', true);
+    }
+
+    /** Build (or rebuild) the preview of a stored theme on today's live content, then open it. */
+    private function rPostThemePreview(): Response
+    {
+        $theme = (new ThemeLibrary($this->app))->get($this->req->input('id'));
+        try {
+            $p = (new Previews($this->app))->stable('theme', 'theme:' . $theme['id'], $this->user());
+        } catch (LouException $e) {
+            return $this->rGetTheme(['previewError' => ['id' => $theme['id'], 'message' => $this->tr('Site content is invalid:'), 'errors' => $e->errors ?: [$e->getMessage()]]]);
+        }
+        // the button opens a new tab: it lands on the fresh preview itself
+        return Response::redirect(Previews::urlPrefix($this->app, $p['token']) . '/');
+    }
+
+    private function rPostThemeDelete(): Response
+    {
+        $library = new ThemeLibrary($this->app);
+        $theme = $library->get($this->req->input('id'));
+        if ($library->activeId() === $theme['id']) {
+            throw new LouException($this->tr('The theme in use cannot be deleted.'));
+        }
+        (new Previews($this->app))->revokeSource('theme:' . $theme['id']);
+        $library->delete($theme['id']);
+        $this->db->audit('admin', 'theme-delete', (string) $theme['name'], $this->user());
+        return $this->done('theme', $this->tr('Deleted the theme {name}.', ['name' => $theme['name']]));
+    }
+
+    /**
+     * Put a design into the admin's draft and, when asked and the draft held nothing else, straight on to staging
+     * so the reviewer gets a ready preview. Otherwise it waits in the draft, and the result page says why.
+     */
+    private function importDesign(string $from, string $name, bool $replace, string $action, bool $review): Response
+    {
         $draft = $this->draft();
         $draft->rebase();
         $hadDraft = $draft->hasChanges();
-        $r = (new DesignImport($this->app))->toDraft((string) $file['tmp_name'], $draft);
-        $this->db->audit('admin', 'design-upload', "$name: " . count($r['written']) . ' written, ' . count($r['deleted']) . ' deleted, '
+        $r = (new DesignImport($this->app))->fromDir($from, $draft, $replace);
+        $this->db->audit('admin', $action, "$name: " . count($r['written']) . ' written, ' . count($r['deleted']) . ' deleted, '
             . count($r['skipped']) . ' skipped, ' . count($r['rejected']) . ' rejected', $this->user());
-        $r += ['name' => $name, 'submitted' => false, 'held' => null, 'ready' => false];
+        $r += ['name' => $name, 'submitted' => false, 'held' => null, 'ready' => false, 'switched' => $replace];
         if (!$r['written'] && !$r['deleted']) {
-            return $this->page($this->tr('Site design'), 'design-import', $r);
+            return $this->page($this->tr('Theme'), 'design-import', $r);
         }
-        // Straight to staging when asked and the draft held nothing else, so the reviewer gets a ready preview.
-        // Otherwise it waits in the draft, and the result page says why.
         $r['held'] = match (true) {
-            $this->req->input('review') !== '1' => null,
-            $hadDraft                           => 'draft',
-            (bool) $draft->conflicts()          => 'conflicts',
-            default                             => false,
+            !$review                   => null,
+            $hadDraft                  => 'draft',
+            (bool) $draft->conflicts() => 'conflicts',
+            default                    => false,
         };
         if ($r['held'] === false) {
             try {
-                $this->submitDraft($draft, $this->tr('Site design from {name}', ['name' => $name]), false, $ready);
+                $summary = $replace ? $this->tr('Switch to the theme {name}', ['name' => $name]) : $this->tr('Site design from {name}', ['name' => $name]);
+                $this->submitDraft($draft, $summary, false, $ready);
                 $r['submitted'] = true;
                 $r['ready'] = (bool) $ready;
             } catch (LouException $e) {
@@ -1465,12 +1743,13 @@ final class AdminApp
         }
         if (!$r['submitted']) {
             (new Previews($this->app))->rebuild('draft:' . $this->owner());
-        } elseif (!$r['skipped'] && !$r['rejected']) {
-            return $this->done('review', $this->tr('The new design from {name} is on staging ({changes}).', ['name' => $name,
-                'changes' => $this->tr('{n} change|{n} changes', ['n' => count($r['written']) + count($r['deleted'])])])
+        } elseif (!$r['skipped'] && !$r['rejected'] && !$r['replaced']) {
+            $vars = ['name' => $name, 'changes' => $this->tr('{n} change|{n} changes', ['n' => count($r['written']) + count($r['deleted'])])];
+            return $this->done('review', ($replace ? $this->tr('The switch to the theme {name} is on staging ({changes}).', $vars)
+                    : $this->tr('The new design from {name} is on staging ({changes}).', $vars))
                 . ($r['ready'] ? ' ' . $this->tr('Check the preview, then publish.') : ''));
         }
-        return $this->page($this->tr('Site design'), 'design-import', $r);
+        return $this->page($this->tr('Theme'), 'design-import', $r);
     }
 
     /** Rebuild the live site and previews with the code on disk (after an update). */
@@ -1732,7 +2011,9 @@ final class AdminApp
     {
         $files = array_values(array_filter((array) ($this->req->post['files'] ?? []), 'is_string'));
         $side = $this->req->input('side') === 'after' ? 'after' : 'before';
-        $done = (new History($this->app))->restoreInto($this->draft(), $this->req->input('id'), $side, $files ?: null);
+        // custom code runs for every visitor, so only admins may bring an old version of it back
+        $skip = Users::atLeast($this->role(), 'admin') ? [] : [CustomCode::FILE];
+        $done = (new History($this->app))->restoreInto($this->draft(), $this->req->input('id'), $side, $files ?: null, $skip);
         (new Previews($this->app))->rebuild('draft:' . $this->owner());
         $this->db->audit('editor', 'history-restore', $this->req->input('id') . " $side: " . implode(', ', $done), $this->user());
         return $this->done('review', $this->tr('Put {n} file into your draft. Submit it to make it live.|Put {n} files into your draft. Submit it to make it live.', ['n' => count($done)]));
@@ -2111,6 +2392,7 @@ final class AdminApp
             'needsRebuild' => $this->session->get('user') ? Updater::needsRebuild($this->app) : false,
             'louVersion'  => App::VERSION,
             'flash'       => $this->takeFlash(),
+            'customCode'  => $this->session->get('user') && in_array($view, ['edit', 'review'], true) && $this->customCodeInUse(),
         ];
         $t = $this->i18n();
         $prefs = $this->prefs();

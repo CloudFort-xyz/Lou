@@ -159,6 +159,7 @@ $diffList = static function (array $list, array $diffs) use ($e, $t, $diffPre): 
         <button class="btn btn-primary" type="submit"><?= $t('Submit to staging') ?></button>
         <span class="muted"><?= $t('A preview is built for the reviewer.') ?></span>
       </div>
+      <?php if ($customCode): ?><p class="muted"><?= $t('Previews don\'t include the custom code (analytics, tracking). It only runs on the live site.') ?></p><?php endif ?>
     </form>
     <form method="post" action="<?= $self ?>?r=revert" class="inline" data-confirm="<?= $t('Throw away all of your unsubmitted changes?') ?>">
       <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -197,6 +198,7 @@ $diffList = static function (array $list, array $diffs) use ($e, $t, $diffPre): 
     <?php endif ?>
 
     <div class="preview-box">
+      <?php if ($customCode): ?><p class="muted"><?= $t('Previews don\'t include the custom code (analytics, tracking). It only runs on the live site.') ?></p><?php endif ?>
       <?php if ($preview && (int) $preview['rev'] === (int) $meta['rev']): ?>
         <a class="btn btn-primary" href="<?= $e($preview['url']) ?>" target="_blank" rel="noopener"><?= $t('Open preview') ?></a>
         <span class="muted"><?= $t('The whole site with these changes, {n} pages. Anyone with the link can view it.', ['n' => $preview['pages']]) ?></span>
@@ -222,6 +224,12 @@ $diffList = static function (array $list, array $diffs) use ($e, $t, $diffPre): 
           <?php foreach ($preview['redirects']['moved'] as $m): ?><li><code><?= $e($m['from']) ?></code> → <code><?= $e($m['to']) ?></code></li><?php endforeach ?>
           <?php foreach ($preview['redirects']['gone'] as $g): ?><li><?= $t('<code>{from}</code> is removed and sends visitors to the home page', ['from' => $g['from']]) ?></li><?php endforeach ?>
         </ul></div>
+    <?php endif ?>
+    <?php if ($preview && !empty($preview['seo'])): ?>
+      <details class="fold seo-checks"><summary><?= $t('Search engine suggestions ({n})', ['n' => count($preview['seo'])]) ?></summary>
+        <p class="muted"><?= $t('Things that help search engines and social networks show the site well. They don’t stop publishing.') ?></p>
+        <ul><?php foreach ($preview['seo'] as $s): ?><li><?= $e($s) ?></li><?php endforeach ?></ul>
+      </details>
     <?php endif ?>
 
     <div class="fold-head"><h3><?= $t('What changes') ?></h3><?php $expandAll($items, $diffs, '#staging-changes') ?></div>

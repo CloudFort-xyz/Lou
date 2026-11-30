@@ -85,6 +85,13 @@ function lou_report_build(array $r): void
     foreach ($r['warnings'] as $w) {
         echo "  warning: $w\n";
     }
+    foreach ($r['seo'] ?? [] as $s) {
+        echo "  seo: $s\n";
+    }
+    if (!empty($r['indexnow'])) {
+        $i = $r['indexnow'];
+        echo $i['ok'] ? "  indexnow: sent {$i['count']} changed address(es)\n" : "  indexnow: not sent ({$i['message']}), kept for the next build\n";
+    }
 }
 
 /** Prints check results; returns true when nothing failed. */

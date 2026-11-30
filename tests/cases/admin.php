@@ -585,7 +585,7 @@ test('admin: long or rarely used sections are native <details> accordions', func
     $a = $get('assistants');
     check(substr_count($a, '<details class="fold"') === 8 && substr_count($a, '<details class="fold" open>') === 1, 'one accordion per client (chat apps open), then tokens, app credentials and technical details');
     contains($a, 'data-fold-all="#clients"');
-    contains($get('updates'), '<details class="fold" id="design"');
+    contains($get('theme'), '<summary>How it works</summary>');
     contains($get('edit'), '<details class="fold fold-panel" open><summary><h2>Page settings</h2>');
 });
 

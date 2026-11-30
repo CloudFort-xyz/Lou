@@ -29,6 +29,8 @@ final class I18n
         'Expand all', 'Collapse all', 'Undo: {label}', 'Redo: {label}', 'Nothing to undo', 'Nothing to redo',
         'Undoing…', 'Redoing…', 'Undone: {label}.', 'Redone: {label}.', 'Deleting…', 'Duplicating…', 'Moving…',
         'Duplicated.', 'Deleted.', 'Moved.', 'Not changed in {langs}, because that list is different there.',
+        'This page is hidden from search engines.', 'Title: {t}/60 characters. Description: {d}/160 characters.',
+        'set on this page', 'first image of the page', 'site default', 'none',
     ];
 
     /** @param array<string, string> $messages */
