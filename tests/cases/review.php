@@ -161,6 +161,32 @@ test('review: a design zip goes straight to staging with a preview, unless the d
     check(!Workspace::staging($app)->exists(), 'not submitted');
 });
 
+test('theme: the design zip upload lives on the Theme page, not on Updates', function () {
+    [$admin, , $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $get = fn (string $r) => $admin->handle(admin_req('GET', $r, [], $html));
+    $updates = $get('updates')->body;
+    check(!str_contains($updates, 'r=design-upload'), 'no design upload on Updates');
+    contains($updates, 'look is changed under Theme.</a>');
+    $page = $get('theme')->body;
+    contains($page, 'action="/_lou/admin.php?r=design-upload"');
+    contains($page, 'No theme has been uploaded here yet.');
+    contains($page, 'aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 4.5');
+    check(!str_contains($page, 'waiting for review'), 'nothing waiting');
+
+    $zip = client_zip($app->siteDir, ['assets/css/site.css' => "body{color:#c9a227}\n"]);
+    $r = $admin->handle(admin_req('POST', 'design-upload', [], $html, ['site' => ['tmp_name' => $zip, 'error' => UPLOAD_ERR_OK, 'name' => 'acme-main.zip']]));
+    contains($r->body, '?r=theme#upload');
+    $page = $get('theme')->body;
+    contains($page, 'Last theme upload: <strong>acme-main.zip</strong>');
+    contains($page, 'Your draft has theme changes that are not submitted yet (1 file).');
+    $admin->handle(admin_req('POST', 'submit', ['summary' => 'theme'], $html));
+    contains($get('theme')->body, 'Theme changes are waiting for review on staging (1 file).');
+
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('GET', 'theme', [], $html))->status === 403, 'admins only');
+});
+
 test('review: an assistant submitting gets the preview link back', function () {
     [$mcp, $token, $app] = bridge_setup();
     $css = call_tool($mcp, $token, 'read_site_file', ['path' => 'assets/css/site.css'])['content'][0]['text'];
