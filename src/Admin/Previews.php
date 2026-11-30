@@ -1,0 +1,204 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lou\Admin;
+
+use Lou\App;
+use Lou\Build\Builder;
+use Lou\Content\Workspace;
+use Lou\LouException;
+use Lou\Support\Fs;
+use Lou\View;
+
+/**
+ * Preview builds as static files at secret URLs: /<endpoint_dir>/p/<token>/. They need no PHP to view, never get
+ * indexed, and survive publishing. Each shows a source: a person's draft, staging, or site/. Kinds:
+ *   - "editor":  a person's inline-editing preview of their draft (editor script injected), rotated daily
+ *   - "share":   a read-only link to show the client, expires after N days, revocable
+ *   - "live":    like share, but reloads by itself whenever its source changes (show the client edits as you make them)
+ *   - "draft":   an assistant's preview of its draft (stable link)
+ *   - "staging": the review preview of everything on staging (stable link)
+ */
+final class Previews
+{
+    private ?array $lastResult = null;
+
+    public function __construct(private readonly App $app)
+    {
+    }
+
+    public function baseDir(): string
+    {
+        return $this->app->outputDir() . $this->app->endpoint('p');
+    }
+
+    public static function urlPrefix(App $app, string $token): string
+    {
+        return $app->endpoint('p/' . $token);
+    }
+
+    /** @return array<string, array{kind: string, created: string, expires: int, by: ?string}> */
+    public function all(): array
+    {
+        $f = $this->registry();
+        return is_file($f) ? Fs::readJson($f) : [];
+    }
+
+    /** A person's inline-editing preview of their own draft (rebuilt with $rebuild). $owner: "user:bence". */
+    public function editor(string $owner, bool $rebuild = false): string
+    {
+        $this->cleanup();
+        foreach ($this->all() as $token => $p) {
+            if ($p['kind'] === 'editor' && ($p['source'] ?? '') === "draft:$owner") {
+                if ($rebuild || !is_dir($this->baseDir() . '/' . $token)) {
+                    $this->build($token, $p);
+                }
+                return $token;
+            }
+        }
+        return $this->create('editor', "draft:$owner", 86400, $owner);
+    }
+
+    /**
+     * $source: "site", "staging" or "draft:<owner>" (that person's draft, or what they see if they have none).
+     */
+    public function create(string $kind, string $source, int $ttl, ?string $by = null): string
+    {
+        $token = bin2hex(random_bytes(16));
+        $entry = ['kind' => $kind, 'source' => $source, 'created' => gmdate('c'), 'expires' => time() + $ttl, 'by' => $by];
+        $this->build($token, $entry);
+        $all = $this->all();
+        $all[$token] = $entry;
+        Fs::writeJson($this->registry(), $all);
+        return $token;
+    }
+
+    /**
+     * (Re)build the one stable preview of a kind + source (e.g. the staging review preview, an assistant's draft).
+     * @return array{token: string, result: array}
+     */
+    public function stable(string $kind, string $source, ?string $by = null, int $ttl = 7 * 86400): array
+    {
+        $this->cleanup();
+        foreach ($this->all() as $token => $p) {
+            if ($p['kind'] === $kind && ($p['source'] ?? '') === $source) {
+                return ['token' => $token, 'result' => $this->build($token, $p)];
+            }
+        }
+        $token = $this->create($kind, $source, $ttl, $by);
+        return ['token' => $token, 'result' => $this->lastResult];
+    }
+
+    /**
+     * (Re)build the review preview of staging and remember it (link, page count, warnings, URL changes) for the
+     * Review screen. Submitting builds it straight away, so the reviewer finds a ready preview. Returns null and
+     * builds nothing when staging is empty, has problems (Review lists them) or fails to build.
+     * @return ?array{token: string, result: array}
+     */
+    public function staging(string $siteUrl, ?string $by = null): ?array
+    {
+        $s = Workspace::staging($this->app);
+        if (!$s->exists() || $s->validate()) {
+            return null;
+        }
+        try {
+            $p = $this->stable('staging', 'staging', $by);
+        } catch (LouException) {
+            return null; // "Build preview" on Review shows the error
+        }
+        $s->recordPreview(rtrim($siteUrl, '/') . self::urlPrefix($this->app, $p['token']) . '/', $p['result']);
+        return $p;
+    }
+
+    /**
+     * Rebuild the previews that show $source; null = all of them (after staging or site/ changed).
+     * @param list<string> $skip tokens just built
+     */
+    public function rebuild(?string $source = null, array $skip = []): void
+    {
+        foreach ($this->all() as $token => $p) {
+            if (in_array($token, $skip, true) || ($source !== null && ($p['source'] ?? 'site') !== $source)) {
+                continue;
+            }
+            try {
+                $this->build($token, $p);
+            } catch (LouException) {
+                // a broken draft must not break everyone else's previews; its owner sees the error when saving
+            }
+        }
+    }
+
+    public function rebuildAll(): void
+    {
+        $this->rebuild();
+    }
+
+    public function revokeSource(string $source): void
+    {
+        foreach ($this->all() as $token => $p) {
+            if (($p['source'] ?? '') === $source) {
+                $this->revoke($token);
+            }
+        }
+    }
+
+    public function revoke(string $token): void
+    {
+        $all = $this->all();
+        unset($all[$token]);
+        Fs::writeJson($this->registry(), $all);
+        if (preg_match('/^[a-f0-9]{32}$/', $token)) {
+            Fs::removeDir($this->baseDir() . '/' . $token);
+        }
+    }
+
+    public function cleanup(): void
+    {
+        foreach ($this->all() as $token => $p) {
+            if ($p['expires'] < time()) {
+                $this->revoke($token);
+            }
+        }
+        // remove orphaned dirs (e.g. from a crashed build)
+        foreach (glob($this->baseDir() . '/*', GLOB_ONLYDIR) ?: [] as $dir) {
+            if (!isset($this->all()[basename($dir)])) {
+                Fs::removeDir($dir);
+            }
+        }
+    }
+
+    private function sourceApp(string $source): App
+    {
+        if ($source === 'staging') {
+            return Workspace::staging($this->app)->app();
+        }
+        if (str_starts_with($source, 'draft:')) {
+            return Workspace::draft($this->app, substr($source, 6))->app();
+        }
+        return $this->app;
+    }
+
+    private function build(string $token, array $entry): array
+    {
+        $editor = $entry['kind'] === 'editor';
+        $inject = match ($entry['kind']) {
+            'editor' => '<link rel="stylesheet" href="' . $this->app->endpoint('editor.css') . '"><script src="' . $this->app->endpoint('editor.js') . '" defer data-page="{page}" data-lang="{lang}"></script>',
+            // live viewer: polls version.json (a static file rewritten on every rebuild) and reloads on change
+            'live'   => '<script src="' . $this->app->endpoint('viewer.js') . '" defer data-version="' . self::urlPrefix($this->app, $token) . '/version.json"></script>',
+            default  => '',
+        };
+        $source = $this->sourceApp((string) ($entry['source'] ?? 'site'));
+        $result = (new Builder($source))->build($editor ? View::MODE_EDIT : View::MODE_PREVIEW, $this->baseDir() . '/' . $token, self::urlPrefix($this->app, $token), $inject);
+        if (!is_file($this->baseDir() . '/.htaccess')) {
+            Fs::write($this->baseDir() . '/.htaccess', "Options -Indexes\n<IfModule mod_headers.c>\n    Header always set X-Robots-Tag \"noindex, nofollow\"\n</IfModule>\n");
+        }
+        Fs::write($this->baseDir() . "/$token/version.json", (string) json_encode(['v' => $result['id'] . '-' . bin2hex(random_bytes(4))]));
+        return $this->lastResult = $result;
+    }
+
+    private function registry(): string
+    {
+        return $this->app->varDir . '/previews.json';
+    }
+}

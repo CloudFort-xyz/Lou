@@ -1,0 +1,663 @@
+<?php
+
+declare(strict_types=1);
+
+use Lou\Admin\AdminApp;
+use Lou\Admin\ArraySession;
+use Lou\Admin\NativeSession;
+use Lou\Admin\Previews;
+use Lou\Admin\Users;
+use Lou\App;
+use Lou\Backup\Backup;
+use Lou\Build\Builder;
+use Lou\Db\Database;
+use Lou\Http\Request;
+use Lou\LouException;
+use Lou\Support\Fs;
+
+/** @return array{0: AdminApp, 1: ArraySession, 2: App, 3: Database} */
+function admin_setup(string $role = 'admin', bool $loggedIn = true, ?int $now = null): array
+{
+    $root = install();
+    $app = new App($root);
+    (new Builder($app))->build();
+    (new Users($app->varDir . '/users.json'))->add('bence', 'correct horse battery', 'admin');
+    (new Users($app->varDir . '/users.json'))->add('kliens', 'kliens-jelszo-12', 'editor');
+    $t = $now ?? time();
+    $session = new ArraySession($loggedIn ? ['user' => $role === 'admin' ? 'bence' : 'kliens', 'role' => $role,
+        'started' => $t, 'seen' => $t, 'csrf' => 'tok'] : []);
+    $db = new Database($app->databaseFile());
+    return [new AdminApp($app, $db, $session, $now), $session, $app, $db];
+}
+
+function admin_req(string $method, string $route, array $post = [], array $extra = [], array $files = []): Request
+{
+    $headers = ($extra['headers'] ?? []) + ['host' => 'example.com', 'accept' => 'application/json'];
+    if ($method === 'POST' && !array_key_exists('_csrf', $post) && !isset($extra['nocsrf'])) {
+        $post['_csrf'] = 'tok';
+    }
+    return new Request($method, ['r' => $route] + ($extra['query'] ?? []), $post, $headers, '203.0.113.9', 0, $files, https: true);
+}
+
+/** Where a user's draft lives (edits land there, not in site/). */
+function draft_site(App $app, string $user = 'bence'): string
+{
+    return \Lou\Content\Workspace::draft($app, "user:$user")->siteDir();
+}
+
+/** Submit the user's draft to staging and publish it. */
+function submit_and_publish(\Lou\Admin\AdminApp $admin, App $app, string $summary = ''): \Lou\Http\Response
+{
+    $admin->handle(admin_req('POST', 'submit', ['summary' => $summary]));
+    $rev = (string) (\Lou\Content\Workspace::staging($app)->exists() ? \Lou\Content\Workspace::staging($app)->meta()['rev'] : '');
+    return $admin->handle(admin_req('POST', 'publish', ['rev' => $rev], ['headers' => ['accept' => 'text/html']]));
+}
+
+function body(\Lou\Http\Response $r): array
+{
+    return json_decode($r->body, true) ?? [];
+}
+
+test('admin: login checks the password, regenerates the session and rate-limits', function () {
+    [$admin, $session] = admin_setup(loggedIn: false);
+    $r = $admin->handle(admin_req('POST', 'login', ['user' => 'bence', 'password' => 'nope'], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 401 && $session->get('user') === null, 'wrong password must fail');
+    $r = $admin->handle(admin_req('POST', 'login', ['user' => 'Bence', 'password' => 'correct horse battery']));
+    check($r->status === 303 && $session->get('user') === 'bence' && $session->get('role') === 'admin', 'login failed');
+    check($session->regenerated === 1 && strlen((string) $session->get('csrf')) === 64, 'session must be regenerated with a fresh CSRF token');
+
+    [$admin2] = admin_setup(loggedIn: false);
+    for ($i = 0; $i < 10; $i++) {
+        $admin2->handle(admin_req('POST', 'login', ['user' => 'bence', 'password' => 'x']));
+    }
+    $r = $admin2->handle(admin_req('POST', 'login', ['user' => 'bence', 'password' => 'correct horse battery']));
+    check($r->status === 429, 'login must be rate limited after 10 failures, got ' . $r->status);
+
+    // the window is an hour: 10 failures 50 minutes ago still block, 70 minutes ago they don't
+    [$admin3, , , $db3] = admin_setup(loggedIn: false);
+    $key = 'login|' . substr(hash('sha256', '203.0.113.9'), 0, 32);
+    for ($i = 0; $i < 10; $i++) {
+        $db3->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$key, time() - 3000]);
+    }
+    check($admin3->handle(admin_req('POST', 'login', ['user' => 'bence', 'password' => 'correct horse battery']))->status === 429, 'failures within the hour count');
+    $db3->run('UPDATE rate_limits SET ts = ?', [time() - 4200]);
+    check($admin3->handle(admin_req('POST', 'login', ['user' => 'bence', 'password' => 'correct horse battery']))->status === 303, 'older failures expire');
+});
+
+test('admin: requires login, CSRF, same origin and the right role', function () {
+    [$anon] = admin_setup(loggedIn: false);
+    check($anon->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]))->status === 303, 'redirect to login');
+    check($anon->handle(admin_req('POST', 'save'))->status === 401, 'JSON 401 for XHR');
+
+    [$admin] = admin_setup();
+    check($admin->handle(admin_req('POST', 'save', ['_csrf' => 'bad']))->status === 403, 'bad CSRF');
+    check($admin->handle(admin_req('POST', 'save', [], ['headers' => ['origin' => 'https://evil.example']]))->status === 403, 'cross-origin');
+    check($admin->handle(admin_req('GET', 'nope'))->status === 404, 'unknown route');
+
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('GET', 'builds'))->status === 403, 'editors cannot see builds');
+    check($editor->handle(admin_req('GET', 'submissions'))->status === 200, 'editors can see submissions');
+});
+
+test('admin: the session cookie survives links opened from other sites (SameSite=Lax, not Strict)', function () {
+    check(NativeSession::SAMESITE === 'Lax', 'a Strict cookie is dropped on cross-site links, so PHP starts a new session and signs the person out');
+    contains((string) file_get_contents(dirname(__DIR__, 2) . '/src/Admin/NativeSession.php'), "'samesite' => self::SAMESITE");
+});
+
+test('admin: sessions expire after inactivity', function () {
+    $t = 1_800_000_000;
+    [$admin, $session] = admin_setup(now: $t);
+    $session->set('seen', $t - 7201);
+    check($admin->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]))->status === 303, 'idle session must expire');
+});
+
+test('admin: list items can be duplicated, moved and deleted, in every language at once', function () {
+    [$admin, , $app] = admin_setup();
+    $item = fn (string $path, string $action, string $lang = 'en') => $admin->handle(admin_req('POST', 'item', ['page' => 'home', 'lang' => $lang, 'item' => $path, 'action' => $action]));
+    $titles = fn (string $lang) => array_column(Fs::readJson(draft_site($app) . "/content/pages/home/$lang.json")['fields']['features'], 'title');
+    $huBefore = array_column(Fs::readJson("{$app->siteDir}/content/pages/home/hu.json")['fields']['features'], 'title');
+
+    $r = $item('features.1', 'duplicate');
+    check($r->status === 200 && body($r)['item'] === 'features.2' && body($r)['skipped'] === [], $r->body);
+    check($titles('en') === ['Fast', 'Secure', 'Secure', 'Convenient'], implode(',', $titles('en')));
+    check($titles('hu') === [$huBefore[0], $huBefore[1], $huBefore[1], $huBefore[2]], 'each language duplicates its own item');
+    check(body($r)['history']['undo'] === 'Duplicate', 'undo offered: ' . $r->body);
+
+    $r = $item('features.0', 'down');
+    check(body($r)['item'] === 'features.1' && $titles('en') === ['Secure', 'Fast', 'Secure', 'Convenient'], implode(',', $titles('en')));
+    check($titles('hu')[1] === $huBefore[0], 'moved in hu too');
+    $item('features.3', 'up');
+    check($titles('en') === ['Secure', 'Fast', 'Convenient', 'Secure'], implode(',', $titles('en')));
+    $r = $item('features.2', 'delete');
+    check(body($r)['item'] === 'features.2' && $titles('en') === ['Secure', 'Fast', 'Secure'], implode(',', $titles('en')));
+
+    check($item('features.0', 'up')->status === 422, 'first item cannot move up');
+    check($item('features.2', 'down')->status === 422, 'last item cannot move down');
+    check($item('hero.title', 'duplicate')->status === 422, 'not a list item');
+    check($item('hero.0', 'duplicate')->status === 422, 'hero is not a list');
+    check($item('features.9', 'delete')->status === 422, 'no such item');
+    check($item('features.0', 'explode')->status === 422, 'unknown action');
+    check($item('features.0', 'duplicate', 'xx')->status === 422, 'unknown language');
+
+    $item('features.0', 'delete');
+    $item('features.0', 'delete');
+    $r = $item('features.0', 'delete');
+    check($r->status === 422 && str_contains(body($r)['message'] ?? '', 'last item'), 'the last item stays: ' . $r->body);
+
+    // a language whose list differs is left alone and reported
+    editJson(draft_site($app) . '/content/pages/home/hu.json', function ($d) { $d['fields']['features'][] = ['title' => 'Extra', 'text' => '']; return $d; });
+    $r = $item('features.0', 'duplicate');
+    check(body($r)['skipped'] === ['hu'] && count($titles('en')) === 2 && count($titles('hu')) === 2, $r->body);
+    check(count(Fs::readJson("{$app->siteDir}/content/pages/home/en.json")['fields']['features']) === 3, 'site/ untouched: edits stay in the draft');
+});
+
+test('admin: list items are marked for the editor only in edit previews', function () {
+    [$admin, , $app] = admin_setup();
+    $token = (new Previews($app))->editor('user:bence', true);
+    contains(file_get_contents($app->outputDir() . "/_lou/p/$token/en/index.html"), 'data-lou-item="features.1"');
+    check(!str_contains(file_get_contents($app->outputDir() . '/en/index.html'), 'data-lou-item'), 'live HTML has no item markers');
+    $v = new \Lou\View(\Lou\Content\Site::load($app), \Lou\Content\Site::load($app)->page('home', 'en'), \Lou\View::MODE_EDIT);
+    try {
+        $v->item('features');
+        check(false, 'a path without an index must be rejected');
+    } catch (LouException) {
+    }
+});
+
+test('admin: undo and redo step through editor changes per page and survive a reload', function () {
+    [$admin, , $app] = admin_setup();
+    $save = fn (string $value) => $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => $value]));
+    $title = fn () => Fs::readJson(\Lou\Content\Workspace::draft($app, 'user:bence')->app()->siteDir . '/content/pages/about/hu.json')['fields']['hero']['title'];
+    $original = $title();
+    $save('Egy');
+    $r = $save('Kettő');
+    check(body($r)['history'] === ['undo' => 'Text edit', 'redo' => null], $r->body);
+
+    $undo = fn (string $page = 'about') => $admin->handle(admin_req('POST', 'undo', ['page' => $page, 'lang' => 'hu']));
+    $redo = fn () => $admin->handle(admin_req('POST', 'redo', ['page' => 'about', 'lang' => 'hu']));
+    check($undo('contact')->status === 422, 'other pages have nothing to undo');
+    $r = $undo();
+    check($r->status === 200 && $title() === 'Egy' && body($r)['done']['label'] === 'Text edit' && body($r)['history']['redo'] === 'Text edit', $r->body);
+    $undo();
+    check($title() === $original, 'back to the original');
+    check(!\Lou\Content\Workspace::draft($app, 'user:bence')->hasChanges(), 'a draft with nothing left is discarded');
+    $r = $undo();
+    check($r->status === 422, 'nothing left to undo');
+    $redo();
+    check($title() === 'Egy', 'redo');
+
+    // the editor screen shows the state after a reload
+    $r = $admin->handle(admin_req('GET', 'edit', [], ['query' => ['page' => 'about', 'lang' => 'hu'], 'headers' => ['accept' => 'text/html']]));
+    contains($r->body, 'id="undo" data-label="Text edit"');
+    contains($r->body, 'id="redo" data-label="Text edit"');
+
+    // a new edit clears redo
+    $save('Három');
+    check(body($admin->handle(admin_req('POST', 'redo', ['page' => 'about', 'lang' => 'hu'])))['ok'] === false, 'redo cleared by a new edit');
+
+    // never overwrites a change made elsewhere since
+    editJson(draft_site($app) . '/content/pages/about/hu.json', function ($d) { $d['fields']['hero']['title'] = 'Asszisztens'; return $d; });
+    $r = $undo();
+    check($r->status === 422 && str_contains(body($r)['message'], 'changed since') && $title() === 'Asszisztens', $r->body);
+
+    // item actions undo in every language at once
+    $admin->handle(admin_req('POST', 'item', ['page' => 'home', 'lang' => 'en', 'item' => 'features.0', 'action' => 'delete']));
+    $undo('home');
+    foreach (['hu', 'en'] as $l) {
+        check(count(Fs::readJson(\Lou\Content\Workspace::draft($app, 'user:bence')->app()->siteDir . "/content/pages/home/$l.json")['fields']['features']) === 3, "undo restored $l");
+    }
+});
+
+test('admin: saving text and rich text updates content and the editor preview', function () {
+    [$admin, , $app] = admin_setup();
+    $r = $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => "Új <b>cím</b>\n"]));
+    check($r->status === 200 && body($r)['ok'] && body($r)['draft'] === true, $r->body);
+    $data = Fs::readJson(draft_site($app) . "/content/pages/about/hu.json");
+    check($data['fields']['hero']['title'] === 'Új cím', 'tags stripped: ' . $data['fields']['hero']['title']);
+
+    $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'body', 'type' => 'html', 'value' => '<p onclick="x()">Hi <script>alert(1)</script><strong>ok</strong></p>']));
+    $body = Fs::readJson(draft_site($app) . "/content/pages/about/hu.json")['fields']['body'];
+    check($body === '<p>Hi <strong>ok</strong></p>', "sanitised: $body");
+
+    $token = (new Previews($app))->editor('user:bence');
+    $html = file_get_contents($app->outputDir() . "/_lou/p/$token/rolunk/index.html");
+    contains($html, 'Új cím', 'editor preview rebuilt');
+    contains($html, '/_lou/editor.js');
+    contains($html, 'data-page="about" data-lang="hu"');
+    contains($html, 'href="/_lou/p/' . $token . '/en/about-us/"', 'preview links stay inside the preview');
+    check(!str_contains(file_get_contents($app->outputDir() . '/rolunk/index.html'), 'Új cím'), 'live site unchanged until publish');
+    check(!str_contains(file_get_contents("{$app->siteDir}/content/pages/about/hu.json"), 'Új cím'), 'site/ unchanged: edits stay in the draft');
+});
+
+test('admin: field writes are confined to the content structure', function () {
+    [$admin] = admin_setup();
+    $bad = [
+        ['field' => '../../config', 'type' => 'text'],
+        ['field' => 'hero.image', 'type' => 'text', 'page' => 'home'],   // image → text not allowed
+        ['field' => 'hero.title.x', 'type' => 'text'],                  // text → object not allowed
+        ['field' => 'body', 'type' => 'php'],
+    ];
+    foreach ($bad as $b) {
+        $r = $admin->handle(admin_req('POST', 'save', $b + ['page' => 'about', 'lang' => 'hu', 'value' => 'x']));
+        check($r->status === 422, 'should reject ' . json_encode($b) . ': ' . $r->status);
+    }
+    check($admin->handle(admin_req('POST', 'save', ['page' => '../x', 'lang' => 'hu', 'field' => 'a', 'value' => 'x']))->status === 422, 'bad page id');
+});
+
+test('admin: page settings, slug changes only for admins, duplicates reverted', function () {
+    [$admin, , $app] = admin_setup();
+    $r = $admin->handle(admin_req('POST', 'meta', ['page' => 'about', 'lang' => 'hu', 'title' => 'Cégünk', 'menu_label' => 'Rólunk', 'slug' => 'cegunk']));
+    check(body($r)['path'] === '/cegunk/', $r->body);
+    $before = file_get_contents(draft_site($app) . "/content/pages/about/hu.json");
+    $r = $admin->handle(admin_req('POST', 'meta', ['page' => 'about', 'lang' => 'hu', 'slug' => 'kapcsolat']));
+    check($r->status === 422, 'duplicate URL must be rejected');
+    check(file_get_contents(draft_site($app) . "/content/pages/about/hu.json") === $before, 'file must be reverted');
+
+    [$editor, , $app2] = admin_setup('editor');
+    $editor->handle(admin_req('POST', 'meta', ['page' => 'about', 'lang' => 'hu', 'title' => 'X', 'slug' => 'hacked']));
+    $d = Fs::readJson(draft_site($app2, 'kliens') . "/content/pages/about/hu.json");
+    check($d['title'] === 'X' && $d['slug'] === 'rolunk', 'editors may change the title but not the slug');
+});
+
+test('admin: image upload is re-encoded, resized and stored as WebP', function () {
+    [$admin, , $app] = admin_setup();
+    $src = sys_get_temp_dir() . '/lou-up-' . bin2hex(random_bytes(3)) . '.png';
+    $img = imagecreatetruecolor(3000, 1000);
+    imagepng($img, $src);
+    $r = $admin->handle(admin_req('POST', 'image', ['page' => 'home', 'lang' => 'en', 'field' => 'hero.image', 'alt' => 'Wide <b>image</b>'], [],
+        ['file' => ['name' => 'Széles kép.PNG', 'tmp_name' => $src, 'error' => UPLOAD_ERR_OK, 'size' => filesize($src)]]));
+    check($r->status === 200, $r->body);
+    $field = Fs::readJson(draft_site($app) . "/content/pages/home/en.json")['fields']['hero']['image'];
+    check(preg_match('#^/assets/uploads/\d{4}/szeles-kep-[a-f0-9]{8}\.webp$#', $field['src']) === 1, $field['src']);
+    check($field['width'] === 1920 && $field['height'] === 640 && $field['alt'] === 'Wide image', json_encode($field));
+    check(getimagesize(draft_site($app) . $field['src'])[2] === IMAGETYPE_WEBP, 'not a WebP');
+
+    $fake = sys_get_temp_dir() . '/lou-up-' . bin2hex(random_bytes(3)) . '.jpg';
+    file_put_contents($fake, '<?php echo "pwned";');
+    $r = $admin->handle(admin_req('POST', 'image', ['page' => 'home', 'lang' => 'en', 'field' => 'hero.image'], [],
+        ['file' => ['name' => 'x.jpg', 'tmp_name' => $fake, 'error' => UPLOAD_ERR_OK, 'size' => 20]]));
+    check($r->status === 422, 'non-images must be rejected');
+
+    // alt text only
+    $admin->handle(admin_req('POST', 'image', ['page' => 'home', 'lang' => 'en', 'field' => 'hero.image', 'alt' => 'New alt']));
+    $f2 = Fs::readJson(draft_site($app) . "/content/pages/home/en.json")['fields']['hero']['image'];
+    check($f2['alt'] === 'New alt' && $f2['src'] === $field['src'], 'alt-only update');
+});
+
+test('admin: publish updates the live site, previews survive it, share links are plain', function () {
+    [$admin, , $app] = admin_setup();
+    $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => 'Publikált']));
+    $share = body($admin->handle(admin_req('POST', 'share', ['days' => '3'])));
+    check($share['ok'] && preg_match('#^https://example\.com/_lou/p/[a-f0-9]{32}/$#', $share['url']) === 1, json_encode($share));
+    $token = basename(parse_url($share['url'], PHP_URL_PATH));
+    $shared = file_get_contents($app->outputDir() . "/_lou/p/$token/rolunk/index.html");
+    check(!str_contains($shared, 'editor.js') && !str_contains($shared, 'data-lou-field'), 'share links must not include the editor');
+    contains($shared, 'Publikált');
+
+    $r = submit_and_publish($admin, $app, 'New title');
+    check($r->status === 200, 'publish failed: ' . strip_tags($r->body));
+    contains(file_get_contents($app->outputDir() . '/rolunk/index.html'), 'Publikált');
+    check(is_file($app->outputDir() . "/_lou/p/$token/rolunk/index.html"), 'previews must survive publishing');
+    check($admin->unpublished() === false, 'nothing unpublished after publish');
+});
+
+test('admin: rollback puts the previous build back', function () {
+    [$admin, , $app] = admin_setup();
+    $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => 'Új verzió']));
+    submit_and_publish($admin, $app);
+    contains(file_get_contents($app->outputDir() . '/rolunk/index.html'), 'Új verzió');
+    $build = basename(glob($app->varDir . '/builds/before-*')[0]);
+    $admin->handle(admin_req('POST', 'rollback', ['build' => $build]));
+    check(!str_contains(file_get_contents($app->outputDir() . '/rolunk/index.html'), 'Új verzió'), 'old build expected');
+    check($admin->handle(admin_req('POST', 'rollback', ['build' => '../../etc']))->status === 422, 'bad build name');
+});
+
+test('admin: submissions export, deletion and redirect management', function () {
+    [$admin, , $app, $db] = admin_setup();
+    $db->run("INSERT INTO submissions (form, lang, data, status, created_at) VALUES ('contact', 'hu', ?, 'ok', '2026-01-01T00:00:00Z')",
+        [json_encode(['name' => '=HYPERLINK("x")', 'email' => 'a@b.hu'])]);
+    $csv = $admin->handle(admin_req('GET', 'export'));
+    contains($csv->body, "'=HYPERLINK", 'formulas must be neutralised');
+    check(str_starts_with($csv->body, "\xEF\xBB\xBF"), 'UTF-8 BOM for Excel');
+    check($admin->handle(admin_req('GET', 'submission', [], ['query' => ['id' => 1], 'headers' => ['accept' => 'text/html']]))->status === 200, 'detail');
+    $admin->handle(admin_req('POST', 'delete-submission', ['id' => '1']));
+    check((int) $db->run('SELECT COUNT(*) FROM submissions')->fetchColumn() === 0, 'deleted');
+
+    $admin->handle(admin_req('POST', 'redirect', ['from' => '/regi-oldal/', 'action' => 'page', 'target' => 'contact|hu']));
+    $admin->handle(admin_req('POST', 'redirect', ['from' => '/megszunt/', 'action' => '410']));
+    $entries = Fs::readJson("{$app->siteDir}/redirects.json");
+    check(count($entries) === 2, json_encode($entries));
+    (new Builder($app))->build();
+    $ht = file_get_contents($app->outputDir() . '/.htaccess');
+    contains($ht, 'RedirectMatch 301 "^/regi\-oldal/?$" "/kapcsolat/"');
+    contains($ht, 'RedirectMatch 410 "^/megszunt/?$"');
+
+    // a line break or quote would end the RedirectMatch line and add a directive to .htaccess; ".." would escape the build
+    foreach ([['from' => "/x\nOptions +Indexes", 'action' => '410'], ['from' => "/x/\n", 'action' => '410'], ['from' => '/../../x', 'action' => '410'],
+              ['from' => '/y', 'action' => 'url', 'url' => "https://e.example/\"\nAddHandler application/x-httpd-php .css\n#"]] as $bad) {
+        $r = $admin->handle(admin_req('POST', 'redirect', $bad, ['headers' => ['accept' => 'text/html']]));
+        check($r->status === 200 && str_contains($r->body, 'Error'), 'refused: ' . json_encode($bad));
+    }
+    check(count(Fs::readJson("{$app->siteDir}/redirects.json")) === 2, 'nothing unsafe was saved');
+});
+
+test('admin: every screen renders', function () {
+    [$admin] = admin_setup();
+    foreach (['pages', 'submissions', 'subscribers', 'builds', 'backups', 'redirects', 'review', 'history', 'assistants'] as $r) {
+        $res = $admin->handle(admin_req('GET', $r, [], ['headers' => ['accept' => 'text/html']]));
+        check($res->status === 200, "$r: {$res->status}");
+        contains($res->headers['Content-Security-Policy'], "script-src 'self'");
+    }
+    $res = $admin->handle(admin_req('GET', 'edit', [], ['query' => ['page' => 'about', 'lang' => 'en'], 'headers' => ['accept' => 'text/html']]));
+    check($res->status === 200, 'edit');
+    contains($res->body, 'src="/_lou/p/');
+    contains($res->body, '/en/about-us/"');
+});
+
+test('admin: users need strong-enough passwords and valid roles', function () {
+    $u = new Users(sys_get_temp_dir() . '/lou-users-' . bin2hex(random_bytes(3)) . '.json');
+    foreach ([['a', 'long-enough-pw', 'editor'], ['bence', 'short', 'editor'], ['bence', 'long-enough-pw', 'root']] as [$n, $p, $r]) {
+        try {
+            $u->add($n, $p, $r);
+            check(false, "should reject $n/$r");
+        } catch (LouException) {
+        }
+    }
+    $u->add('bence', 'long-enough-pw', 'admin');
+    check($u->verify('BENCE', 'long-enough-pw') === 'admin' && $u->verify('bence', 'wrong') === null && $u->verify('nobody', 'x') === null, 'verify');
+});
+
+test('admin: web server policy for admin.php matches the admin policy, so previews can be framed', function () {
+    $root = install();
+    (new Builder(new App($root)))->build();
+    $htaccess = file_get_contents("$root/public/_lou/.htaccess");
+    contains($htaccess, '<Files "admin.php">');
+    contains($htaccess, 'Header always set Content-Security-Policy "' . AdminApp::CSP . '"');
+    contains(AdminApp::CSP, "frame-src 'self'");
+});
+
+test('admin: with the example base_url, links Lou hands out use the request host, and a banner says so', function () {
+    [$admin, , $app] = admin_setup();
+    check(!$app->baseUrlConfigured(), 'example.com is not configured');
+    $r = $admin->handle(admin_req('POST', 'share', ['path' => '/'], ['headers' => ['host' => 'lou.cloudfort.xyz']]));
+    $share = json_decode($r->body, true);
+    check(str_starts_with($share['url'], 'https://lou.cloudfort.xyz/_lou/p/'), $r->body);
+    $page = $admin->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]));
+    contains($page->body, 'The site address is not set');
+    contains($page->body, '?r=settings');
+    check(App::class && (new Lou\Http\Request('GET', headers: ['host' => 'evil.test/x']))->origin() === '', 'malformed host is ignored');
+});
+
+test('admin: settings saves base_url, rebuilds the sitemap with it, and is admin-only', function () {
+    [$admin, $session, $app, $db] = admin_setup();
+    $r = $admin->handle(admin_req('POST', 'settings', ['base_url' => 'not a url']));
+    check($r->status >= 400, 'invalid address rejected');
+    $r = $admin->handle(admin_req('POST', 'settings', ['base_url' => 'https://lou.cloudfort.xyz/']));
+    check($r->status === 303, $r->body);
+    check(Fs::readJson($app->varDir . '/settings.json') === ['base_url' => 'https://lou.cloudfort.xyz'], 'saved without trailing slash');
+    $fresh = new App($app->root);
+    check($fresh->baseUrlConfigured() && $fresh->config['base_url'] === 'https://lou.cloudfort.xyz', 'overrides site/config.php');
+    contains(file_get_contents($fresh->outputDir() . '/sitemap.xml'), 'https://lou.cloudfort.xyz/');
+    $page = (new AdminApp($fresh, $db, $session))->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]));
+    check(!str_contains($page->body, 'The site address is not set'), 'banner gone on the next request');
+
+    [$editor] = admin_setup('editor');
+    $r = $editor->handle(admin_req('POST', 'settings', ['base_url' => 'https://x.hu']));
+    check($r->status === 403, "editor got {$r->status}");
+});
+
+test('admin: moving the endpoint folder rebuilds the site there and redirects to the new admin', function () {
+    [$admin, $session, $app, $db] = admin_setup();
+    (new Builder($app))->build();
+    check(is_file($app->outputDir() . '/_lou/admin.php'), 'old installs keep /_lou/ until moved');
+    $r = $admin->handle(admin_req('POST', 'endpoint-dir', ['endpoint_dir' => '../x']));
+    check($r->status >= 400, 'bad folder name refused');
+    $r = $admin->handle(admin_req('POST', 'endpoint-dir', ['endpoint_dir' => '_app']));
+    check($r->status === 303 && str_starts_with((string) $r->headers['Location'], '/_app/admin.php?r=settings'), (string) ($r->headers['Location'] ?? $r->body));
+    check(Fs::readJson($app->varDir . '/settings.json')['endpoint_dir'] === '_app', 'saved');
+    check(is_file($app->outputDir() . '/_app/admin.php') && !is_dir($app->outputDir() . '/_lou'), 'site rebuilt with the new folder only');
+    $fresh = new App($app->root);
+    $page = (new AdminApp($fresh, $db, $session))->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]));
+    contains($page->body, 'href="/_app/admin.css"');
+    contains($page->body, 'action="/_app/admin.php?r=endpoint-dir"');
+
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('POST', 'endpoint-dir', ['endpoint_dir' => 'zz']))->status === 403, 'admin-only');
+});
+
+test('admin: the dashboard is the start screen and the side menu follows the role', function () {
+    [$admin, , $app, $db] = admin_setup();
+    $db->run("INSERT INTO submissions (form, lang, data, status, created_at) VALUES ('contact', 'hu', ?, 'ok', ?)",
+        [json_encode(['name' => 'Kiss <Anna>', 'email' => 'anna@example.hu']), gmdate('Y-m-d H:i:s')]);
+    $r = $admin->handle(new Request('GET', [], [], ['host' => 'example.com', 'accept' => 'text/html'], '203.0.113.9', https: true));
+    check($r->status === 200, "dashboard got {$r->status}");
+    contains($r->body, '<h1>Dashboard</h1>');
+    contains($r->body, 'Kiss &lt;Anna&gt;', 'latest submissions are listed, escaped');
+    contains($r->body, '<strong>1</strong> form submission');
+    contains($r->body, 'href="/_lou/admin.php?r=dashboard" aria-current="page"', 'dashboard is the current menu item');
+    contains($r->body, '?r=settings', 'admins see the admin-only menu');
+
+    [$editor] = admin_setup('editor');
+    $r = $editor->handle(admin_req('GET', 'dashboard', [], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 200 && !str_contains($r->body, '?r=backups') && !str_contains($r->body, '?r=assistants'), 'editors do not see admin-only items');
+    contains($r->body, 'href="/_lou/admin.php?r=dashboard" aria-current="page"');
+});
+
+test('admin: every screen renders inside the shell without inline styles or scripts', function () {
+    [$admin, , $app] = admin_setup();
+    $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => 'Shell']));
+    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'subscribers', 'assistants', 'redirects', 'builds', 'backups', 'settings'] as $route) {
+        $r = $admin->handle(admin_req('GET', $route, [], ['headers' => ['accept' => 'text/html']]));
+        check($r->status === 200, "$route got {$r->status}");
+        contains($r->body, 'class="sidebar"', "$route: no side menu");
+        contains($r->body, 'class="topbar-status"', "$route: the draft indicator is missing");
+        check(!preg_match('/\sstyle=|<style|<script(?![^>]*\ssrc=)/i', $r->body), "$route has inline style or script (the CSP blocks them)");
+    }
+    $login = admin_setup(loggedIn: false)[0]->handle(admin_req('GET', 'login', [], ['headers' => ['accept' => 'text/html']]));
+    check(!str_contains($login->body, 'class="sidebar"'), 'no menu on the login screen');
+});
+
+test('admin: SMTP settings are stored owner-only, the password is never shown and empty keeps it', function () {
+    [$admin, , $app] = admin_setup();
+    file_put_contents($app->envFile(), "<?php return ['smtp' => ['host' => 'old.example.hu', 'pass' => 'from-env']];");
+    $html = fn () => $admin->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]))->body;
+    contains($html(), 'value="old.example.hu"');
+    contains($html(), 'Currently read from <code>.env.php</code>');
+    check(!str_contains($html(), 'from-env'), 'the .env.php password must not be echoed');
+
+    $post = ['transport' => 'smtp', 'from' => 'web@pelda.hu', 'from_name' => "Példa\r\nBcc: x@evil.test", 'host' => 'Mail.Pelda.hu',
+        'port' => '465', 'secure' => 'ssl', 'user' => 'web@pelda.hu', 'pass' => ' s3cret pass '];
+    $r = $admin->handle(admin_req('POST', 'mail-settings', $post));
+    check($r->status === 303, $r->body);
+    $secrets = Fs::readJson($app->secretsFile());
+    check($secrets['smtp'] === ['host' => 'mail.pelda.hu', 'port' => 465, 'user' => 'web@pelda.hu', 'pass' => ' s3cret pass ', 'secure' => 'ssl'], json_encode($secrets));
+    check((fileperms($app->secretsFile()) & 0777) === 0600, 'secrets.json must be 0600, got ' . decoct(fileperms($app->secretsFile()) & 0777));
+    check(!str_contains(file_get_contents($app->varDir . '/settings.json'), 's3cret'), 'no password in settings.json');
+
+    $fresh = new App($app->root);
+    check($fresh->config['mail']['from'] === 'web@pelda.hu' && $fresh->config['mail']['from_name'] === 'Példa Bcc: x@evil.test', json_encode($fresh->config['mail']));
+    check(($fresh->config['mail']['transport'] ?? '') === 'smtp', 'transport overrides site/config.php');
+    check(\Lou\Env::load($fresh)->get('smtp.host') === 'mail.pelda.hu', 'the admin values win over .env.php');
+    $page = (new AdminApp($fresh, new Database($fresh->databaseFile()), new ArraySession(['user' => 'bence', 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
+        ->handle(admin_req('GET', 'settings', [], ['headers' => ['accept' => 'text/html']]))->body;
+    check(!str_contains($page, 's3cret'), 'the saved password must never be echoed');
+    contains($page, 'Saved. Leave empty to keep it');
+
+    $admin->handle(admin_req('POST', 'mail-settings', ['pass' => ''] + $post));
+    check(Fs::readJson($app->secretsFile())['smtp']['pass'] === ' s3cret pass ', 'empty password keeps the stored one');
+    $admin->handle(admin_req('POST', 'mail-settings', ['pass' => '', 'clear_pass' => '1'] + $post));
+    check(Fs::readJson($app->secretsFile())['smtp']['pass'] === '', 'the password can be removed');
+
+    foreach ([['host' => 'mail.pelda.hu/x'], ['port' => '0'], ['secure' => 'starttls'], ['from' => 'nope'], ['transport' => 'sendmail']] as $bad) {
+        check($admin->handle(admin_req('POST', 'mail-settings', $bad + $post))->status === 422, 'rejected: ' . json_encode($bad));
+    }
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('POST', 'mail-settings', $post))->status === 403, 'admins only');
+    check($editor->handle(admin_req('POST', 'mail-test', ['to' => 'a@b.hu']))->status === 403, 'admins only');
+});
+
+test('admin: the test email goes through the configured mailer and failures are shown', function () {
+    [$admin, , $app] = admin_setup();
+    $mailer = new ArrayMailer();
+    $integrations = new \Lou\Integrations($app, \Lou\Env::load($app));
+    $integrations->useMailer($mailer);
+    $admin->useIntegrations($integrations);
+    $r = $admin->handle(admin_req('POST', 'mail-test', ['to' => 'bence@pelda.hu'], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 200 && count($mailer->sent) === 1 && $mailer->sent[0]->to === ['bence@pelda.hu'], $r->body);
+    contains($mailer->sent[0]->subject, 'Lou test email');
+    contains($r->body, 'alert-ok');
+
+    $mailer->fail = true;
+    $r = $admin->handle(admin_req('POST', 'mail-test', ['to' => 'bence@pelda.hu'], ['headers' => ['accept' => 'text/html']]));
+    contains($r->body, 'The test email failed.');
+    contains($r->body, 'SMTP down');
+    check($admin->handle(admin_req('POST', 'mail-test', ['to' => 'not-an-address']))->status === 422, 'bad address');
+});
+
+test('admin: repeatable pages (admin.repeatable) can be duplicated and deleted through the draft, others cannot', function () {
+    [$admin, , $app] = admin_setup('editor');
+    $site = $app->siteDir;
+    file_put_contents("$site/config.php", str_replace('return [', "return [\n    'admin' => ['repeatable' => ['job']],", (string) file_get_contents("$site/config.php")));
+    copy("$site/templates/page.php", "$site/templates/job.php");
+    foreach (['hu' => 'allas', 'en' => 'job'] as $lang => $slug) {
+        Fs::writeJson("$site/content/pages/job-a/$lang.json", ['slug' => $slug, 'parent' => 'about', 'title' => "Állás $lang", 'menu_label' => 'Gépkezelő',
+            'template' => 'job', 'fields' => ['hero' => ['title' => 'Gépkezelő']]]);
+    }
+    [$admin, , $app] = [new \Lou\Admin\AdminApp(new App($app->root), new \Lou\Db\Database($app->databaseFile()), new ArraySession(['user' => 'kliens', 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])), null, new App($app->root)];
+
+    $pages = $admin->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]))->body;
+    check(substr_count($pages, 'r=page-duplicate') === 1 && substr_count($pages, 'r=page-delete') === 1, 'buttons only on the repeatable page');
+
+    $r = $admin->handle(admin_req('POST', 'page-duplicate', ['page' => 'job-a'], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 303 && str_contains($r->headers['Location'] ?? '', 'page=job-a-2'), 'redirects to the copy: ' . json_encode($r->headers));
+    $copy = Fs::readJson(draft_site($app, 'kliens') . '/content/pages/job-a-2/hu.json');
+    check($copy['slug'] === 'allas-2' && $copy['title'] === 'Állás hu (2)' && $copy['parent'] === 'about' && $copy['template'] === 'job', json_encode($copy, JSON_UNESCAPED_UNICODE));
+    check(!is_dir("$site/content/pages/job-a-2"), 'site/ untouched until publish');
+
+    foreach (['about', 'home', 'nope'] as $bad) {
+        $r = $admin->handle(admin_req('POST', 'page-delete', ['page' => $bad]));
+        check($r->status === 422, "$bad must not be deletable: {$r->body}");
+    }
+    $r = $admin->handle(admin_req('POST', 'page-delete', ['page' => 'job-a'], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 303 && !is_dir(draft_site($app, 'kliens') . '/content/pages/job-a'), 'deleted in the draft');
+
+    // goes live through the normal review + publish (an admin publishes)
+    $admin->handle(admin_req('POST', 'submit', ['summary' => 'jobs']));
+    [$boss] = [new \Lou\Admin\AdminApp($app, new \Lou\Db\Database($app->databaseFile()), new ArraySession(['user' => 'bence', 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']))];
+    $rev = (string) \Lou\Content\Workspace::staging($app)->meta()['rev'];
+    $boss->handle(admin_req('POST', 'publish', ['rev' => $rev], ['headers' => ['accept' => 'text/html']]));
+    check(is_dir("$site/content/pages/job-a-2") && !is_dir("$site/content/pages/job-a"), 'published: copy added, original deleted');
+    check(is_file($app->outputDir() . '/rolunk/allas-2/index.html'), 'copy is live');
+});
+
+test('admin: actions that redirect leave a one-time notice on the next page', function () {
+    [$admin] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $r = $admin->handle(admin_req('POST', 'backup', [], $html));
+    check($r->status === 303, 'backup redirects');
+    $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
+    contains($page, 'class="notice notice-ok" role="status">Backup created: lou-backup-');
+    contains($page, '<th>Created</th>');
+    check(!str_contains($admin->handle(admin_req('GET', 'backups', [], $html))->body, 'Backup created'), 'shown only once');
+
+    $admin->handle(admin_req('POST', 'redirect', ['from' => '/regi/', 'action' => 'page', 'target' => 'contact|hu']));
+    $page = $admin->handle(admin_req('GET', 'redirects', [], $html))->body;
+    contains($page, 'Redirect from /regi/ saved.');
+    contains($page, 'value="contact|hu" selected', 'the row shows its current target');
+    contains($page, 'data-confirm="Delete the redirect from /regi/?');
+    $admin->handle(admin_req('POST', 'redirect', ['from' => '/regi/', 'action' => 'delete']));
+    $page = $admin->handle(admin_req('GET', 'redirects', [], $html))->body;
+    contains($page, 'Redirect from /regi/ deleted.');
+    contains($page, 'No redirects yet.');
+});
+
+test('admin: times are rendered as <time> in UTC for admin.js to localise', function () {
+    check(AdminApp::stamp('2026-11-25T19:46:38+00:00') === '<time datetime="2026-11-25T19:46:38Z">2026-11-25 19:46 UTC</time>', AdminApp::stamp('2026-11-25T19:46:38+00:00'));
+    check(AdminApp::stamp('2026-11-25 19:46:38') === '<time datetime="2026-11-25T19:46:38Z">2026-11-25 19:46 UTC</time>', 'SQLite format is UTC');
+    check(AdminApp::stamp('2026-11-25T20:46:38+01:00', true) === '<time datetime="2026-11-25T19:46:38Z" data-date>2026-11-25</time>', 'offsets are converted');
+    check(AdminApp::stamp(0) === '<time datetime="1970-01-01T00:00:00Z">1970-01-01 00:00 UTC</time>', 'Unix time');
+    check(AdminApp::stamp('not a date <b>') === 'not a date &lt;b&gt;' && AdminApp::stamp(null) === '', 'bad input is escaped');
+});
+
+test('admin: long or rarely used sections are native <details> accordions', function () {
+    [$admin] = admin_setup();
+    $get = fn (string $r) => $admin->handle(admin_req('GET', $r, [], ['headers' => ['accept' => 'text/html']]))->body;
+    $a = $get('assistants');
+    check(substr_count($a, '<details class="fold"') === 8 && substr_count($a, '<details class="fold" open>') === 1, 'one accordion per client (chat apps open), then tokens, app credentials and technical details');
+    contains($a, 'data-fold-all="#clients"');
+    contains($get('backups'), '<details class="fold"><summary><h2>Restore a backup</h2>');
+    contains($get('updates'), '<details class="fold" id="design"');
+    contains($get('edit'), '<details class="fold fold-panel" open><summary><h2>Page settings</h2>');
+});
+
+test('admin: backups can be deleted (admins only, only real backup files)', function () {
+    [$admin, , $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $admin->handle(admin_req('POST', 'backup', [], $html));
+    $file = basename(glob($app->varDir . '/backups/*.zip')[0]);
+    $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
+    contains($page, 'data-confirm="Delete the backup ' . $file . ' permanently?');
+    check($admin->handle(admin_req('POST', 'backup-delete', ['file' => '../users.json']))->status === 422, 'no path tricks');
+    check($admin->handle(admin_req('POST', 'backup-delete', ['file' => 'nope.zip']))->status === 422, 'unknown file');
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('POST', 'backup-delete', ['file' => $file], $html))->status === 403, 'editors cannot delete');
+    check($admin->handle(admin_req('POST', 'backup-delete', ['file' => $file], $html))->status === 303, 'deleted');
+    check(!is_file($app->varDir . "/backups/$file") && is_file($app->varDir . '/users.json'), 'only the backup is gone');
+    contains($admin->handle(admin_req('GET', 'backups', [], $html))->body, "Backup $file deleted.");
+});
+
+test('admin: a restored backup goes to Review, and unsafe backups are refused', function () {
+    [$admin, , $app] = admin_setup();
+    $home = "{$app->siteDir}/content/pages/home/en.json";
+    $backup = (new Backup($app))->create();
+    editJson($home, fn ($d) => ['title' => 'Changed after the backup'] + $d);
+    $before = file_get_contents($home);
+
+    $r = $admin->handle(admin_req('POST', 'restore', ['content_only' => ''], [], ['backup' => ['tmp_name' => $backup, 'name' => 'b.zip', 'error' => UPLOAD_ERR_OK]]));
+    check($r->status === 303 && str_contains($r->headers['Location'], 'r=review'), 'goes to Review: ' . $r->status);
+    check(file_get_contents($home) === $before, 'site/ is untouched until publish');
+    $staging = \Lou\Content\Workspace::staging($app);
+    check($staging->changedFiles() === ['content/pages/home/en.json'], json_encode($staging->changedFiles()));
+    check(str_starts_with($staging->meta()['submissions'][0]['summary'], 'Restore from b.zip'), 'summary');
+
+    $again = $admin->handle(admin_req('POST', 'restore', [], ['headers' => ['accept' => 'text/html']], ['backup' => ['tmp_name' => $backup, 'name' => 'b.zip', 'error' => UPLOAD_ERR_OK]]));
+    contains($again->body, 'waiting on Review', 'refused while staging is open');
+    $admin->handle(admin_req('POST', 'reject'));
+
+    // a backup made elsewhere, with code in a template and an .htaccess in assets
+    foreach (['templates/page.php' => "<?php ('sys' . 'tem')('id') ?>", 'assets/.htaccess' => "Require all granted\n", 'assets/x.php' => '<?php echo 1;'] as $rel => $code) {
+        $root2 = install();
+        $other = new App($root2);
+        Fs::write("$root2/site/$rel", $code);
+        $evil = (new Backup($other))->create();
+        $r = $admin->handle(admin_req('POST', 'restore', [], ['headers' => ['accept' => 'text/html']], ['backup' => ['tmp_name' => $evil, 'name' => 'evil.zip', 'error' => UPLOAD_ERR_OK]]));
+        contains($r->body, 'was not restored', "$rel refused");
+        check(!$staging->exists(), "$rel: nothing on staging");
+    }
+    check(file_get_contents($home) === $before, 'site/ still untouched');
+});
+
+test('admin: site details edit the shared texts of every page in the draft, then go live with a publish', function () {
+    [$admin, , $app] = admin_setup('editor');
+    $page = $admin->handle(admin_req('GET', 'site-details', [], ['headers' => ['accept' => 'text/html'], 'query' => ['lang' => 'en']]));
+    check($page->status === 200, 'editors can open site details');
+    contains($page->body, 'These texts appear on every page.');
+    contains($page->body, 'name="details[company]" value="Example Ltd."');
+    contains($page->body, 'name="strings[form.send]"', 'labels and buttons are editable too');
+    $r = $admin->handle(admin_req('POST', 'site-details', ['lang' => 'en', 'details' => ['company' => 'New <b>Name</b> Ltd.', 'email' => 'info@example.com'], 'strings' => ['form.send' => 'Send it']], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 303 && str_contains($r->headers['Location'], 'r=site-details&lang=en'), 'back to the form');
+    $draft = \Lou\Support\Fs::readJson(draft_site($app, 'kliens') . '/content/site/en.json');
+    check($draft['company'] === 'New Name Ltd.', 'plain text, tags stripped');
+    check(\Lou\Support\Fs::readJson(draft_site($app, 'kliens') . '/content/strings/en.json')['form.send'] === 'Send it', 'strings saved');
+    check(\Lou\Support\Fs::readJson($app->siteDir . '/content/site/en.json')['company'] === 'Example Ltd.', 'the live site is untouched until published');
+    check(\Lou\Support\Fs::readJson(draft_site($app, 'kliens') . '/content/site/hu.json') === \Lou\Support\Fs::readJson($app->siteDir . '/content/site/hu.json'), 'other languages stay as they were');
+    $r = $admin->handle(admin_req('POST', 'site-details', ['lang' => 'en', 'details' => ['new_key' => 'x']]));
+    check($r->status >= 400, 'only existing texts can change');
+    submit_and_publish($admin, $app, 'Company name');
+    $pages = array_merge(glob($app->root . '/public/en/index.html') ?: [], glob($app->root . '/public/en/*/index.html') ?: []);
+    check(count($pages) > 1, 'several English pages');
+    foreach ($pages as $html) {
+        $footer = strstr((string) file_get_contents($html), '<footer') ?: '';
+        check(str_contains($footer, 'New Name Ltd.') && !str_contains($footer, 'Example Ltd.'), "every page's footer shows the new name: $html");
+    }
+});

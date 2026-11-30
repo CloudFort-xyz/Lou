@@ -1,0 +1,2076 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lou\Admin;
+
+use Lou\App;
+use Lou\Env;
+use Lou\Integrations;
+use Lou\Mail\MailSettings;
+use Lou\Mail\Message;
+use Lou\Backup\Backup;
+use Lou\Bridge\OAuth;
+use Lou\Bridge\OAuthError;
+use Lou\Bridge\OAuthServer;
+use Lou\Bridge\Tokens;
+use Lou\Build\Builder;
+use Lou\Build\Output;
+use Lou\Content\ChangeList;
+use Lou\Content\ContentStore;
+use Lou\Content\History;
+use Lou\Content\Page;
+use Lou\Content\Site;
+use Lou\Content\Workspace;
+use Lou\Db\Database;
+use Lou\Http\Request;
+use Lou\Http\Response;
+use Lou\LouException;
+use Lou\Setup\DesignImport;
+use Lou\Setup\Updater;
+use Lou\Support\Fs;
+use Lou\Support\Git;
+use Lou\Support\Html;
+use Lou\Support\QrCode;
+
+/**
+ * The admin at /<endpoint_dir>/admin.php. Routes by ?r=…; GET renders pages, POST changes things
+ * (always with a CSRF token and a same-origin check).
+ */
+final class AdminApp
+{
+    /**
+     * The admin's own policy: it frames preview pages from this origin. stubs/_lou/.htaccess (copied into the endpoint folder) repeats it,
+     * because the site-wide policy set there would otherwise win (or be combined) and block the frame.
+     */
+    public const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'";
+
+    private const IDLE_TIMEOUT = 7200;
+    /** Failed logins allowed per IP within LOGIN_WINDOW seconds. */
+    private const LOGIN_FAILURES = 10;
+    private const LOGIN_WINDOW = 3600;
+    /** Failed logins allowed per account within LOGIN_WINDOW, from any number of IPs. Never a permanent lock. */
+    private const ACCOUNT_FAILURES = 20;
+    /** "Forgot password?" requests allowed per IP, and emails per account, within LOGIN_WINDOW. */
+    private const FORGOT_PER_IP = 5;
+    private const FORGOT_PER_ACCOUNT = 3;
+    private const ABSOLUTE_TIMEOUT = 43200;
+
+    /** Routes and the minimum role they need (null = public). */
+    private const ROUTES = [
+        'GET login'           => null,
+        'POST login'          => null,
+        'GET forgot'          => null,
+        'POST forgot'         => null,
+        'GET welcome'         => null,
+        'POST welcome'        => null,
+        'POST login-code'     => null,
+        'POST totp-start'     => 'contributor',
+        'POST totp-enable'    => 'contributor',
+        'POST totp-disable'   => 'contributor',
+        'POST totp-recovery'  => 'contributor',
+        'POST logout'         => 'contributor',
+        'GET profile'         => 'contributor',
+        'POST profile'        => 'contributor',
+        'POST password'       => 'contributor',
+        'GET dashboard'       => 'contributor',
+        'GET pages'           => 'contributor',
+        'GET site-details'    => 'contributor',
+        'POST site-details'   => 'contributor',
+        'GET edit'            => 'contributor',
+        'GET meta'            => 'contributor',
+        'POST save'           => 'contributor',
+        'POST image'          => 'contributor',
+        'POST meta'           => 'contributor',
+        'POST item'           => 'contributor',
+        'POST undo'           => 'contributor',
+        'POST redo'           => 'contributor',
+        'POST page-duplicate' => 'contributor',
+        'POST page-delete'    => 'contributor',
+        'POST publish'        => 'editor',
+        'POST share'          => 'contributor',
+        'GET submissions'     => 'editor',
+        'GET submission'      => 'editor',
+        'GET export'          => 'editor',
+        'GET subscribers'     => 'editor',
+        'POST delete-submission' => 'admin',
+        'GET builds'          => 'admin',
+        'POST rollback'       => 'admin',
+        'GET backups'         => 'admin',
+        'POST backup'         => 'admin',
+        'GET download'        => 'admin',
+        'POST backup-delete'  => 'admin',
+        'POST restore'        => 'admin',
+        'GET redirects'       => 'admin',
+        'POST redirect'       => 'admin',
+        'POST revoke'         => 'admin',
+        'POST submit'         => 'contributor',
+        'POST revert'         => 'contributor',
+        'GET review'          => 'contributor',
+        'POST review-preview' => 'contributor',
+        'POST reject'         => 'editor',
+        'POST staging-revert' => 'editor',
+        'GET history'         => 'contributor',
+        'GET history-entry'   => 'contributor',
+        'POST history-restore' => 'contributor',
+        'GET assistants'      => 'admin',
+        'POST token-add'      => 'admin',
+        'POST token-revoke'   => 'admin',
+        // OAuth consent (Lou\Bridge\OAuth): signed-in people only; who may approve is checked inside (editor+)
+        'GET authorize'       => 'contributor',
+        'POST authorize'      => 'contributor',
+        'POST oauth-revoke'   => 'admin',
+        'POST oauth-client-add' => 'admin',
+        'POST oauth-client-redirect' => 'admin',
+        'POST oauth-client-delete' => 'admin',
+        'GET settings'        => 'admin',
+        'POST settings'       => 'admin',
+        'POST mail-settings'  => 'admin',
+        'POST mail-test'      => 'admin',
+        'POST admin-language' => 'admin',
+        'POST endpoint-dir'   => 'admin',
+        'GET updates'         => 'admin',
+        'POST update-check'   => 'admin',
+        'POST update'         => 'admin',
+        'POST update-upload'  => 'admin',
+        'POST update-unsigned' => 'admin',
+        'POST rebuild'        => 'admin',
+        'POST design-upload'  => 'admin',
+        'GET users'           => 'admin',
+        'GET user'            => 'admin',
+        'POST user-invite'    => 'admin',
+        'POST user-update'    => 'admin',
+        'POST user-link'      => 'admin',
+        'POST user-signout'   => 'admin',
+        'POST user-remove'    => 'admin',
+        'POST user-2fa-reset' => 'admin',
+        'POST users-2fa-policy' => 'admin',
+    ];
+
+    private Request $req;
+    private ?Integrations $integrations = null;
+    private ?Updater $updater = null;
+    private ?I18n $i18n = null;
+    private ?Prefs $prefs = null;
+
+    public function __construct(
+        private readonly App $app,
+        private Database $db,
+        private readonly SessionStore $session,
+        private readonly ?int $now = null,
+    ) {
+    }
+
+    /** The admin's own URL path, e.g. /_app/admin.php. */
+    private function self(): string
+    {
+        return $this->app->endpoint('admin.php');
+    }
+
+    public function handle(Request $req): Response
+    {
+        $this->req = $req;
+        $this->i18n = null;
+        $this->prefs = null;
+        $route = (string) ($req->query['r'] ?? 'dashboard');
+        $key = "{$req->method} $route";
+        if (!array_key_exists($key, self::ROUTES)) {
+            return Response::html(404, 'Not found');
+        }
+        $need = self::ROUTES[$key];
+
+        if ($need !== null) {
+            if (!$this->user()) {
+                if ($key === 'GET authorize') {
+                    // an assistant sent the person here to sign in: come back to the consent screen after login
+                    $this->session->set('after_login', ['query' => array_diff_key($req->query, ['r' => 1]), 'at' => $this->time()]);
+                }
+                return $req->wantsJson() ? Response::json(401, ['ok' => false, 'message' => $this->tr('Please log in again')])
+                    : Response::redirect($this->self() . '?r=login');
+            }
+            if (!Users::atLeast($this->role(), $need)) {
+                return $this->deny();
+            }
+            // when the site requires two-step login, people without it can only set it up (or log out)
+            if ($this->mustSetUpTotp() && !in_array($key, ['GET profile', 'POST totp-start', 'POST totp-enable', 'POST logout'], true)) {
+                return $req->wantsJson() ? Response::json(403, ['ok' => false, 'message' => $this->tr('Set up two-step login on your Profile page first.')])
+                    : Response::redirect($this->self() . '?r=profile');
+            }
+        }
+        if ($req->method === 'POST') {
+            if (!$this->sameOrigin() || (!in_array($route, ['login', 'forgot', 'welcome', 'login-code'], true) && !hash_equals($this->csrf(), $req->input('_csrf') ?: $req->header('x-lou-csrf')))) {
+                return $req->wantsJson() ? Response::json(403, ['ok' => false, 'message' => $this->tr('Security check failed, reload the page')]) : $this->deny();
+            }
+        }
+
+        try {
+            $method = 'r' . str_replace('-', '', ucwords(strtolower($req->method) . '-' . $route, '-'));
+            return $this->$method();
+        } catch (LouException $e) {
+            return $req->wantsJson()
+                ? Response::json(422, ['ok' => false, 'message' => $this->tr($e->getMessage())])
+                : $this->page($this->tr('Error'), 'message', ['message' => $this->tr($e->getMessage()), 'error' => true]);
+        }
+    }
+
+    // ---------------------------------------------------------------- auth
+
+    private function rGetLogin(): Response
+    {
+        if ($this->user()) {
+            return Response::redirect($this->self());
+        }
+        return $this->page($this->tr('Log in'), 'login', ['error' => null]);
+    }
+
+    private function rPostLogin(): Response
+    {
+        $ipKey = 'login|' . substr(hash('sha256', $this->req->ip), 0, 32);
+        $name = trim($this->req->input('user'));
+        // guessing one account from many IPs is limited too (the key is a hash, so the table holds no user names)
+        $accountKey = 'login-user|' . substr(hash('sha256', strtolower($name)), 0, 32);
+        $t = $this->time();
+        if ($this->hits($ipKey) >= self::LOGIN_FAILURES || $this->hits($accountKey) >= self::ACCOUNT_FAILURES) {
+            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Too many attempts. Try again in an hour.')], 429);
+        }
+        $role = $this->users()->verify($name, $this->req->input('password'));
+        if ($role === null) {
+            $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?), (?, ?)', [$ipKey, $t, $accountKey, $t]);
+            $this->db->audit('admin', 'login-failed', null, mb_substr($name, 0, 64));
+            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Wrong user name or password.')], 401);
+        }
+        if ($this->users()->hasTotp($name)) {
+            return $this->askForCode($name);
+        }
+        return $this->signIn($name);
+    }
+
+    /** Start a session for a user whose password (and code, if they use two-step login) was right. */
+    private function signIn(string $name, ?string $flash = null): Response
+    {
+        $name = strtolower($name);
+        $t = $this->time();
+        $users = $this->users();
+        $this->session->regenerate();
+        foreach (['pending' => null, 'user' => $name, 'role' => $users->role($name), 'sv' => $users->sessionVersion($name), 'started' => $t, 'seen' => $t,
+            'csrf' => bin2hex(random_bytes(32))] as $k => $v) {
+            $this->session->set($k, $v);
+        }
+        $users->touchLogin($name, $t);
+        $this->db->audit('admin', 'login', null, $name);
+        $after = $this->session->get('after_login');
+        $this->session->set('after_login', null);
+        if (is_array($after) && $t - (int) $after['at'] < 1800 && !$this->mustSetUpTotp()) {
+            if ($flash !== null) {
+                $this->session->set('flash', $flash);
+            }
+            return Response::redirect($this->self() . '?' . http_build_query(['r' => 'authorize'] + (array) $after['query'], '', '&', PHP_QUERY_RFC3986));
+        }
+        if ($flash !== null) {
+            return $this->done('dashboard', $flash);
+        }
+        $start = $users->prefs($name)->startPage;
+        return Response::redirect($this->self() . ($start !== '' ? "?r=$start" : ''));
+    }
+
+    /** The password was right: remember that for five minutes (not signed in yet) and ask for the app's code. */
+    private function askForCode(string $name, ?string $error = null, int $status = 200): Response
+    {
+        if ($error === null) {
+            $this->session->regenerate();
+            $this->session->set('pending', ['user' => strtolower($name), 'at' => $this->time()]);
+        }
+        return $this->page($this->tr('Two-step login'), 'login-code', ['error' => $error], $status);
+    }
+
+    private function rPostLoginCode(): Response
+    {
+        $pending = $this->session->get('pending');
+        if (!is_array($pending) || $this->time() - (int) $pending['at'] > 300 || $this->users()->get((string) $pending['user']) === null) {
+            $this->session->set('pending', null);
+            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('That took too long. Log in again.')], 401);
+        }
+        $name = (string) $pending['user'];
+        $ipKey = 'login|' . substr(hash('sha256', $this->req->ip), 0, 32);
+        $accountKey = 'login-user|' . substr(hash('sha256', $name), 0, 32);
+        if ($this->hits($ipKey) >= self::LOGIN_FAILURES || $this->hits($accountKey) >= self::ACCOUNT_FAILURES) {
+            $this->session->set('pending', null);
+            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Too many attempts. Try again in an hour.')], 429);
+        }
+        $how = $this->users()->verifySecondFactor($name, $this->req->input('code'), $this->time());
+        if ($how === null) {
+            $t = $this->time();
+            $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?), (?, ?)', [$ipKey, $t, $accountKey, $t]);
+            $this->db->audit('admin', 'login-code-failed', null, $name);
+            return $this->askForCode($name, $this->tr('That code is not right. Codes change every 30 seconds: use the one your app shows now.'), 401);
+        }
+        if ($how === 'recovery') {
+            $this->db->audit('admin', 'login-recovery-code', $this->users()->recoveryLeft($name) . ' left', $name);
+            return $this->signIn($name, $this->tr('You used a recovery code. {n} left: make new ones on your Profile page if you are running low.', ['n' => $this->users()->recoveryLeft($name)]));
+        }
+        return $this->signIn($name);
+    }
+
+    /** True when the site requires two-step login and the signed-in user hasn't set it up yet. */
+    private function mustSetUpTotp(): bool
+    {
+        $user = $this->session->get('user');
+        return !empty($this->app->settings()['require_2fa']) && is_string($user) && !$this->users()->hasTotp($user);
+    }
+
+    /** Rate-limit entries for a key within the last LOGIN_WINDOW seconds. */
+    private function hits(string $key): int
+    {
+        return (int) $this->db->run('SELECT COUNT(*) FROM rate_limits WHERE key = ? AND ts > ?', [$key, $this->time() - self::LOGIN_WINDOW])->fetchColumn();
+    }
+
+    // ---------------------------------------------------------------- forgotten passwords and invite links (no login)
+
+    private function rGetForgot(): Response
+    {
+        return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => false, 'error' => null]);
+    }
+
+    /**
+     * Email a one-hour link to set a new password. The answer is the same whether or not the account exists (or has
+     * an email address), so the form can't be used to find out who has an account.
+     */
+    private function rPostForgot(): Response
+    {
+        $ipKey = 'forgot|' . substr(hash('sha256', $this->req->ip), 0, 32);
+        if ($this->hits($ipKey) >= self::FORGOT_PER_IP) {
+            return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => false, 'error' => $this->tr('Too many attempts. Try again in an hour.')], 429);
+        }
+        $t = $this->time();
+        $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$ipKey, $t]);
+        $users = $this->users();
+        $name = $users->find($this->req->input('user'));
+        $email = $name !== null ? (string) ($users->get($name)['email'] ?? '') : '';
+        $accountKey = 'forgot-user|' . substr(hash('sha256', (string) $name), 0, 32);
+        if ($name !== null && $email !== '' && $this->hits($accountKey) < self::FORGOT_PER_ACCOUNT) {
+            $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$accountKey, $t]);
+            $token = $users->link($name, 'reset', $name, $t, Users::FORGOT_TTL);
+            $sent = $this->sendLinkEmail($name, $email, 'reset', $token, Users::FORGOT_TTL);
+            $this->db->audit('admin', 'password-forgot', $sent ? 'link emailed' : 'email failed', $name);
+        }
+        return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => true, 'error' => null]);
+    }
+
+    /** The page an invite or reset link opens: choose a password. */
+    private function rGetWelcome(): Response
+    {
+        $token = (string) ($this->req->query['t'] ?? '');
+        $name = $this->users()->findByToken($token, $this->time());
+        $purpose = $name !== null ? (string) ($this->users()->get($name)['link']['purpose'] ?? 'reset') : '';
+        return $this->page($purpose === 'invite' ? $this->tr('Welcome') : $this->tr('Choose a new password'), 'welcome',
+            ['token' => $token, 'name' => $name, 'purpose' => $purpose, 'error' => null], $name === null ? 410 : 200);
+    }
+
+    private function rPostWelcome(): Response
+    {
+        $token = $this->req->input('t');
+        $users = $this->users();
+        $name = $users->findByToken($token, $this->time());
+        $purpose = $name !== null ? (string) ($users->get($name)['link']['purpose'] ?? 'reset') : '';
+        $fail = fn (string $error): Response => $this->page($this->tr('Choose a new password'), 'welcome',
+            ['token' => $token, 'name' => $name, 'purpose' => $purpose, 'error' => $error], 422);
+        if ($this->req->input('password') !== $this->req->input('password2')) {
+            return $fail($this->tr('The two new passwords are not the same.'));
+        }
+        try {
+            $name = $users->setPasswordWithToken($token, $this->req->input('password'), $this->time());
+        } catch (LouException $e) {
+            return $fail($this->tr($e->getMessage()));
+        }
+        $this->db->audit('admin', $purpose === 'invite' ? 'invite-accepted' : 'password-reset', null, $name);
+        // the link proves the email address, not the phone: with two-step login on, the app's code is still needed
+        if ($users->hasTotp($name)) {
+            return $this->askForCode($name);
+        }
+        return $this->signIn($name, $this->tr('Your password is set. You are signed in.'));
+    }
+
+    /** The full URL of an invite or reset link. */
+    private function linkUrl(string $token): string
+    {
+        return rtrim($this->app->siteUrl($this->req), '/') . $this->self() . '?r=welcome&t=' . $token;
+    }
+
+    /** Email an invite or reset link. @return bool false when the email could not be sent (the caller decides what to say) */
+    private function sendLinkEmail(string $name, string $email, string $purpose, string $token, int $ttl): bool
+    {
+        $site = (string) $this->app->config['name'];
+        $url = $this->linkUrl($token);
+        $hours = intdiv($ttl, 3600);
+        // in the user's own admin language when they have one, else the site's
+        $lang = $this->users()->prefs($name)->lang ?: $this->siteAdminLanguage() ?: 'en';
+        $t = I18n::load($lang);
+        [$subject, $intro] = $purpose === 'invite'
+            ? [$t->plain('You are invited to edit {site}', ['site' => $site]),
+               $t->plain('You have been given access to edit the website {site}. Your user name is {name}. Open this link to choose your password:', ['site' => $site, 'name' => $name])]
+            : [$t->plain('Set a new password for {site}', ['site' => $site]),
+               $t->plain('Someone asked for a new password for your account {name} on {site}. Open this link to choose one:', ['site' => $site, 'name' => $name])];
+        $text = "$intro\n\n$url\n\n" . $t->plain('The link works once and expires in {n} hour.|The link works once and expires in {n} hours.', ['n' => $hours])
+            . ($purpose === 'invite' ? '' : "\n" . $t->plain('If you did not ask for this, ignore this email: your password stays the same.'));
+        try {
+            $app = new App($this->app->root);
+            ($this->integrations ?? new Integrations($app, Env::load($app)))->mailer()->send(new Message([$email], "[$site] $subject", $text));
+            return true;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function rPostLogout(): Response
+    {
+        $this->session->destroy();
+        return Response::redirect($this->self() . '?r=login');
+    }
+
+    // ---------------------------------------------------------------- profile (every user, their own)
+
+    private function rGetProfile(array $extra = []): Response
+    {
+        $site = Site::load($this->app);
+        return $this->page($this->tr('Profile'), 'profile', [
+            'prefs'         => $this->prefs(),
+            'languages'     => I18n::LANGUAGES,
+            'siteLanguage'  => $this->siteAdminLanguage(),
+            'contentLanguages' => $site->languages(),
+            'defaultContentLanguage' => $site->defaultLanguage(),
+            'timezones'     => \DateTimeZone::listIdentifiers(),
+            'formats'       => Prefs::DATE_FORMATS,
+            'sample'        => $this->time(),
+        ] + $extra + $this->totpState() + ['totpError' => null]);
+    }
+
+    /** What the Profile page's two-step login section shows. */
+    private function totpState(): array
+    {
+        $me = (string) $this->session->get('user');
+        $users = $this->users();
+        $setup = $this->session->get('totp_setup');
+        $codes = $this->session->get('new_recovery');
+        $this->session->set('new_recovery', null);
+        $uri = is_string($setup) ? Totp::uri($setup, $me, (string) $this->app->config['name']) : null;
+        return [
+            'totpOn'       => $users->hasTotp($me),
+            'totpSince'    => (string) ($users->get($me)['totp']['since'] ?? ''),
+            'totpRequired' => !empty($this->app->settings()['require_2fa']),
+            'recoveryLeft' => $users->recoveryLeft($me),
+            'totpSecret'   => is_string($setup) ? Totp::grouped($setup) : null,
+            'totpUri'      => $uri,
+            'totpQr'       => $uri !== null ? QrCode::encode($uri)->svg(220, $this->tr('QR code for your authenticator app')) : null,
+            'newRecovery'  => is_array($codes) ? $codes : null,
+        ];
+    }
+
+    /** Step 1: a new secret, kept in the session until the app proves it has it. */
+    private function rPostTotpStart(): Response
+    {
+        $this->session->set('totp_setup', Totp::newSecret());
+        return Response::redirect($this->self() . '?r=profile#two-step');
+    }
+
+    /** Step 2: the code from the app is right, so two-step login is on. Recovery codes are shown once. */
+    private function rPostTotpEnable(): Response
+    {
+        $me = (string) $this->user();
+        $secret = $this->session->get('totp_setup');
+        if (!is_string($secret)) {
+            throw new LouException($this->tr('Start the setup again.'));
+        }
+        $step = Totp::verify($secret, $this->req->input('code'), $this->time());
+        if ($step === null) {
+            return $this->rGetProfile(['totpError' => $this->tr('That code is not right. Check that the time on your phone is set automatically, and type the code your app shows now.')]);
+        }
+        $codes = $this->users()->enableTotp($me, $secret, $step, $this->time());
+        $this->session->set('totp_setup', null);
+        $this->session->set('new_recovery', $codes);
+        $this->db->audit('admin', '2fa-on', null, $me);
+        return $this->done('profile#two-step', $this->tr('Two-step login is on. From now on you need your app’s code after your password.'));
+    }
+
+    /** Turning it off (or making new recovery codes) needs the password, so a borrowed session can't do it. */
+    private function rPostTotpDisable(): Response
+    {
+        $me = (string) $this->user();
+        if (!empty($this->app->settings()['require_2fa'])) {
+            throw new LouException($this->tr('Two-step login is required on this site, so it can’t be turned off.'));
+        }
+        if ($this->users()->verify($me, $this->req->input('password')) === null) {
+            throw new LouException($this->tr('The current password is wrong.'));
+        }
+        $this->users()->disableTotp($me);
+        $this->db->audit('admin', '2fa-off', null, $me);
+        return $this->done('profile#two-step', $this->tr('Two-step login is off.'));
+    }
+
+    private function rPostTotpRecovery(): Response
+    {
+        $me = (string) $this->user();
+        if ($this->users()->verify($me, $this->req->input('password')) === null) {
+            throw new LouException($this->tr('The current password is wrong.'));
+        }
+        $this->session->set('new_recovery', $this->users()->renewRecoveryCodes($me));
+        $this->db->audit('admin', '2fa-recovery-codes', null, $me);
+        return $this->done('profile#two-step', $this->tr('New recovery codes are ready. The old ones no longer work.'));
+    }
+
+    private function rPostProfile(): Response
+    {
+        $in = fn (string $k): string => $this->req->input($k);
+        $prefs = Prefs::fromArray(['lang' => $in('lang'), 'timezone' => $in('timezone'), 'date_format' => $in('date_format'),
+            'edit_lang' => $in('edit_lang'), 'start_page' => $in('start_page')]);
+        if ($in('timezone') !== '' && $prefs->timezone === '') {
+            throw new LouException($this->tr('Unknown time zone: {tz}', ['tz' => $in('timezone')]));
+        }
+        $this->users()->setPrefs((string) $this->user(), $prefs);
+        $this->db->audit('admin', 'profile', implode(', ', array_map(fn ($k, $v) => "$k=$v", array_keys($prefs->toArray()), $prefs->toArray())) ?: 'defaults', $this->user());
+        // the notice is shown in the newly chosen language
+        $this->prefs = $prefs;
+        $this->i18n = null;
+        return $this->done('profile', $this->tr('Your preferences were saved.'));
+    }
+
+    private function rPostPassword(): Response
+    {
+        $new = $this->req->input('new_password');
+        if ($new !== $this->req->input('new_password2')) {
+            throw new LouException($this->tr('The two new passwords are not the same.'));
+        }
+        $me = (string) $this->user();
+        $this->users()->changePassword($me, $this->req->input('current_password'), $new);
+        // other sessions of this user are signed out; this one carries on
+        $this->session->set('sv', $this->users()->sessionVersion($me));
+        $this->db->audit('admin', 'password', null, $me);
+        return $this->done('profile', $this->tr('Your password was changed.'));
+    }
+
+    private function users(): Users
+    {
+        return new Users($this->app->varDir . '/users.json');
+    }
+
+    /** The signed-in user's preferences (defaults when logged out). */
+    private function prefs(): Prefs
+    {
+        if ($this->prefs === null) {
+            $user = $this->session->get('user');
+            $this->prefs = is_string($user) ? $this->users()->prefs($user) : new Prefs();
+        }
+        return $this->prefs;
+    }
+
+    /** The site-wide admin language: 'admin_language' in site/config.php or Settings, else none. */
+    private function siteAdminLanguage(): string
+    {
+        $lang = (string) ($this->app->config['admin_language'] ?? '');
+        return isset(I18n::LANGUAGES[$lang]) ? $lang : '';
+    }
+
+    /** The user's language, else the site's, else the browser's (Accept-Language), else English. */
+    private function i18n(): I18n
+    {
+        return $this->i18n ??= I18n::load($this->prefs()->lang ?: $this->siteAdminLanguage()
+            ?: (I18n::negotiate($this->req->header('accept-language')) ?? 'en'));
+    }
+
+    /** Translated plain text (see I18n): escape it where it is output. */
+    private function tr(string $message, array $vars = []): string
+    {
+        return $this->i18n()->plain($message, $vars);
+    }
+
+    /** The content language the editor opens in: the user's choice if the site has it, else the site default. */
+    private function editLang(Site $site): string
+    {
+        $l = $this->prefs()->editLang;
+        return $l !== '' && in_array($l, $site->languages(), true) ? $l : $site->defaultLanguage();
+    }
+
+    private function user(): ?string
+    {
+        $user = $this->session->get('user');
+        if (!is_string($user)) {
+            return null;
+        }
+        $t = $this->time();
+        if ($t - (int) $this->session->get('seen', 0) > self::IDLE_TIMEOUT || $t - (int) $this->session->get('started', 0) > self::ABSOLUTE_TIMEOUT) {
+            $this->session->destroy();
+            return null;
+        }
+        // removed users, and sessions from before a password change or "sign out everywhere", end here
+        $record = $this->users()->get($user);
+        if ($record === null || (int) ($record['sv'] ?? 0) !== (int) $this->session->get('sv', 0)) {
+            $this->session->destroy();
+            return null;
+        }
+        $this->session->set('role', $record['role']);
+        $this->session->set('seen', $t);
+        return $user;
+    }
+
+    private function role(): string
+    {
+        return (string) $this->session->get('role', 'editor');
+    }
+
+    private function csrf(): string
+    {
+        return (string) $this->session->get('csrf', '');
+    }
+
+    private function sameOrigin(): bool
+    {
+        $source = $this->req->header('origin') ?: $this->req->header('referer');
+        if ($source === '') {
+            return true;
+        }
+        $host = explode(':', $this->req->header('host'))[0];
+        return strtolower((string) parse_url($source, PHP_URL_HOST)) === strtolower($host);
+    }
+
+    // ---------------------------------------------------------------- dashboard
+
+    private function rGetDashboard(): Response
+    {
+        $site = Site::load($this->app);
+        $ids = [];
+        foreach ($site->allPages() as $p) {
+            $ids[$p->id] = true;
+        }
+        $staging = Workspace::staging($this->app);
+        $since = gmdate('Y-m-d', $this->time() - 7 * 86400);
+        $live = is_file($this->app->varDir . '/live.json') ? Fs::readJson($this->app->varDir . '/live.json') : null;
+        return $this->page($this->tr('Dashboard'), 'dashboard', [
+            'site'        => $site,
+            'pageCount'   => count($ids),
+            'submissions' => (int) $this->db->run('SELECT COUNT(*) FROM submissions')->fetchColumn(),
+            'recentCount' => (int) $this->db->run('SELECT COUNT(*) FROM submissions WHERE created_at >= ?', [$since])->fetchColumn(),
+            'latest'      => Users::atLeast($this->role(), 'editor')
+                ? $this->db->run('SELECT id, form, lang, status, created_at, data FROM submissions ORDER BY id DESC LIMIT 5')->fetchAll() : [],
+            'subscribers' => (int) $this->db->run('SELECT COUNT(*) FROM subscribers')->fetchColumn(),
+            'stagingOpen' => $staging->exists(),
+            'stagingSubs' => $staging->exists() ? count($staging->meta()['submissions']) : 0,
+            'history'     => array_slice((new History($this->app))->all(), 0, 5),
+            'live'        => $live,
+        ]);
+    }
+
+    // ---------------------------------------------------------------- pages + editor
+
+    private function rGetPages(): Response
+    {
+        $this->draft()->rebase();
+        $site = Site::load($this->draft()->app());
+        $rows = [];
+        $ids = [];
+        foreach ($site->allPages() as $p) {
+            $ids[$p->id] = true;
+        }
+        foreach (array_keys($ids) as $id) {
+            $t = $site->translations($id);
+            $rows[] = ['id' => $id, 'translations' => $t, 'missing' => array_values(array_diff($site->languages(), array_keys($t)))];
+        }
+        $store = new ContentStore($this->draft()->app());
+        foreach ($rows as &$row) {
+            $row['repeatable'] = $store->isRepeatable($row['id']);
+        }
+        unset($row);
+        return $this->page($this->tr('Pages'), 'pages', ['rows' => $rows, 'site' => $site, 'warnings' => $site->warnings()]);
+    }
+
+    private function rGetEdit(): Response
+    {
+        $this->draft()->rebase();
+        $site = Site::load($this->draft()->app());
+        $lang = (string) ($this->req->query['lang'] ?? $this->editLang($site));
+        $id = (string) ($this->req->query['page'] ?? Page::HOME);
+        $page = $site->page($id, $lang) ?? throw new LouException($this->tr("Page '{page}' does not exist in '{lang}'", ['page' => $id, 'lang' => $lang]));
+        $token = (new Previews($this->app))->editor($this->owner(), true);
+        return $this->page($this->tr('Edit: {title}', ['title' => $page->title]), 'edit', [
+            'site'    => $site,
+            'page'    => $page,
+            'preview' => Previews::urlPrefix($this->app, $token) . $site->path($id, $lang),
+            'history' => $this->historyState($id),
+        ], 200, 'edit-layout');
+    }
+
+    /** Site details: the shared texts every page uses (header, footer, contact details, labels), per language. */
+    private function rGetSiteDetails(): Response
+    {
+        $this->draft()->rebase();
+        $app = $this->draft()->app();
+        $site = Site::load($app);
+        $lang = (string) ($this->req->query['lang'] ?? $this->editLang($site));
+        if (!in_array($lang, $site->languages(), true)) {
+            $lang = $this->editLang($site);
+        }
+        $store = new ContentStore($app);
+        return $this->page($this->tr('Site details'), 'site-details', [
+            'languages' => $site->languages(),
+            'lang'      => $lang,
+            'details'   => $store->shared('site', $lang),
+            'strings'   => $store->shared('strings', $lang),
+        ]);
+    }
+
+    private function rPostSiteDetails(): Response
+    {
+        $lang = $this->req->input('lang');
+        $changed = [];
+        $this->inDraft(function (ContentStore $c) use ($lang, &$changed): void {
+            foreach (['site' => 'details', 'strings' => 'strings'] as $kind => $input) {
+                $values = $this->req->post[$input] ?? [];
+                if (is_array($values) && $values) {
+                    $changed = array_merge($changed, $c->setShared($kind, $lang, array_map('strval', $values)));
+                }
+            }
+        });
+        $this->db->audit('editor', 'site-details', "$lang " . implode(',', $changed), $this->user());
+        if ($changed) {
+            (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        }
+        $this->session->set('flash', $changed
+            ? $this->tr('Saved {n} change to your draft. It shows on every page once it is published: submit it on the Review page.|Saved {n} changes to your draft. They show on every page once they are published: submit them on the Review page.', ['n' => count($changed)])
+            : $this->tr('Nothing changed.'));
+        return Response::redirect($this->self() . '?r=site-details&lang=' . rawurlencode($lang));
+    }
+
+    /** JSON: page meta for the settings panel (when the editor navigates inside the preview). */
+    private function rGetMeta(): Response
+    {
+        $site = Site::load($this->draft()->app());
+        $page = $site->page((string) ($this->req->query['page'] ?? ''), (string) ($this->req->query['lang'] ?? ''))
+            ?? throw new LouException($this->tr('Unknown page'));
+        return Response::json(200, ['ok' => true, 'page' => $page->id, 'lang' => $page->lang, 'title' => $page->title,
+            'description' => $page->description, 'menu_label' => $page->data['menu_label'] ?? '', 'slug' => $page->slug,
+            'special' => in_array($page->id, [Page::HOME, Page::NOT_FOUND], true),
+            'history' => $this->historyState($page->id)]);
+    }
+
+    private function rPostSave(): Response
+    {
+        [$id, $lang] = $this->pageParams();
+        $field = $this->req->input('field');
+        $this->inDraft(fn (ContentStore $c) => $c->setField($id, $lang, $field, $this->req->input('type') ?: 'text', $this->req->input('value')),
+            [$id, $lang, 'Text edit']);
+        $this->db->audit('editor', 'save', "$id/$lang $field", $this->user());
+        return $this->afterChange(['field' => $field], $id);
+    }
+
+    private function rPostImage(): Response
+    {
+        [$id, $lang] = $this->pageParams();
+        $field = $this->req->input('field');
+        $image = ['alt' => $this->req->input('alt')];
+        $file = $this->req->files['file'] ?? null;
+        if (is_array($file) && ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            if ($file['error'] !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
+                throw new LouException($this->tr('Upload failed (the file may be too large for the server)'));
+            }
+            $image += (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
+                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
+        }
+        $this->inDraft(function (ContentStore $c) use ($id, $lang, $field, $image): void {
+            $current = $c->read($id, $lang);
+            if (!isset($image['src']) && !is_array(\Lou\Support\Arr::get($current['fields'] ?? [], $field))) {
+                throw new LouException($this->tr('Choose an image to upload'));
+            }
+            $c->setImage($id, $lang, $field, $image + (isset($image['src']) ? [] : ['src' => (string) \Lou\Support\Arr::get($current['fields'], "$field.src")]));
+        }, [$id, $lang, isset($image['src']) ? 'Image change' : 'Image description']);
+        $this->db->audit('editor', 'image', "$id/$lang $field", $this->user());
+        return $this->afterChange([], $id);
+    }
+
+    private function rPostMeta(): Response
+    {
+        [$id, $lang] = $this->pageParams();
+        $meta = [];
+        foreach (['title', 'description', 'menu_label', 'slug'] as $k) {
+            if (array_key_exists($k, $this->req->post)) {
+                $meta[$k] = $this->req->input($k);
+            }
+        }
+        $this->inDraft(fn (ContentStore $c) => $c->setMeta($id, $lang, $meta, $this->role() === 'admin'), [$id, $lang, 'Page settings']);
+        $this->db->audit('editor', 'meta', "$id/$lang " . implode(',', array_keys($meta)), $this->user());
+        $site = Site::load($this->draft()->app());
+        return $this->afterChange(['path' => $site->path($id, $lang)], $id);
+    }
+
+    /** Duplicate, delete or move one item of a list field (data-lou-item in the editor preview). */
+    private function rPostItem(): Response
+    {
+        [$id, $lang] = $this->pageParams();
+        $item = $this->req->input('item');
+        $action = $this->req->input('action');
+        $labels = ['duplicate' => 'Duplicate', 'delete' => 'Delete', 'up' => 'Move', 'down' => 'Move'];
+        $result = ['index' => 0, 'skipped' => []];
+        $this->inDraft(function (ContentStore $c) use ($id, $lang, $item, $action, &$result): void {
+            $result = $c->itemAction($id, $lang, $item, $action);
+        }, [$id, $lang, $labels[$action] ?? 'Change']);
+        $this->db->audit('editor', 'item-' . $action, "$id/$lang $item", $this->user());
+        $list = substr($item, 0, (int) strrpos($item, '.'));
+        return $this->afterChange(['item' => $list . '.' . $result['index'], 'action' => $action, 'skipped' => $result['skipped']], $id);
+    }
+
+    private function rPostUndo(): Response
+    {
+        return $this->undoRedo(true);
+    }
+
+    private function rPostRedo(): Response
+    {
+        return $this->undoRedo(false);
+    }
+
+    private function undoRedo(bool $undo): Response
+    {
+        [$id] = $this->pageParams();
+        $h = new EditHistory($this->app, $this->draft());
+        $this->draft()->rebase();
+        $done = $undo ? $h->undo($id) : $h->redo($id);
+        $this->db->audit('editor', $undo ? 'undo' : 'redo', "$id/{$done['lang']} {$done['label']}", $this->user());
+        $done['label'] = $this->tr($done['label']);
+        return $this->afterChange(['done' => $done], $id);
+    }
+
+    /** Copy a repeatable page (e.g. a job ad) in the draft and open the copy in the editor. */
+    private function rPostPageDuplicate(): Response
+    {
+        $id = $this->req->input('page');
+        $new = '';
+        $this->inDraft(function (ContentStore $c) use ($id, &$new): void {
+            $new = $c->duplicatePage($id);
+        });
+        $this->db->audit('editor', 'duplicate', "$id → $new", $this->user());
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        return Response::redirect($this->self() . '?r=edit&page=' . rawurlencode($new) . '&lang=' . rawurlencode($this->editLang(Site::load($this->draft()->app()))));
+    }
+
+    /** Delete a repeatable page in the draft; it goes live through review and publish like any edit. */
+    private function rPostPageDelete(): Response
+    {
+        $id = $this->req->input('page');
+        $this->inDraft(fn (ContentStore $c) => $c->deletePage($id));
+        $this->db->audit('editor', 'delete', $id, $this->user());
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        return $this->done('pages', $this->tr('The page was deleted in your draft. It disappears from the site when your changes are published.'));
+    }
+
+    /** The next undo/redo steps of a page, labelled in the admin language (labels: see inDraft() callers). */
+    private function historyState(string $page): array
+    {
+        return array_map(fn (?string $l) => $l === null ? null : $this->tr($l), (new EditHistory($this->app, $this->draft()))->state($page));
+    }
+
+    private function afterChange(array $extra = [], ?string $page = null): Response
+    {
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        if ($page !== null) {
+            $extra['history'] = $this->historyState($page);
+        }
+        return Response::json(200, ['ok' => true, 'draft' => $this->draft()->hasChanges()] + $extra);
+    }
+
+    // ---------------------------------------------------------------- drafts, staging, publishing
+
+    private function owner(): string
+    {
+        return 'user:' . $this->user();
+    }
+
+    private function draft(): Workspace
+    {
+        return Workspace::draft($this->app, $this->owner());
+    }
+
+    /** The draft's site dir, opening the draft first. */
+    private function draftDir(): string
+    {
+        $d = $this->draft();
+        $d->open();
+        return $d->siteDir();
+    }
+
+    /**
+     * Run a ContentStore write against the user's draft.
+     * $undo: [page id, lang, label] records the change for the editor's undo/redo.
+     */
+    private function inDraft(callable $fn, ?array $undo = null): void
+    {
+        $d = $this->draft();
+        $d->open();
+        $history = $undo ? new EditHistory($this->app, $d) : null;
+        $before = $history?->snapshot((string) $undo[0]) ?? [];
+        try {
+            $fn(new ContentStore($d->app()));
+            $d->touch();
+            $history?->record((string) $undo[0], (string) $undo[1], (string) $undo[2], $before, $history->snapshot((string) $undo[0]));
+        } finally {
+            if (!$d->hasChanges()) {
+                $d->discard();
+            }
+        }
+    }
+
+    /** Draft → staging. */
+    private function rPostSubmit(): Response
+    {
+        $d = $this->draft();
+        $d->rebase();
+        if (!$d->hasChanges()) {
+            throw new LouException($this->tr('Your draft has no changes to submit.'));
+        }
+        $conflicts = $d->conflicts();
+        if ($conflicts && $this->req->input('force') !== '1') {
+            return $this->page($this->tr('Conflict'), 'conflict', ['conflicts' => $conflicts, 'summary' => $this->req->input('summary')], 409);
+        }
+        $files = $this->submitDraft($d, $this->req->input('summary'), $this->req->input('force') === '1', $ready);
+        return $this->done('review', $this->tr('Submitted {n} change to staging.|Submitted {n} changes to staging.', ['n' => count($files)])
+            . ($ready ? ' ' . $this->tr('The preview is ready.') : ''));
+    }
+
+    /**
+     * Draft → staging, then build the staging preview straight away so the reviewer finds it ready, and refresh
+     * the other previews (drafts show staging). $ready: whether the preview could be built.
+     * @return list<string> the submitted files
+     */
+    private function submitDraft(Workspace $d, string $summary, bool $force, ?bool &$ready = null): array
+    {
+        $files = $d->apply($force);
+        Workspace::staging($this->app)->addSubmission($this->owner(), $summary, $files);
+        $previews = new Previews($this->app);
+        $p = $previews->staging($this->app->siteUrl($this->req), $this->user());
+        $previews->rebuild(null, $p ? [$p['token']] : []);
+        $ready = $p !== null;
+        $this->db->audit('editor', 'submit', implode(', ', $files), $this->user());
+        return $files;
+    }
+
+    /** Throw away (some of) my draft: the given files, or all of it. */
+    private function rPostRevert(): Response
+    {
+        $files = array_filter((array) ($this->req->post['files'] ?? []), 'is_string');
+        $files ? $this->draft()->revert($files) : $this->draft()->discard();
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->db->audit('editor', 'revert', $files ? implode(', ', $files) : 'all', $this->user());
+        return $this->done('review', $files ? $this->tr('Undid {n} change in your draft.|Undid {n} changes in your draft.', ['n' => count($files)]) : $this->tr('Your draft was discarded.'));
+    }
+
+    private function rGetReview(): Response
+    {
+        $s = Workspace::staging($this->app);
+        $mine = $this->draft();
+        $mine->rebase();
+        $drafts = [];
+        foreach (Workspace::allDrafts($this->app) as $d) {
+            if ($d->owner !== $this->owner() && $d->hasChanges()) {
+                $drafts[] = ['owner' => $d->owner, 'files' => count($d->changedFiles()), 'updated' => $d->meta()['updated']];
+            }
+        }
+        $vars = ['open' => $s->exists(), 'drafts' => $drafts, 'live' => is_file($this->app->varDir . '/live.json') ? Fs::readJson($this->app->varDir . '/live.json') : null,
+            'mine' => $mine->hasChanges() ? ['items' => ChangeList::of($mine, $md = $mine->diffs(), $this->i18n()->plain(...)), 'diffs' => $md, 'conflicts' => $mine->conflicts()] : null];
+        if ($s->exists()) {
+            $diffs = $s->diffs();
+            $vars += ['meta' => $s->meta(), 'diffs' => $diffs, 'items' => ChangeList::of($s, $diffs, $this->i18n()->plain(...)), 'problems' => $s->validate(),
+                'conflicts' => $s->conflicts(), 'preview' => $s->lastPreview()];
+            $vars['views'] = $this->previewLinks($s, $vars['items'], $vars['preview']);
+        }
+        return $this->page($this->tr('Review'), 'review', $vars);
+    }
+
+    /**
+     * Each changed page's address inside the staging preview, so Review can open it directly.
+     * Only while the preview is current (it shows exactly what is staged); deleted pages have none.
+     * @return array<string, string> file path => preview URL of that page
+     */
+    private function previewLinks(Workspace $s, array $items, ?array $preview): array
+    {
+        if (!$preview || (int) $preview['rev'] !== (int) $s->meta()['rev']) {
+            return [];
+        }
+        try {
+            $site = Site::load($s->app());
+        } catch (LouException) {
+            return [];
+        }
+        $out = [];
+        foreach ($items as $it) {
+            if ($it['page'] && $it['kind'] !== 'deleted' && $site->page($it['page']['id'], $it['page']['lang'])) {
+                $out[$it['path']] = rtrim((string) $preview['url'], '/') . $site->path($it['page']['id'], $it['page']['lang']);
+            }
+        }
+        return $out;
+    }
+
+    private function rPostReviewPreview(): Response
+    {
+        $s = Workspace::staging($this->app);
+        $problems = $s->validate();
+        if ($problems) {
+            throw new LouException($this->tr('Staging has problems:'), $problems);
+        }
+        $p = (new Previews($this->app))->stable('staging', 'staging', $this->user());
+        $s->recordPreview($this->app->siteUrl($this->req) . Previews::urlPrefix($this->app, $p['token']) . '/', $p['result']);
+        return $this->done('review', $this->tr('The preview is up to date.'));
+    }
+
+    /** Staging → site/ → live build. Without staging, just builds site/ (e.g. after redirect changes). */
+    private function rPostPublish(): Response
+    {
+        $s = Workspace::staging($this->app);
+        $applied = null;
+        $safety = null;
+        $meta = null;
+        $entry = null;
+        $history = new History($this->app);
+        if ($s->exists()) {
+            $meta = $s->meta();
+            if ($this->req->input('rev') !== (string) $meta['rev']) {
+                throw new LouException($this->tr('Staging changed while you were reviewing it. Review it again.'));
+            }
+            $safety = basename((new Backup($this->app))->create(null, null, 30));
+            $entry = $history->record($s->changes(), $s->siteDir(), (string) $this->user(), $meta['submissions']);
+            try {
+                $applied = $s->apply($this->req->input('force') === '1');
+                DesignImport::confirm($this->app);
+            } catch (LouException $e) {
+                if ($entry) {
+                    Fs::removeDir($this->app->varDir . "/history/$entry");
+                }
+                throw $e;
+            }
+        }
+        $result = (new Builder($this->app))->build();
+        if ($entry !== null) {
+            $history->annotate($entry, ['build' => $result['id']]);
+        }
+        $previews = new Previews($this->app);
+        $previews->revokeSource('staging');
+        $previews->rebuild();
+        $this->db->audit('editor', 'publish', $result['id'] . ($applied ? ': ' . implode(', ', $applied) : ''), $this->user());
+
+        $git = null;
+        if ($applied && !empty($this->app->config['git']['commit']) && Git::available($this->app->root)) {
+            $lines = array_map(fn ($sub) => '- ' . ($sub['summary'] !== '' ? $sub['summary'] : count($sub['files']) . ' files') . ' (' . preg_replace('/^(user|llm):/', '', $sub['by']) . ')', $meta['submissions']);
+            $subject = count($meta['submissions']) === 1 && $meta['submissions'][0]['summary'] !== ''
+                ? strtok($meta['submissions'][0]['summary'], "\n") : 'Publish ' . count($applied) . ' changed files';
+            try {
+                $hash = (new Git($this->app->root))->commit($subject . "\n\n" . implode("\n", $lines) . "\n\nPublished by {$this->user()} in Lou.", (string) $this->user());
+                $git = $hash ? $this->tr('Committed to Git as {hash}.', ['hash' => $hash]) : null;
+            } catch (LouException $e) {
+                $result['warnings'][] = $this->tr('The Git commit failed: {error}', ['error' => $e->getMessage()]);
+            }
+        }
+        return $this->page($this->tr('Published'), 'published', ['result' => $result, 'applied' => $applied, 'git' => $git, 'safety' => $safety]);
+    }
+
+    private function rPostShare(): Response
+    {
+        $live = $this->req->input('live') === '1';
+        $days = $live ? 1 : max(1, min(30, (int) ($this->req->input('days') ?: 7)));
+        $token = (new Previews($this->app))->create($live ? 'live' : 'share', 'draft:' . $this->owner(), $days * 86400, $this->user());
+        $this->db->audit('editor', $live ? 'live-preview' : 'share-preview', $token, $this->user());
+        $base = $this->app->siteUrl($this->req);
+        $path = $this->req->input('path');
+        $path = preg_match('#^/[a-z0-9/\-]*$#', $path) ? $path : '/';
+        return Response::json(200, ['ok' => true, 'url' => $base . Previews::urlPrefix($this->app, $token) . $path, 'days' => $days, 'live' => $live]);
+    }
+
+    private function rPostRevoke(): Response
+    {
+        (new Previews($this->app))->revoke($this->req->input('token'));
+        return $this->done('builds', $this->tr('The preview link was revoked. It stops working right away.'));
+    }
+
+    // ---------------------------------------------------------------- submissions
+
+    private function rGetSubmissions(): Response
+    {
+        $form = (string) ($this->req->query['form'] ?? '');
+        $where = $form !== '' ? 'WHERE form = ?' : '';
+        $rows = $this->db->run("SELECT id, form, lang, status, created_at, data FROM submissions $where ORDER BY id DESC LIMIT 200", $form !== '' ? [$form] : [])->fetchAll();
+        $forms = $this->db->run('SELECT form, COUNT(*) AS n FROM submissions GROUP BY form ORDER BY form')->fetchAll();
+        return $this->page($this->tr('Submissions'), 'submissions', ['rows' => $rows, 'forms' => $forms, 'form' => $form]);
+    }
+
+    private function rGetSubmission(): Response
+    {
+        $row = $this->db->run('SELECT * FROM submissions WHERE id = ?', [(int) ($this->req->query['id'] ?? 0)])->fetch()
+            ?: throw new LouException($this->tr('Submission not found'));
+        return $this->page($this->tr('Submission #{id}', ['id' => $row['id']]), 'submission', ['row' => $row]);
+    }
+
+    private function rGetExport(): Response
+    {
+        $form = (string) ($this->req->query['form'] ?? '');
+        $rows = $this->db->run('SELECT id, form, lang, status, created_at, data FROM submissions' . ($form !== '' ? ' WHERE form = ?' : '') . ' ORDER BY id', $form !== '' ? [$form] : [])->fetchAll();
+        $keys = [];
+        foreach ($rows as $r) {
+            $keys += array_flip(array_keys(json_decode($r['data'], true) ?: []));
+        }
+        $keys = array_keys($keys);
+        $fh = fopen('php://temp', 'r+');
+        fwrite($fh, "\xEF\xBB\xBF"); // BOM so Excel reads UTF-8
+        fputcsv($fh, ['id', 'form', 'lang', 'status', 'created_at', ...$keys]);
+        foreach ($rows as $r) {
+            $d = json_decode($r['data'], true) ?: [];
+            $cells = array_map(fn ($k) => preg_match('/^[=+\-@\t\r]/', (string) ($d[$k] ?? '')) ? "'" . $d[$k] : (string) ($d[$k] ?? ''), $keys);
+            fputcsv($fh, [$r['id'], $r['form'], $r['lang'], $r['status'], $r['created_at'], ...$cells]);
+        }
+        rewind($fh);
+        $csv = (string) stream_get_contents($fh);
+        $name = 'submissions' . ($form !== '' ? '-' . preg_replace('/[^a-z0-9-]/', '', $form) : '') . '-' . gmdate('Ymd') . '.csv';
+        return new Response(200, $csv, ['Content-Type' => 'text/csv; charset=utf-8', 'Content-Disposition' => "attachment; filename=\"$name\""]);
+    }
+
+    private function rPostDeleteSubmission(): Response
+    {
+        $id = (int) $this->req->input('id');
+        $this->db->run('DELETE FROM submissions WHERE id = ?', [$id]);
+        $this->db->audit('admin', 'delete-submission', (string) $id, $this->user());
+        return $this->done('submissions', $this->tr('The submission was deleted.'));
+    }
+
+    private function rGetSubscribers(): Response
+    {
+        $rows = $this->db->run('SELECT * FROM subscribers ORDER BY id DESC LIMIT 500')->fetchAll();
+        return $this->page($this->tr('Subscribers'), 'subscribers', ['rows' => $rows]);
+    }
+
+    // ---------------------------------------------------------------- builds, backups, redirects
+
+    private function rGetSettings(array $extra = []): Response
+    {
+        $env = Env::load($this->app);
+        $smtp = (array) $env->get('smtp', []);
+        $mail = (array) ($this->app->config['mail'] ?? []);
+        return $this->page($this->tr('Settings'), 'settings', $extra + [
+            'adminLanguage' => (string) ($this->app->config['admin_language'] ?? ''),
+            'adminLanguageSaved' => isset($this->req->query['language-saved']),
+            'endpointDir' => (string) $this->app->config['endpoint_dir'],
+            'endpointSaved' => isset($this->req->query['endpoint-saved']),
+            'neutralEndpointDir' => App::NEUTRAL_ENDPOINT_DIR,
+            'current'    => (string) $this->app->config['base_url'],
+            'configured' => $this->app->baseUrlConfigured(),
+            'suggested'  => $this->req->origin(),
+            'saved'      => isset($this->req->query['saved']),
+            'mailSaved'  => isset($this->req->query['mail-saved']),
+            'mail'       => [
+                'transport' => (string) ($mail['transport'] ?? 'smtp'),
+                'from'      => (string) ($mail['from'] ?? ''),
+                'from_name' => (string) ($mail['from_name'] ?? ''),
+            ],
+            // never the password itself: only whether one is stored
+            'smtp'       => [
+                'host'   => (string) ($smtp['host'] ?? ''),
+                'port'   => (int) ($smtp['port'] ?? 587),
+                'user'   => (string) ($smtp['user'] ?? ''),
+                'secure' => (string) ($smtp['secure'] ?? 'tls'),
+                'hasPass' => (string) ($smtp['pass'] ?? '') !== '',
+            ],
+            'smtpSource' => isset(Env::adminSecrets($this->app)['smtp']) ? 'admin' : (isset($smtp['host']) ? 'env' : null),
+            'testResult' => null,
+        ]);
+    }
+
+    /** Mail sender (var/settings.json) and SMTP server (var/secrets.json, 0600). An empty password keeps the stored one. */
+    private function rPostMailSettings(): Response
+    {
+        $in = MailSettings::fromInput(fn (string $k): string => $this->req->input($k), (array) Env::load($this->app)->get('smtp', []));
+        if ($in['smtp'] !== null) {
+            Env::storeAdminSecret($this->app, 'smtp', $in['smtp']);
+        }
+        $transport = $in['mail']['transport'];
+        $host = $in['smtp']['host'] ?? '';
+        $settings = $this->app->settings();
+        $settings['mail'] = $in['mail'];
+        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        $this->db->audit('admin', 'settings', "mail $transport" . ($host !== '' ? " via $host" : ''), $this->user());
+        return Response::redirect($this->self() . '?r=settings&mail-saved=1');
+    }
+
+    /** Send a test email with the saved settings and show what happened. */
+    private function rPostMailTest(): Response
+    {
+        $to = trim($this->req->input('to'));
+        if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            throw new LouException($this->tr('Enter the address the test email should go to'));
+        }
+        $app = new App($this->app->root);
+        $result = ['ok' => true, 'message' => $this->tr('Test email sent to {to}. Check the inbox (and the spam folder).', ['to' => $to])];
+        try {
+            $integrations = $this->integrations ?? new Integrations($app, Env::load($app));
+            if (($app->config['mail']['transport'] ?? 'smtp') === 'log') {
+                $result['message'] = $this->tr("Emails are set to 'write to a log file', so the test went to var/mail.log, not to {to}.", ['to' => $to]);
+            }
+            $integrations->mailer()->send(new Message([$to], '[' . $app->config['name'] . '] Lou test email',
+                "This is a test email from the Lou admin of {$app->config['name']}.\n\nIf you can read this, form emails will arrive too.\n\nSent by {$this->user()} at " . gmdate('Y-m-d H:i') . " UTC."));
+        } catch (LouException $e) {
+            $result = ['ok' => false, 'message' => $this->tr($e->getMessage())];
+        }
+        $this->db->audit('admin', 'mail-test', ($result['ok'] ? 'ok ' : 'failed ') . $to, $this->user());
+        return $this->rGetSettings(['testResult' => $result, 'testTo' => $to]);
+    }
+
+    /** For tests: use these integrations (and their mailer) for the test email. */
+    public function useIntegrations(Integrations $integrations): void
+    {
+        $this->integrations = $integrations;
+    }
+
+    /** The site-wide default admin language (users can still pick their own under Profile). */
+    private function rPostAdminLanguage(): Response
+    {
+        $lang = $this->req->input('admin_language');
+        if ($lang !== '' && !isset(I18n::LANGUAGES[$lang])) {
+            throw new LouException($this->tr('Unknown language'));
+        }
+        $settings = $this->app->settings();
+        if ($lang === '') {
+            unset($settings['admin_language']);
+        } else {
+            $settings['admin_language'] = $lang;
+        }
+        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        $this->db->audit('admin', 'settings', 'admin_language ' . ($lang ?: 'auto'), $this->user());
+        return Response::redirect($this->self() . '?r=settings&language-saved=1#admin-language');
+    }
+
+    /**
+     * Moves the admin, form and assistant endpoints to another web folder (endpoint_dir in var/settings.json)
+     * and rebuilds, so the old folder disappears. Preview links point into the old folder, so they are rebuilt.
+     */
+    private function rPostEndpointDir(): Response
+    {
+        $dir = strtolower(trim($this->req->input('endpoint_dir')));
+        if (!App::validEndpointDir($dir)) {
+            throw new LouException($this->tr('The folder name may use lowercase letters, digits, _ and -, 2 to 40 characters.'));
+        }
+        if ($dir === $this->app->config['endpoint_dir']) {
+            return Response::redirect($this->self() . '?r=settings#endpoint-dir');
+        }
+        $file = $this->app->varDir . '/settings.json';
+        $before = $this->app->settings();
+        $settings = $before;
+        $settings['endpoint_dir'] = $dir;
+        Fs::writeJson($file, $settings);
+        $app = new App($this->app->root);
+        try {
+            (new Builder($app))->build();
+        } catch (\Throwable $e) {
+            Fs::writeJson($file, $before);
+            throw $e;
+        }
+        $this->db->audit('admin', 'settings', "endpoint_dir $dir", $this->user());
+        (new Previews($app))->rebuild();
+        return Response::redirect($app->endpoint('admin.php') . '?r=settings&endpoint-saved=1#endpoint-dir');
+    }
+
+    private function rPostSettings(): Response
+    {
+        $file = $this->app->varDir . '/settings.json';
+        $settings = $this->app->settings();
+        $settings['base_url'] = App::normalizeBaseUrl($this->req->input('base_url'));
+        Fs::writeJson($file, $settings);
+        $this->db->audit('admin', 'settings', 'base_url ' . $settings['base_url'], $this->user());
+        // the sitemap, hreflang and canonical links are built from base_url
+        (new Builder(new App($this->app->root)))->build();
+        (new Previews($this->app))->rebuild();
+        return Response::redirect($this->self() . '?r=settings&saved=1');
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    private function updater(): Updater
+    {
+        return $this->updater ?? new Updater($this->app);
+    }
+
+    /** For tests: use this updater (fake HTTP, test signing key). */
+    public function useUpdater(Updater $updater): void
+    {
+        $this->updater = $updater;
+    }
+
+    private function rGetUpdates(array $extra = []): Response
+    {
+        $u = $this->updater();
+        $updated = is_file($this->app->varDir . '/updated.json') ? Fs::readJson($this->app->varDir . '/updated.json') : null;
+        return $this->page($this->tr('Updates'), 'updates', $extra + [
+            'version'    => App::VERSION,
+            'blocked'    => $u->blocked(),
+            'signed'     => $u->signaturesChecked(),
+            'check'      => $u->lastCheck(),
+            'updated'    => $updated,
+            'needsBuild' => Updater::needsRebuild($this->app),
+            'maxUpload'  => (string) ini_get('upload_max_filesize'),
+            'unsignedAllowed' => $u->signaturesChecked() && $u->unsignedAllowed(),
+            'channel'    => $u->channel(),
+            'checkError' => null,
+        ]);
+    }
+
+    private function rPostUpdateCheck(): Response
+    {
+        try {
+            $this->updater()->check();
+        } catch (LouException $e) {
+            return $this->rGetUpdates(['checkError' => $e->getMessage()]);
+        }
+        return Response::redirect($this->self() . '?r=updates');
+    }
+
+    /** Download the release found by the last check and swap in its code. The rebuild runs on the next request. */
+    private function rPostUpdate(): Response
+    {
+        $u = $this->updater();
+        $zip = $u->download();
+        try {
+            $r = $u->apply($zip);
+        } finally {
+            @unlink($zip);
+        }
+        $this->db->audit('admin', 'update', "{$r['from']} → {$r['to']}" . ($r['signed'] ? '' : ' (unsigned)'), $this->user());
+        return Response::redirect($this->self() . '?r=updates');
+    }
+
+    private function rPostUpdateUpload(): Response
+    {
+        $file = $this->req->files['release'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? 1) !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
+            throw new LouException($this->tr('Upload a Lou release .zip (lou-<version>.zip)'));
+        }
+        $u = $this->updater();
+        $info = $u->inspect((string) $file['tmp_name']);
+        if (in_array($info['signature'], ['missing', 'invalid'], true)) {
+            return $this->unsignedUpload($u, $file, $info);
+        }
+        $r = $u->apply((string) $file['tmp_name'], $this->req->input('allow_older') === '1');
+        $this->db->audit('admin', 'update', "{$r['from']} → {$r['to']} (uploaded" . ($r['signed'] ? ')' : ', unsigned)'), $this->user());
+        return Response::redirect($this->self() . '?r=updates');
+    }
+
+    /**
+     * A release zip without a valid signature. Refused unless .env.php sets allow_unsigned_updates (FTP/SSH
+     * access, so a stolen admin login alone can't install code). Otherwise it's parked for an hour and a
+     * security warning asks the admin to type the version to confirm.
+     */
+    private function unsignedUpload(Updater $u, array $file, array $info): Response
+    {
+        $why = $info['signature'] === 'invalid'
+            ? $this->tr('This zip’s signature does not match Lou’s release key (it may have been changed), so it was not installed.')
+            : $this->tr('This zip is not signed with Lou’s release key, so it was not installed.');
+        if (!$u->unsignedAllowed()) {
+            throw new LouException($why . ' ' . $this->tr('If you trust it (for example a test build you made), someone with FTP or SSH access can add {setting} to .env.php. You will then be asked to confirm with a security warning.', ['setting' => "'allow_unsigned_updates' => true"]));
+        }
+        $dir = $this->app->varDir . '/updates';
+        foreach (glob("$dir/unsigned-*.zip") ?: [] as $old) {
+            if (filemtime($old) < time() - 3600) {
+                @unlink($old);
+            }
+        }
+        $token = bin2hex(random_bytes(16));
+        Fs::ensureDir($dir);
+        if (!copy((string) $file['tmp_name'], "$dir/unsigned-$token.zip")) {
+            throw new LouException($this->tr('Cannot store the uploaded zip'));
+        }
+        $this->session->set('unsignedUpload', $token);
+        return $this->page($this->tr('Unsigned release'), 'update-unsigned', [
+            'version'    => $info['version'],
+            'signature'  => $info['signature'],
+            'current'    => App::VERSION,
+            'name'       => (string) ($file['name'] ?? 'release.zip'),
+            'sha256'     => (string) hash_file('sha256', "$dir/unsigned-$token.zip"),
+            'token'      => $token,
+            'allowOlder' => $this->req->input('allow_older') === '1',
+        ]);
+    }
+
+    private function rPostUpdateUnsigned(): Response
+    {
+        $token = $this->req->input('token');
+        $zip = $this->app->varDir . "/updates/unsigned-$token.zip";
+        if (!preg_match('/^[a-f0-9]{32}$/', $token) || !hash_equals((string) $this->session->get('unsignedUpload', ''), $token)
+            || !is_file($zip) || filemtime($zip) < time() - 3600) {
+            throw new LouException($this->tr('This upload has expired. Upload the zip again.'));
+        }
+        $u = $this->updater();
+        $info = $u->inspect($zip);
+        if (trim($this->req->input('confirm')) !== $info['version']) {
+            throw new LouException($this->tr('To install it, type the version exactly: {version}', ['version' => $info['version']]));
+        }
+        try {
+            $r = $u->apply($zip, $this->req->input('allow_older') === '1', true);
+        } finally {
+            @unlink($zip);
+            $this->session->set('unsignedUpload', null);
+        }
+        $this->db->audit('admin', 'update', "{$r['from']} → {$r['to']} (uploaded, UNSIGNED {$info['signature']}, confirmed)", $this->user());
+        return Response::redirect($this->self() . '?r=updates');
+    }
+
+    /** A client site zip: its templates and assets go into the uploader's draft, then through Review. */
+    private function rPostDesignUpload(): Response
+    {
+        $file = $this->req->files['site'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? 1) !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
+            throw new LouException($this->tr('Upload a site .zip'));
+        }
+        $name = mb_substr(basename(str_replace('\\', '/', (string) ($file['name'] ?? ''))), 0, 100) ?: 'a zip';
+        $draft = $this->draft();
+        $draft->rebase();
+        $hadDraft = $draft->hasChanges();
+        $r = (new DesignImport($this->app))->toDraft((string) $file['tmp_name'], $draft);
+        $this->db->audit('admin', 'design-upload', "$name: " . count($r['written']) . ' written, ' . count($r['deleted']) . ' deleted, '
+            . count($r['skipped']) . ' skipped, ' . count($r['rejected']) . ' rejected', $this->user());
+        $r += ['name' => $name, 'submitted' => false, 'held' => null, 'ready' => false];
+        if (!$r['written'] && !$r['deleted']) {
+            return $this->page($this->tr('Site design'), 'design-import', $r);
+        }
+        // Straight to staging when asked and the draft held nothing else, so the reviewer gets a ready preview.
+        // Otherwise it waits in the draft, and the result page says why.
+        $r['held'] = match (true) {
+            $this->req->input('review') !== '1' => null,
+            $hadDraft                           => 'draft',
+            (bool) $draft->conflicts()          => 'conflicts',
+            default                             => false,
+        };
+        if ($r['held'] === false) {
+            try {
+                $this->submitDraft($draft, $this->tr('Site design from {name}', ['name' => $name]), false, $ready);
+                $r['submitted'] = true;
+                $r['ready'] = (bool) $ready;
+            } catch (LouException $e) {
+                $r['held'] = 'problems';
+                $r['problems'] = [$e->getMessage()];
+            }
+        }
+        if (!$r['submitted']) {
+            (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        } elseif (!$r['skipped'] && !$r['rejected']) {
+            return $this->done('review', $this->tr('The new design from {name} is on staging ({changes}).', ['name' => $name,
+                'changes' => $this->tr('{n} change|{n} changes', ['n' => count($r['written']) + count($r['deleted'])])])
+                . ($r['ready'] ? ' ' . $this->tr('Check the preview, then publish.') : ''));
+        }
+        return $this->page($this->tr('Site design'), 'design-import', $r);
+    }
+
+    /** Rebuild the live site and previews with the code on disk (after an update). */
+    private function rPostRebuild(): Response
+    {
+        $r = (new Builder(new App($this->app->root)))->build();
+        (new Previews($this->app))->rebuildAll();
+        $this->db->audit('admin', 'rebuild', $r['id'], $this->user());
+        return $this->page($this->tr('Rebuilt'), 'message', ['message' => $this->tr('The site was rebuilt with Lou {version} ({n} pages).', ['version' => App::VERSION, 'n' => $r['pages']])]);
+    }
+
+    private function rGetBuilds(): Response
+    {
+        $builds = array_reverse(array_map('basename', glob($this->app->varDir . '/builds/before-*', GLOB_ONLYDIR) ?: []));
+        $live = is_file($this->app->varDir . '/live.json') ? Fs::readJson($this->app->varDir . '/live.json') : null;
+        $previews = array_filter((new Previews($this->app))->all(), fn ($p) => in_array($p['kind'], ['share', 'live'], true));
+        return $this->page($this->tr('Builds'), 'builds', ['builds' => $builds, 'live' => $live, 'previews' => $previews]);
+    }
+
+    private function rPostRollback(): Response
+    {
+        $name = $this->req->input('build');
+        if (!preg_match('/^before-[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$/', $name) || !is_dir($this->app->varDir . "/builds/$name")) {
+            throw new LouException($this->tr('Unknown build'));
+        }
+        $out = $this->app->outputDir();
+        $output = new Output($this->app);
+        $id = 'rollback-' . bin2hex(random_bytes(3));
+        $tmp = $output->tempDir($out, $id, $output->mode());
+        Fs::copyDir($this->app->varDir . "/builds/$name", $tmp);
+        $previews = $this->app->endpoint('p');
+        if (is_dir($out . $previews)) {
+            Fs::ensureDir(dirname($tmp . $previews));
+            rename($out . $previews, $tmp . $previews);
+        }
+        $old = $output->swap($tmp, $out, $id, $output->mode());
+        if ($old !== null) {
+            Fs::removeDir($old);
+        }
+        @unlink($this->app->varDir . '/live.json');
+        $this->db->audit('admin', 'rollback', $name, $this->user());
+        return $this->page($this->tr('Rolled back'), 'message', ['message' => $this->tr('The live site was restored to the build {build}. Your current content is unchanged; publishing again will build from it.', ['build' => $name])]);
+    }
+
+    private function rGetBackups(): Response
+    {
+        $files = array_reverse(array_map('basename', glob($this->app->varDir . '/backups/*.zip') ?: []));
+        $sizes = [];
+        foreach ($files as $f) {
+            $sizes[$f] = filesize($this->app->varDir . "/backups/$f");
+        }
+        return $this->page($this->tr('Backups'), 'backups', ['files' => $files, 'sizes' => $sizes]);
+    }
+
+    private function rPostBackup(): Response
+    {
+        $file = (new Backup($this->app))->create(null, null, 30);
+        $this->db->audit('admin', 'backup', basename($file), $this->user());
+        return $this->done('backups', $this->tr('Backup created: {file}.', ['file' => basename($file)]));
+    }
+
+    private function rGetDownload(): Response
+    {
+        $name = basename((string) ($this->req->query['file'] ?? ''));
+        $path = $this->app->varDir . "/backups/$name";
+        if (!preg_match('/^[a-z0-9._-]+\.zip$/i', $name) || !is_file($path)) {
+            throw new LouException($this->tr('Unknown backup'));
+        }
+        return new Response(200, (string) file_get_contents($path), [
+            'Content-Type' => 'application/zip', 'Content-Disposition' => "attachment; filename=\"$name\"",
+        ]);
+    }
+
+    private function rPostBackupDelete(): Response
+    {
+        $name = basename($this->req->input('file'));
+        $path = $this->app->varDir . "/backups/$name";
+        if (!preg_match('/^[a-z0-9._-]+\.zip$/i', $name) || !is_file($path)) {
+            throw new LouException($this->tr('Unknown backup'));
+        }
+        if (!unlink($path)) {
+            throw new LouException($this->tr('Could not delete {file}. Check the file permissions of var/backups.', ['file' => $name]));
+        }
+        $this->db->audit('admin', 'backup-delete', $name, $this->user());
+        return $this->done('backups', $this->tr('Backup {file} deleted.', ['file' => $name]));
+    }
+
+    private function rPostRestore(): Response
+    {
+        $file = $this->req->files['backup'] ?? null;
+        if (!is_array($file) || ($file['error'] ?? 1) !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
+            throw new LouException($this->tr('Upload a backup .zip'));
+        }
+        $password = $this->req->input('password') ?: null;
+        $staging = Workspace::staging($this->app);
+        $r = (new Backup($this->app))->restoreToStaging((string) $file['tmp_name'], $password, $this->req->input('content_only') === '', $staging);
+        $this->db = new Database($this->app->databaseFile());
+        $name = mb_substr(basename(str_replace('\\', '/', (string) ($file['name'] ?? ''))), 0, 100) ?: 'a backup';
+        $this->db->audit('admin', 'restore', basename($r['safety']) . ' → staging: ' . count($r['files']) . ' files', $this->user());
+        $previews = new Previews($this->app);
+        if ($r['files'] === []) {
+            return $this->done('backups', $this->tr('The backup’s content is the same as the live site, so nothing was put on Review. The current state was saved as {file}.', ['file' => basename($r['safety'])]));
+        }
+        $staging->addSubmission($this->owner(), "Restore from $name", $r['files']);
+        $p = $previews->staging($this->app->siteUrl($this->req), $this->user());
+        $previews->rebuild(null, $p ? [$p['token']] : []);
+        return $this->done('review', $this->tr('The backup is on Review ({n} change). Check the preview, then publish. The current state was saved as {file}.|The backup is on Review ({n} changes). Check the preview, then publish. The current state was saved as {file}.', ['n' => count($r['files']), 'file' => basename($r['safety'])]));
+    }
+
+    private function rGetRedirects(): Response
+    {
+        $file = $this->app->siteDir . '/redirects.json';
+        $site = Site::load($this->app);
+        return $this->page($this->tr('Redirects'), 'redirects', ['entries' => is_file($file) ? Fs::readJson($file) : [], 'site' => $site]);
+    }
+
+    private function rPostRedirect(): Response
+    {
+        $file = $this->app->siteDir . '/redirects.json';
+        $entries = is_file($file) ? Fs::readJson($file) : [];
+        $from = $this->req->input('from');
+        $action = $this->req->input('action');
+        $entries = array_values(array_filter($entries, fn ($e) => $e['from'] !== $from));
+        if ($action !== 'delete') {
+            if (!preg_match('#^/[^\s"\\\\]*\z#', $from) || preg_match('#(^|/)\.\.?(/|$)#', $from)) {
+                throw new LouException($this->tr("Redirect sources must start with '/' and contain no spaces, quotes or ./.. segments"));
+            }
+            $entry = ['from' => $from];
+            if ($action === '410') {
+                $entry['status'] = 410;
+            } elseif (preg_match('#^https?://#', $this->req->input('url'))) {
+                if (!\Lou\Build\Redirects::safeTarget($this->req->input('url'))) {
+                    throw new LouException('The address may not contain spaces, quotes, backslashes or line breaks');
+                }
+                $entry['to'] = $this->req->input('url');
+            } else {
+                [$pid, $plang] = array_pad(explode('|', $this->req->input('target'), 2), 2, '');
+                $entry['to'] = ['page' => $pid, 'lang' => $plang];
+            }
+            $entries[] = $entry;
+        }
+        usort($entries, fn ($a, $b) => strcmp($a['from'], $b['from']));
+        Fs::writeJson($file, $entries);
+        $this->db->audit('admin', 'redirect', "$action $from", $this->user());
+        return $this->done('redirects', match ($action) {
+            'delete' => $this->tr('Redirect from {from} deleted. It goes live with the next publish.', ['from' => $from]),
+            '410'    => $this->tr('{from} now answers 410 Gone. It goes live with the next publish.', ['from' => $from]),
+            default  => $this->tr('Redirect from {from} saved. It goes live with the next publish.', ['from' => $from]),
+        });
+    }
+
+    // ---------------------------------------------------------------- assistants
+
+    private function rPostReject(): Response
+    {
+        $s = Workspace::staging($this->app);
+        $files = $s->changedFiles();
+        $s->discard();
+        $previews = new Previews($this->app);
+        $previews->revokeSource('staging');
+        $previews->rebuild();
+        $this->db->audit('editor', 'reject-staging', implode(', ', $files), $this->user());
+        return $this->done('review', $this->tr('Everything on staging was discarded. The live site was not touched.'));
+    }
+
+    /** Take single changes back off staging (they return to the live version); the rest stays for review. */
+    private function rPostStagingRevert(): Response
+    {
+        $s = Workspace::staging($this->app);
+        $files = array_values(array_intersect(array_filter((array) ($this->req->post['files'] ?? []), 'is_string'), $s->changedFiles()));
+        if (!$files) {
+            throw new LouException($this->tr('That change is no longer on staging.'));
+        }
+        $s->revert($files);
+        $previews = new Previews($this->app);
+        if (!$s->hasChanges()) {
+            $s->discard();
+            $previews->revokeSource('staging');
+            $previews->rebuild();
+        } else {
+            $p = $previews->staging($this->app->siteUrl($this->req), $this->user());
+            $previews->rebuild(null, $p ? [$p['token']] : []);
+        }
+        $this->db->audit('editor', 'unstage', implode(', ', $files), $this->user());
+        return $this->done('review', $this->tr('Took {n} change off staging. The live site was not touched.|Took {n} changes off staging. The live site was not touched.', ['n' => count($files)]));
+    }
+
+    // ---------------------------------------------------------------- history
+
+    private function rGetHistory(): Response
+    {
+        $h = new History($this->app);
+        $path = (string) ($this->req->query['file'] ?? '');
+        return $this->page($this->tr('History'), 'history', ['entries' => $h->all($path !== '' ? $path : null), 'file' => $path, 'enabled' => $h->enabled()]);
+    }
+
+    private function rGetHistoryEntry(): Response
+    {
+        $h = new History($this->app);
+        $id = (string) ($this->req->query['id'] ?? '');
+        return $this->page($this->tr('History'), 'history-entry', ['entry' => $h->get($id), 'diffs' => $h->diffs($id)]);
+    }
+
+    /** Put old (or new) versions from a history entry into my draft; they go live through the usual submit + publish. */
+    private function rPostHistoryRestore(): Response
+    {
+        $files = array_values(array_filter((array) ($this->req->post['files'] ?? []), 'is_string'));
+        $side = $this->req->input('side') === 'after' ? 'after' : 'before';
+        $done = (new History($this->app))->restoreInto($this->draft(), $this->req->input('id'), $side, $files ?: null);
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->db->audit('editor', 'history-restore', $this->req->input('id') . " $side: " . implode(', ', $done), $this->user());
+        return $this->done('review', $this->tr('Put {n} file into your draft. Submit it to make it live.|Put {n} files into your draft. Submit it to make it live.', ['n' => count($done)]));
+    }
+
+    // ---------------------------------------------------------------- users (administrators)
+
+    private function rGetUsers(): Response
+    {
+        return $this->page($this->tr('Users'), 'users', [
+            'users'   => $this->users()->all(),
+            'me'      => (string) $this->user(),
+            'newLink' => $this->takeNewLink(),
+            'roles'   => Users::ROLES,
+            'now'     => $this->time(),
+            'require2fa' => !empty($this->app->settings()['require_2fa']),
+            'assistantCount' => count($this->tokens()->all()) + count($this->oauth()->grants()),
+        ]);
+    }
+
+    /** Require two-step login for everyone (or not). Admins turn it on for themselves first, so they can't lock themselves out. */
+    private function rPostUsers2faPolicy(): Response
+    {
+        $on = $this->req->input('require_2fa') === '1';
+        if ($on && !$this->users()->hasTotp((string) $this->user())) {
+            throw new LouException($this->tr('Turn on two-step login for yourself first, on your Profile page.'));
+        }
+        $settings = $this->app->settings();
+        $settings['require_2fa'] = $on;
+        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        $this->db->audit('admin', 'settings', 'require_2fa ' . ($on ? 'on' : 'off'), $this->user());
+        return $this->done('users', $on ? $this->tr('Two-step login is now required. People without it set it up the next time they open the admin.')
+            : $this->tr('Two-step login is optional again.'));
+    }
+
+    /** For a lost phone: turn off someone's two-step login and sign them out. They set it up again after logging in. */
+    private function rPostUser2faReset(): Response
+    {
+        $name = strtolower($this->req->input('name'));
+        $this->users()->disableTotp($name);
+        $this->users()->bumpSessions($name);
+        if ($name === $this->user()) {
+            $this->session->set('sv', $this->users()->sessionVersion($name));
+        }
+        $this->db->audit('admin', 'user-2fa-reset', $name, $this->user());
+        return $this->done('user&name=' . rawurlencode($name), $this->tr('Two-step login was turned off for {name}. They can set it up again on their Profile page.', ['name' => $name]));
+    }
+
+    /** Invite someone: they get an email with a link to choose their own password. Nobody else ever knows it. */
+    private function rPostUserInvite(): Response
+    {
+        $name = strtolower(trim($this->req->input('name')));
+        $email = trim($this->req->input('email'));
+        $role = $this->req->input('role');
+        $token = $this->users()->invite($name, $email, $role, (string) $this->user(), $this->time());
+        $sent = $this->sendLinkEmail($name, $email, 'invite', $token, Users::INVITE_TTL);
+        $this->db->audit('admin', 'user-invite', "$name ($role)" . ($sent ? ', emailed' : ', email failed'), $this->user());
+        $this->keepNewLink($name, $token, 'invite', $sent ? $email : null);
+        return Response::redirect($this->self() . '?r=users');
+    }
+
+    private function rGetUser(): Response
+    {
+        $name = strtolower((string) ($this->req->query['name'] ?? ''));
+        $record = $this->users()->get($name) ?? throw new LouException($this->tr('No such user.'));
+        return $this->page($this->tr('Edit user: {name}', ['name' => $name]), 'user', [
+            'name'     => $name,
+            'record'   => $record,
+            'me'       => (string) $this->user(),
+            'roles'    => Users::ROLES,
+            'lastAdmin' => $record['role'] === 'admin' && $this->users()->adminCount() <= 1,
+            'recoveryLeft' => $this->users()->recoveryLeft($name),
+            'newLink'  => $this->takeNewLink(),
+            'activity' => $this->db->run("SELECT at, source, action, detail FROM audit_log WHERE actor = ? ORDER BY id DESC LIMIT 25", [$name])->fetchAll(),
+            'now'      => $this->time(),
+        ]);
+    }
+
+    /** Change a user's role and email address. Nobody changes their own role, so an admin can't lock themselves out. */
+    private function rPostUserUpdate(): Response
+    {
+        $name = strtolower($this->req->input('name'));
+        $users = $this->users();
+        $record = $users->get($name) ?? throw new LouException($this->tr('No such user.'));
+        $role = $this->req->input('role');
+        $changes = [];
+        if ($role !== '' && $role !== $record['role']) {
+            if ($name === $this->user()) {
+                throw new LouException($this->tr('You can’t change your own role. Ask another administrator.'));
+            }
+            $users->setRole($name, $role);
+            $changes[] = "role {$record['role']} → $role";
+        }
+        $email = trim($this->req->input('email'));
+        if ($email !== (string) ($record['email'] ?? '')) {
+            $users->setEmail($name, $email);
+            $changes[] = 'email ' . ($email !== '' ? 'changed' : 'removed');
+        }
+        if ($changes) {
+            $this->db->audit('admin', 'user-update', "$name: " . implode(', ', $changes), $this->user());
+        }
+        return $this->done('user&name=' . rawurlencode($name), $changes ? $this->tr('The changes were saved. They apply right away, even if {name} is signed in.', ['name' => $name])
+            : $this->tr('Nothing changed.'));
+    }
+
+    /** A new invite or password link for a user (emailed if they have an address, and shown once to the admin). */
+    private function rPostUserLink(): Response
+    {
+        $name = strtolower($this->req->input('name'));
+        $users = $this->users();
+        $record = $users->get($name) ?? throw new LouException($this->tr('No such user.'));
+        $purpose = $record['hash'] === '' ? 'invite' : 'reset';
+        $token = $users->link($name, $purpose, (string) $this->user(), $this->time(), Users::INVITE_TTL);
+        $email = (string) ($record['email'] ?? '');
+        $sent = $email !== '' && $this->sendLinkEmail($name, $email, $purpose, $token, Users::INVITE_TTL);
+        $this->db->audit('admin', "user-$purpose-link", $name . ($email === '' ? '' : ($sent ? ', emailed' : ', email failed')), $this->user());
+        $this->keepNewLink($name, $token, $purpose, $sent ? $email : null);
+        return Response::redirect($this->self() . '?r=user&name=' . rawurlencode($name));
+    }
+
+    /** End every session of a user (for yourself: every other one). */
+    private function rPostUserSignout(): Response
+    {
+        $name = strtolower($this->req->input('name'));
+        $me = (string) $this->user();
+        $sv = $this->users()->bumpSessions($name);
+        if ($name === $me) {
+            $this->session->set('sv', $sv);
+        }
+        $this->db->audit('admin', 'user-signout', $name, $me);
+        return $this->done('user&name=' . rawurlencode($name), $name === $me
+            ? $this->tr('You were signed out everywhere else. This browser stays signed in.')
+            : $this->tr('{name} was signed out everywhere.', ['name' => $name]));
+    }
+
+    private function rPostUserRemove(): Response
+    {
+        $name = strtolower($this->req->input('name'));
+        if ($name === $this->user()) {
+            throw new LouException($this->tr('You can’t remove yourself. Ask another administrator.'));
+        }
+        $this->users()->remove($name);
+        $this->db->audit('admin', 'user-remove', $name, $this->user());
+        return $this->done('users', $this->tr('{name} was removed and signed out.', ['name' => $name]));
+    }
+
+    /** Remember a fresh invite or reset link for the next page view only (like a new assistant token). */
+    private function keepNewLink(string $name, string $token, string $purpose, ?string $emailedTo): void
+    {
+        $this->session->set('new_link', ['name' => $name, 'url' => $this->linkUrl($token), 'purpose' => $purpose, 'emailed' => $emailedTo]);
+    }
+
+    /** @return array{name: string, url: string, purpose: string, emailed: ?string}|null */
+    private function takeNewLink(): ?array
+    {
+        $link = $this->session->get('new_link');
+        $this->session->set('new_link', null);
+        return is_array($link) ? $link : null;
+    }
+
+    private function rGetAssistants(): Response
+    {
+        // shown once: taken out of the session on the first page view after creating it
+        $new = $this->session->get('new_token');
+        if ($new !== null) {
+            $this->session->set('new_token', null);
+        }
+        $client = $this->session->get('new_client');
+        $this->session->set('new_client', null);
+        return $this->page($this->tr('Assistants'), 'assistants', [
+            'tokens' => $this->tokens()->all(), 'newToken' => is_string($new) ? $new : null,
+            'grants' => $this->oauth()->grants(), 'clients' => $this->oauth()->manualClients(),
+            'newClient' => is_array($client) ? $client : null, 'oauthUrls' => OAuthServer::urls($this->app, $this->req),
+        ]);
+    }
+
+    // ---------------------------------------------------------------- OAuth (assistants that sign in)
+
+    private function oauth(): OAuth
+    {
+        return new OAuth($this->db, $this->users(), $this->now);
+    }
+
+    /** The consent screen an assistant sends the person to (oauth.php?authorize forwards here). */
+    private function rGetAuthorize(): Response
+    {
+        return $this->consent(array_diff_key($this->req->query, ['r' => 1]));
+    }
+
+    private function rPostAuthorize(): Response
+    {
+        $fields = ['client_id', 'redirect_uri', 'state', 'response_type', 'code_challenge', 'code_challenge_method', 'resource'];
+        $q = array_intersect_key($this->req->post, array_flip($fields));
+        $urls = OAuthServer::urls($this->app, $this->req);
+        try {
+            $request = $this->oauth()->checkRequest($q, $urls['mcp']);
+        } catch (OAuthError $e) {
+            return $this->consentError($e, $urls['issuer']);
+        }
+        $client = $request['client'];
+        if ($this->req->input('decision') !== 'approve') {
+            return $this->backToApp($client, OAuth::redirectUrl($request['redirect_uri'], ['error' => 'access_denied', 'state' => $request['state']], $urls['issuer']), false);
+        }
+        $code = $this->oauth()->approve($request, (string) $this->user());
+        $this->db->audit('admin', 'oauth-approve', (string) $client['name'], $this->user());
+        return $this->backToApp($client, OAuth::redirectUrl($request['redirect_uri'], ['code' => $code, 'state' => $request['state']], $urls['issuer']), true);
+    }
+
+    private function consent(array $q): Response
+    {
+        $urls = OAuthServer::urls($this->app, $this->req);
+        try {
+            $request = $this->oauth()->checkRequest($q, $urls['mcp']);
+        } catch (OAuthError $e) {
+            return $this->consentError($e, $urls['issuer']);
+        }
+        if (!Users::atLeast($this->role(), OAuth::APPROVER_ROLE)) {
+            return $this->page($this->tr('Connect an assistant'), 'message', ['message' => $this->tr('Only editors and administrators can connect an assistant. Ask an administrator to connect it for you.'), 'error' => true], 403);
+        }
+        return $this->page($this->tr('Connect an assistant'), 'authorize', ['request' => $request, 'query' => $q]);
+    }
+
+    /** Errors the app should hear about go back to it; the others (unknown app, foreign address) are shown here. */
+    private function consentError(OAuthError $e, string $issuer): Response
+    {
+        if ($e->redirect !== null) {
+            return Response::redirect(OAuth::redirectUrl($e->redirect, ['error' => $e->error, 'error_description' => $e->getMessage(), 'state' => $e->state], $issuer));
+        }
+        return $this->page($this->tr('Connect an assistant'), 'message', ['message' => $this->tr('The assistant could not be connected: {why}', ['why' => $e->getMessage()]), 'error' => true], 400);
+    }
+
+    /**
+     * A page that sends the browser on to the app. Not a redirect: browsers apply the admin's form-action 'self'
+     * policy to redirects that follow a form post, which would block the way back to the app's address.
+     */
+    private function backToApp(array $client, string $url, bool $approved): Response
+    {
+        $r = $this->page($this->tr('Connect an assistant'), 'authorize-done', ['client' => $client, 'url' => $url, 'approved' => $approved,
+            'host' => (string) (parse_url($url, PHP_URL_HOST) ?: parse_url($url, PHP_URL_SCHEME))]);
+        return new Response($r->status, $r->body, $r->headers + ['Refresh' => '0; url=' . $url]);
+    }
+
+    private function rPostOauthRevoke(): Response
+    {
+        $this->oauth()->revokeGrant($this->req->input('id'));
+        $this->db->audit('admin', 'oauth-revoke', $this->req->input('id'), $this->user());
+        return $this->done('assistants', $this->tr('The connection was ended. The assistant has lost access, and has to sign in again to come back.'));
+    }
+
+    private function rPostOauthClientAdd(): Response
+    {
+        $redirect = $this->checkedRedirect();
+        if (OAuth::cleanName($this->req->input('name')) === '') {
+            throw new LouException($this->tr('Give the app a name, e.g. Copilot Studio – website agent'));
+        }
+        ['client' => $c, 'secret' => $secret] = $this->oauth()->register(['client_name' => $this->req->input('name'),
+            'redirect_uris' => $redirect === '' ? [] : [$redirect]], false, $this->user());
+        $this->db->audit('admin', 'oauth-client-add', (string) $c['name'], $this->user());
+        $this->session->set('new_client', ['id' => $c['id'], 'secret' => $secret, 'name' => $c['name']]);
+        return Response::redirect($this->self() . '?r=assistants#app-credentials');
+    }
+
+    private function rPostOauthClientRedirect(): Response
+    {
+        $this->oauth()->setRedirect($this->req->input('id'), $this->checkedRedirect());
+        $this->db->audit('admin', 'oauth-client-redirect', $this->req->input('id'), $this->user());
+        return $this->done('assistants', $this->tr('Saved the return address.'));
+    }
+
+    private function checkedRedirect(): string
+    {
+        $uri = trim($this->req->input('redirect_uri'));
+        if ($uri !== '' && !OAuth::validRedirect($uri)) {
+            throw new LouException($this->tr('That is not a usable return address. Paste the redirect URL the app shows (it starts with https://).'));
+        }
+        return $uri;
+    }
+
+    private function rPostOauthClientDelete(): Response
+    {
+        $this->oauth()->deleteClient($this->req->input('id'));
+        $this->db->audit('admin', 'oauth-client-delete', $this->req->input('id'), $this->user());
+        return $this->done('assistants', $this->tr('The app credentials were deleted. Assistants connected with them have lost access.'));
+    }
+
+    private function rPostTokenAdd(): Response
+    {
+        $token = $this->tokens()->create($this->req->input('name'), $this->user());
+        $this->db->audit('admin', 'token-add', $this->req->input('name'), $this->user());
+        $this->session->set('new_token', $token);
+        return Response::redirect($this->self() . '?r=assistants');
+    }
+
+    private function rPostTokenRevoke(): Response
+    {
+        $this->tokens()->revoke($this->req->input('id'));
+        $this->db->audit('admin', 'token-revoke', $this->req->input('id'), $this->user());
+        return $this->done('assistants', $this->tr('The token was revoked. The assistant using it has lost access.'));
+    }
+
+    private function tokens(): Tokens
+    {
+        return new Tokens($this->app->varDir . '/tokens.json');
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** @return array{0: string, 1: string} */
+    private function pageParams(): array
+    {
+        return [$this->req->input('page'), $this->req->input('lang')];
+    }
+
+    private function isUploaded(string $tmp): bool
+    {
+        return PHP_SAPI === 'cli' ? is_file($tmp) : is_uploaded_file($tmp);
+    }
+
+    public function unpublished(): bool
+    {
+        $live = $this->app->varDir . '/live.json';
+        return !is_file($live) || (Fs::readJson($live)['site_hash'] ?? '') !== Builder::siteHash($this->app);
+    }
+
+    /** Redirect to a page after a POST, with a one-time notice shown at the top of it. */
+    private function done(string $route, string $message): Response
+    {
+        $this->session->set('flash', $message);
+        return Response::redirect($this->self() . '?r=' . $route);
+    }
+
+    /** A timestamp as <time> with the default preferences (UTC, admin.js localises it). See Prefs::stamp(). */
+    public static function stamp(string|int|null $at, bool $dateOnly = false): string
+    {
+        return (new Prefs())->stamp($at, $dateOnly, 'en');
+    }
+
+    private function deny(): Response
+    {
+        return $this->page($this->tr('Not allowed'), 'message', ['message' => $this->tr('You are not allowed to do that.'), 'error' => true], 403);
+    }
+
+    private function time(): int
+    {
+        return $this->now ?? time();
+    }
+
+    private function takeFlash(): ?string
+    {
+        $flash = $this->session->get('flash');
+        if ($flash !== null) {
+            $this->session->set('flash', null);
+        }
+        return is_string($flash) ? $flash : null;
+    }
+
+    private function page(string $title, string $view, array $vars, int $status = 200, string $layout = 'layout'): Response
+    {
+        $e = static fn (mixed $s): string => Html::escape((string) $s);
+        $vars += [
+            'title'       => $title,
+            'user'        => $this->session->get('user'),
+            'role'        => $this->role(),
+            // contributors submit, editors and admins publish (and see personal data from forms)
+            'canPublish'  => Users::atLeast($this->role(), 'editor'),
+            'csrf'        => $this->csrf(),
+            'self'        => $this->self(),
+            'endpoint'    => $this->app->endpoint(),
+            'route'       => (string) ($this->req->query['r'] ?? 'dashboard'),
+            'siteName'    => $this->app->config['name'],
+            'baseUrl'     => $this->app->siteUrl($this->req),
+            'baseUrlMissing' => !$this->app->baseUrlConfigured(),
+            'unpublished' => $this->session->get('user') ? $this->unpublished() : false,
+            'staged'      => $this->session->get('user') ? count(Workspace::staging($this->app)->changedFiles()) : 0,
+            'drafted'     => $this->session->get('user') ? count($this->draft()->changedFiles()) : 0,
+            'needsRebuild' => $this->session->get('user') ? Updater::needsRebuild($this->app) : false,
+            'louVersion'  => App::VERSION,
+            'flash'       => $this->takeFlash(),
+        ];
+        $t = $this->i18n();
+        $prefs = $this->prefs();
+        $vars += [
+            't'           => $t,
+            'uiLang'      => $t->lang,
+            'datePatterns' => $prefs->patterns($t->lang),
+            'time'        => static fn (string|int|null $at, bool $dateOnly = false): string => $prefs->stamp($at, $dateOnly, $t->lang),
+            'roleName'    => static fn (string $r): string => match ($r) {
+                'admin' => $t->plain('Administrator'), 'editor' => $t->plain('Editor'), 'contributor' => $t->plain('Contributor'), default => $r,
+            },
+            // "user:bence" → "bence", "llm:Claude" → "Claude (assistant)"
+            'who'         => static fn (string $owner): string => str_starts_with($owner, 'llm:')
+                ? $t->plain('{name} (assistant)', ['name' => substr($owner, 4)]) : (string) preg_replace('/^user:/', '', $owner),
+        ];
+        $render = static function (string $__file, array $__vars) use ($e): string {
+            extract($__vars, EXTR_SKIP);
+            ob_start();
+            require $__file;
+            return (string) ob_get_clean();
+        };
+        $content = $render(__DIR__ . "/views/$view.php", $vars);
+        $html = $render(__DIR__ . "/views/$layout.php", $vars + ['content' => $content]);
+        return new Response($status, $html, [
+            'Content-Type'            => 'text/html; charset=utf-8',
+            'X-Frame-Options'         => 'SAMEORIGIN',
+            'Referrer-Policy'         => 'same-origin',
+            'Content-Security-Policy' => self::CSP,
+        ]);
+    }
+}

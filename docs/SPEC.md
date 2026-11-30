@@ -1,0 +1,812 @@
+# Lou: specification
+
+Status: draft v0.2 (2026-11-25)
+
+## 1. What Lou is
+
+Lou is a static-first CMS for small corporate websites. It is built for
+sites that are mostly content and have very little interaction.
+
+- Every public page is **pre-built static HTML**. A page view runs no PHP and
+  touches no database.
+- A **handful of small PHP endpoints** cover the interactive bits: contact
+  forms, newsletter sign-up, and (behind auth) the admin and the LLM bridge.
+- **Clients edit content** (text, images) in a light inline editor.
+- **Structure and design** (layout, templates, menus, styles) change through
+  an **LLM chat session** of the client's choice. Every change lands in a
+  staging copy with a preview link and goes live only after a human approves
+  it.
+- It runs on **plain shared PHP hosting** (PHP 8.3+, FTP/SSH). There's no Node,
+  no build server, no framework, and no database server.
+
+### Non-goals
+
+- Running a generic application platform, a shop, user accounts for site
+  visitors, or comments.
+- Competing with WordPress's plugin ecosystem. Extensions are code, and an
+  LLM writes most of them.
+- Running per-request templating in production.
+
+## 2. Principles
+
+1. **Static by default.** Anything that can be computed at build time is.
+2. **Small attack surface.** The web root holds static files and a few
+   single-purpose endpoint files. Core code, content, config and data live
+   outside the web root.
+3. **No framework, no required dependencies.** It uses plain PHP 8.3 with a
+   PSR-4 autoloader. Composer is optional and only for dev tooling.
+4. **Files are the source of truth.** Content and templates are plain files
+   that diff well, so Git is a natural (but optional) history layer.
+5. **Humans approve, LLMs propose.** No LLM change reaches the live site
+   without an explicit approval.
+
+## 3. Layout on disk
+
+```
+lou/                      ← repository / install root (NOT web-accessible)
+├── lou                   ← CLI: php lou build | serve | …
+├── src/                  ← Lou core (namespace Lou\)
+├── vendor-bundled/       ← bundled single libraries (PHPMailer), no Composer needed
+├── stubs/                ← files copied verbatim into every build
+│   ├── .htaccess         ← security headers, caching, PHP lockdown (+ generated redirects)
+│   └── _lou/             ← endpoint stubs: submit.php, admin/, mcp.php, oauth.php, preview.php
+├── site/                 ← THE SITE (what clients and LLMs change)
+│   ├── config.php        ← site settings, languages, forms (no secrets)
+│   ├── menu.json         ← menu structure (page ids only)
+│   ├── redirects.json    ← old URL → page id / URL, maintained automatically
+│   ├── content/
+│   │   ├── site/<lang>.json      ← global content per language: company info, footer
+│   │   ├── strings/<lang>.json   ← UI strings ("Read more", form labels, errors)
+│   │   └── pages/<page-id>/<lang>.json   ← one folder per page, one file per language
+│   ├── templates/        ← plain PHP templates + partials
+│   └── assets/           ← css, js, images, fonts
+├── var/                  ← runtime data (gitignored)
+│   ├── lou.sqlite        ← submissions, subscribers, rate limits, audit log, changesets
+│   ├── staging/          ← staging copy of site/ for LLM changes
+│   ├── previews/         ← preview builds, one per token
+│   ├── builds/           ← build history + URL manifests, for rollback and redirects
+│   └── backups/          ← single-file backups (scheduled + manual)
+├── .env.php              ← secrets: SMTP, API keys, captcha keys (gitignored)
+└── public/               ← BUILD OUTPUT = web root (gitignored)
+```
+
+On KeyHelp (or any panel) the domain's document root points at `lou/public`.
+If a host can't change the document root, Lou sits in a sibling directory
+and builds into `public_html` (`output_dir` set to it, `'output_swap' =>
+'contents'`): instead of renaming the whole folder, each build swaps in only
+the top-level entries Lou wrote last time (listed in `var/output.json`), so
+the host's own files stay. Foreign files a build must replace are moved to
+`var/replaced/<build>/`. Hosting-panel blocks (`# BEGIN … # END …`) in the
+document root's `.htaccess` are carried over to every build.
+
+## 4. Content model
+
+### Pages and stable ids
+
+Each page is a **folder** named after its **stable page id**, with one JSON
+file per language:
+
+```
+site/content/pages/about/en.json
+site/content/pages/about/hu.json
+```
+
+```json
+{
+  "slug": "about-us",
+  "title": "About us",
+  "menu_label": "About",
+  "description": "Meta description for search engines",
+  "template": "page",
+  "fields": {
+    "hero": { "title": "…", "text": "…", "image": { "src": "/assets/img/x.webp", "alt": "…" } },
+    "body": "<p>Rich text, sanitised HTML</p>"
+  }
+}
+```
+
+- The **page id** (folder name) never changes and never appears in URLs.
+  The **slug** is per language and can change freely. That's what makes
+  renaming and redirects safe (see 6.1).
+- `home` is a reserved id that builds to the language root.
+- Nested pages: `"parent": "services"` in the JSON. The URL becomes
+  `/services-slug/child-slug/`, built from each language's slugs.
+- **`fields` is the client-editable surface.** The inline editor can only
+  change values inside `fields` (plus `title`, `menu_label` and
+  `description`). It never touches templates, `template`, `slug` or
+  structure, apart from duplicating, moving and deleting items of lists that
+  already exist in `fields` (see 8).
+- Field types are inferred from the template: plain text, rich text (a small
+  allow-list of tags), image (`src` + `alt`) and link (`page` id or `href`,
+  plus `label`).
+- If a page lacks a language file, it isn't built in that language. The
+  build lists it as a warning, and the language switcher hides it.
+
+### Languages
+
+```php
+// site/config.php
+'languages'        => ['hu', 'en'],
+'default_language' => 'hu',
+'prefix_default'   => false,   // hu at /, en at /en/
+```
+
+- URLs: `/rolunk/` (hu, default, no prefix) and `/en/about-us/` (en).
+- Every page gets `<html lang>`, `hreflang` alternates (including
+  `x-default`), and `sitemap.xml` lists the alternates.
+- The language switcher links to the **same page** in the other language,
+  not to the home page.
+- No server-side language detection or redirect on `/`. It's static, and
+  better for SEO and caching. An optional small JS hint ("This page is
+  available in English") can be added later.
+
+### Global content, menu and strings
+
+- `site/content/site/<lang>.json`: company name, address, footer text,
+  social links.
+- `site/menu.json`: the **structure** only, as a list of page ids (nested
+  for dropdowns). Labels come from each page's `menu_label` per language,
+  so translating never touches the structure, and an LLM restructuring the
+  menu never touches the translations.
+- `site/content/strings/<lang>.json`: UI strings used by templates and
+  forms (`$v->t('form.send')`).
+
+### Why JSON and not Markdown
+
+These are corporate pages made of structured sections (hero, features,
+CTA), not long-form articles. JSON fields map 1:1 to editable regions, are
+trivial for an LLM to edit safely, and need no parser. If a blog or news
+section is added later, it gets Markdown entries with a bundled
+single-file parser.
+
+## 5. Templates
+
+Templates are plain PHP files that receive a `View` helper as `$v`.
+
+```php
+<?php $v->layout('layout') ?>
+<section class="hero">
+  <h1 <?= $v->editable('hero.title') ?>><?= $v->text('hero.title') ?></h1>
+  <?= $v->image('hero.image', class: 'hero__img') ?>
+  <a href="<?= $v->url('contact') ?>"><?= $v->t('cta.contact') ?></a>
+</section>
+```
+
+- Output is **escaped by default**. `text()` escapes, `html()` outputs
+  sanitised rich text, and `raw()` exists but is flagged in review.
+- **Links use page ids, never paths:** `$v->url('contact')` resolves to the
+  current language's URL for that page. Renaming a slug therefore never
+  breaks internal links, and the build fails loudly on a link to a page id
+  that doesn't exist.
+- `editable()` prints nothing in production builds. In edit and preview
+  builds it adds `data-lou-field="hero.title"` so the inline editor knows
+  what to edit. **Production HTML contains no CMS markers.**
+- **Repeating items** come from JSON lists (`"features": [ {...}, {...} ]`).
+  Mark each rendered item with `$v->item("features.$i")` so the editor can
+  duplicate, move and delete it:
+
+  ```php
+  <?php foreach ($v->field('features', []) as $i => $f): ?>
+    <article class="feature"<?= $v->item("features.$i") ?>>
+      <h2<?= $v->editable("features.$i.title") ?>><?= $v->text("features.$i.title") ?></h2>
+    </article>
+  <?php endforeach ?>
+  ```
+
+  Like `editable()`, it prints nothing in production builds. The template
+  decides *what* repeats; editors only decide *how many* and in which order.
+  Adding a new kind of section stays an LLM/developer change.
+- Templates run **only at build time**, never per request.
+
+## 6. Build and deploy
+
+`php lou build` (and the admin's "Publish" button, which calls the same code):
+
+1. Loads config, menu, global content and all pages, then validates them
+   (missing templates, unknown page ids in links or the menu, duplicate
+   slugs).
+2. Renders every page in every language to `<path>/index.html` (pretty
+   URLs, no rewrites needed).
+3. Copies `site/assets/`, then `stubs/` (`.htaccess`, `_lou/*.php`).
+4. Generates the redirect rules (6.1), `sitemap.xml` (with hreflang
+   alternates), `robots.txt` and a `404.html` per language.
+5. Writes a **URL manifest** (`page id + language → URL`) into
+   `var/builds/<id>/manifest.json`.
+6. Writes everything into a fresh temp directory next to the output, then
+   **swaps it in atomically** (rename). This prevents half-deployed states.
+   The previous build is kept in `var/builds/` for one-click rollback.
+
+Image processing (resizing and WebP via GD) happens at upload time in the
+admin, not at build time, so builds stay fast.
+
+Deploy options:
+- **Release zip + web installer (primary, no Git).** `lou-<version>.zip`
+  (built by `php lou release`, published by the Release workflow for every
+  `v*` tag) holds the code, starter sites and `public/install.php`, never
+  `site/`, `var/` or `.env.php`. The installer checks requirements, asks for
+  a setup key from `var/install-key.txt` (proof of file access), seeds
+  `site/` from a starter or an uploaded zip (Lou backup, or any zip with a
+  site folder such as a GitHub download of a client repo), saves the site
+  address, output location and email, builds, and creates the first admin
+  last; it is locked once a user exists. Updates (Admin → Updates, `php lou
+  update`) download or accept a release zip, verify every file against
+  `release.json` and its Ed25519 signature (public key in
+  `src/Setup/release-key.pub`), swap in the code with the Deployer, and ask
+  for one rebuild (`var/live.json` records the Lou version of each build).
+  Unsigned or wrongly signed uploads are refused unless `.env.php` sets
+  `'allow_unsigned_updates' => true` (FTP/SSH only, so a stolen admin login
+  can't), and even then only after a security warning and typing the
+  version. Tags with a suffix (`v0.2.0-rc.1`) publish signed GitHub
+  pre-releases that "Check for updates" ignores, and the Release workflow's
+  manual run builds a signed test zip from any branch as an artifact.
+  `'update_channel' => 'main'` in `.env.php` makes an install follow the
+  rolling `latest-main` pre-release instead, which the Main build workflow
+  rebuilds and signs on every push to main (versions
+  `<next>-main.<UTC time>`, newest build wins). See `docs/install.md`.
+- **Client site design from a zip (fallback, no Git).** Admin → Updates
+  takes a zip of a client repository. Its templates and assets are planned
+  with the same rule as `deploy --site` (`Deployer::planDesign`), checked
+  like assistants' templates, and written into the uploader's draft, so they
+  go live through Review. With "Send it to Review right away" (the default)
+  and nothing else in the draft, the import is submitted to staging at once
+  with the summary "Site design from <zip>" and its preview is built; with
+  other edits in the draft, a conflict or a validation problem it waits in
+  the draft and the result page says why. On the first import (no
+  `var/deploy-design.json`) files that exist only on the server are kept,
+  never deleted. `var/deploy-design.pending.json` holds what the
+  import wrote until a publish makes it live (`DesignImport::confirm`).
+- **Git (optional):** the server's Git clone is kept separate from the live
+  install. `php lou deploy DIR` copies the code (`src/`, `stubs/`,
+  `vendor-bundled/`, `lou`) into the install, seeds `site/` only when the
+  install has none, and builds. `site/`, `var/` and `.env.php` are never
+  overwritten, because the server's `site/` is the truth. cPanel runs it from
+  `.cpanel.yml` (see `docs/deploy-cpanel.md`). KeyHelp can do the same from a
+  deploy hook. A client site kept in its own repository (Lou as a submodule)
+  deploys with `--site=DIR` to seed from its own `site/`; in that mode every
+  deploy also updates `site/templates/` and `site/assets/` from the repository,
+  except files changed on the server since the last deploy (skipped with a
+  warning, never overwritten) and `assets/uploads/`. Content stays the server's. `--pull` then pulls
+  the client repository and its pinned Lou commit.
+- `php lou check` reports missing PHP pieces (version, extensions, writable
+  folders) and config warnings.
+
+### 6.1 Renames and redirects
+
+Redirects are derived automatically, so it doesn't matter whether a change
+came from the editor, an LLM or a hand edit over FTP.
+
+- Every build compares the new URL manifest with the previous live one.
+- **Moved:** a page id and language whose URL changed (slug renamed, or the
+  page moved under a new parent). Lou adds `old URL → page id` to
+  `site/redirects.json` automatically. Because the target is a page id, a
+  later rename just updates the target, so there are never redirect chains.
+- **Gone:** a URL whose page id was deleted. The build (and the LLM approval
+  screen) lists it and asks for a redirect target or **410 Gone**. Until
+  someone answers, it defaults to a 301 to the language's home page.
+- Manual entries (`/old-campaign/ → contact`, or to an external URL) can be
+  added in the admin or by an LLM.
+- **Output:** `RewriteRule`/`Redirect 301` lines generated into
+  `public/.htaccess`, with a documented nginx `map` snippet as an
+  alternative. For hosts without either, the old path also gets a tiny
+  static HTML file with `<meta http-equiv="refresh">` and a canonical link.
+- Redirect loops and redirects that shadow a live URL are build errors, and so
+  are sources or targets with whitespace, quotes, backslashes or control
+  characters (they would break out of the `.htaccess` line) and sources with
+  `.`/`..` segments (the fallback page must stay inside the build).
+
+## 7. Runtime endpoint for the site (`public/_lou/submit.php`)
+
+**The endpoint folder.** `_lou/` in this document stands for the endpoint
+folder, set by `endpoint_dir` in `var/settings.json` (a server setting only;
+`site/config.php` can't change it). The web installer gives new installs the
+neutral `_app`; installs without the setting keep `_lou`. Admin → Settings →
+Admin folder moves it (rebuild, new preview links, redirect to the new admin).
+Pages may not live inside it. The public site doesn't name Lou: no generator
+tag, no `data-lou-*` or `lou-*` names in built pages or `forms.js`, neutral
+session cookie (`__Host-sid`) and bearer realm. Form hooks are `data-form`,
+`data-recaptcha`, `data-status` (an element for the result message, added by
+`forms.js` when the template has none), `.form-error`, `.form-status--ok` and
+`.form-status--error`; the honeypot uses the `hidden` attribute, so it needs
+no CSS. A build warns about templates or stylesheets still using the old
+`data-lou-status` / `.lou-*` names. What still gives Lou away: the admin
+login page itself, the bridge's tool names (`?openapi` is public), and the
+`lou_` prefix of bridge tokens (secret anyway).
+
+All visitor-facing interaction goes through **one endpoint**,
+`/_lou/submit.php`. The admin (`/_lou/admin/`), the LLM bridge
+(`/_lou/mcp.php`) and the preview passthrough (`/_lou/preview.php`) stay
+separate, because they have different auth and very different risk
+profiles.
+
+Why one endpoint for the site:
+- There's one place to harden: CSRF and origin checks, rate limiting,
+  honeypot, captcha, size limits and logging are written once and apply to
+  everything.
+- A newsletter sign-up is really just a small form with a different action.
+- There's less surface area, and a new form type is configuration, not a
+  new PHP file.
+
+Each stub is three lines that `require` Lou core from outside the web
+root, so a misconfigured server can never leak core source.
+
+### Forms = definitions + actions
+
+Every form (contact, newsletter, a quote request…) is defined in
+`site/config.php`. The HTML posts `form=<id>`, and the endpoint looks the
+definition up. Unknown ids are rejected.
+
+```php
+'forms' => [
+  'contact' => [
+    'fields'  => ['name' => 'required|max:100', 'email' => 'required|email',
+                  'message' => 'required|max:5000', 'consent' => 'accepted'],
+    'captcha' => 'turnstile',            // or 'recaptcha', or null
+    'actions' => [
+      ['store'],                         // always first: saved even if email fails
+      ['email', 'to' => 'info@client.hu', 'template' => 'contact'],
+      ['webhook', 'url_env' => 'ZAPIER_CONTACT_URL'],
+    ],
+    'success' => ['page' => 'thank-you'],   // page id: redirect target without JS
+  ],
+  'newsletter' => [
+    'fields'  => ['email' => 'required|email', 'consent' => 'accepted'],
+    'captcha' => null,
+    'actions' => [['store'], ['subscribe', 'provider' => 'mailerlite', 'list' => '…']],
+  ],
+],
+```
+
+- **Actions** run in order: `store` (SQLite), `email` (Mailer),
+  `subscribe` (NewsletterProvider) and `webhook` (generic JSON POST). If an
+  action after `store` fails, the submission is kept and marked for retry,
+  and the admin shows the failure.
+- **Routing:** an `email` action can pick its recipients from a field, e.g.
+  a topic dropdown: `'to_by' => ['field' => 'topic', 'map' => ['job' =>
+  'hr@client.hu']]`. Values not in the map fall back to `to`. Validate the
+  field with `in:…` so only known values are accepted.
+- **Spam protection** applies to every form: a honeypot field (bots get a
+  fake success), a minimum fill time, a per-visitor plus per-form rate limit
+  (SQLite, IPs stored only as keyed hashes), an `Origin`/`Referer` check,
+  and **optional captcha** (Cloudflare Turnstile or Google reCAPTCHA v3),
+  verified server-side.
+- **Minimum fill time:** `forms.js` fetches a signed timestamp token
+  (`GET /_lou/submit.php?token=<form>`) when the visitor first touches the
+  form. Submissions that arrive too fast, or with a forged or foreign token,
+  get a fake success. Visitors without JS send no token and are still
+  accepted, unless the form sets `'require_token' => true`.
+- Forms work **without JavaScript** (plain POST, then a redirect to the
+  success page in the visitor's language). With JS they submit via `fetch`,
+  get JSON back, and show inline messages. Error texts come from
+  `strings/<lang>.json`.
+- A static page can't carry a per-visitor CSRF token, so the protection is
+  the origin check, the signed timestamp and SameSite behaviour. This is
+  enough for anonymous submissions with no session.
+
+### Pluggable integrations
+
+Three small interfaces, each with a config-selected implementation:
+
+- `Mailer`: `PhpMailerMailer` (v0.1, SMTP via a **bundled PHPMailer**, no
+  Composer needed). Later: `SesMailer`, `SendGridMailer`, and others.
+- `NewsletterProvider`: `MailchimpProvider`, `MailerLiteProvider`,
+  `WebhookProvider` (generic JSON POST for Integrately, IFTTT, Zapier, Make).
+- `Captcha`: `TurnstileCaptcha`, `RecaptchaCaptcha`, `NullCaptcha`.
+
+All other HTTP calls use PHP's built-in curl. There's no SDK.
+
+### Storage
+
+There's one SQLite file in `var/` (PDO, WAL mode). Tables: `submissions`
+(form id, language, data, action results), `subscribers` (a local copy plus
+provider sync status), `rate_limits`, `audit_log` (who changed what, from
+editor, LLM or CLI), `changesets` (LLM proposals) and `previews` (tokens,
+expiry).
+
+## 8. Admin and inline editor
+
+- At `/_lou/admin.php`: log in with a user name and password. Users are
+  stored as password hashes in `var/users.json` (0600) and managed on the
+  **Users** page (admins) or with `php lou user list|add|invite|signout|remove`.
+  Roles, each including the one before: **contributor** (edit content in
+  their own draft, submit it, history; can't publish, reject or take changes
+  off staging, and can't see form submissions or subscribers, which hold
+  personal data), **editor** (also publishes and sees submissions) and
+  **admin** (also users, assistants/tokens, settings, updates, redirects,
+  builds/rollback, backups, deleting submissions). Assistant tokens are not
+  users: they work in their own draft like a contributor and never publish;
+  each token records which admin created it.
+- **Users page.** A list (name, email, role, last login, invited) and an
+  invite form; each user has an edit page (role, email, send a new invite or
+  a password reset link, sign out everywhere, remove, and their recent audit
+  log entries behind an accordion). Best practices built in:
+  - *Invites, not admin-set passwords:* inviting creates the user with no
+    password and emails a one-time link (48 h) where they choose one and are
+    signed in. If email isn't set up the admin gets the link, shown once, to
+    pass on. Admin password resets work the same way. Links carry a random
+    256-bit token; only its SHA-256 is stored, one link per user.
+  - *Forgot password* on the login page: by user name or email, a one-hour
+    link, the same answer whether or not the account exists, at most 5
+    requests per IP and 3 emails per account an hour.
+  - *Passwords:* `password_hash` (rehashed at login when PHP's default
+    changes), at least 10 characters, no composition rules or expiry (NIST
+    SP 800-63B), but common passwords, single repeated characters and the user
+    name plus a few characters are refused (`PasswordPolicy`).
+  - *Changes apply at once:* the role is read from `users.json` on every
+    request. Each user has a session version (`sv`); a password change, a
+    reset link being used or "Sign out everywhere" bumps it, and every session
+    started before ends on its next request (the current one carries on after
+    your own password change). Removed users are signed out the same way.
+  - *Last-admin protection:* the last administrator can't be demoted or
+    removed; nobody removes themselves or changes their own role.
+  - *Rate limits:* 10 failed logins an hour per IP and 20 per account (any
+    IP), never a permanent lock.
+  - Every user change, login, invite and reset is in the audit log.
+  - *Two-step login (TOTP, RFC 6238)*, optional per user on the Profile page:
+    a QR code (drawn as SVG by `Support\QrCode`, no library) or the key to
+    type, confirmed with a first code; then 10 recovery codes shown once
+    (SHA-256 stored, each works once). Login asks for the code after the
+    password (a 5-minute pending step, not a session); codes work once, one
+    30 s step of drift, wrong codes count towards the login limits. A reset
+    link doesn't skip the code. Turning it off or renewing recovery codes needs
+    the password. Admins can **require it for everyone** on the Users page
+    (`require_2fa` in `var/settings.json`, never from `site/config.php`, so an
+    assistant's draft can't turn it off; they must have it on themselves
+    first): people without it can only set it up. Admins reset it for a lost
+    phone (also `php lou user 2fa-reset NAME`), which signs the user out.
+- **AI assistants** are a tab of the Users section (People | AI assistants).
+- Sessions are hardened: their own save path in
+  `var/sessions`, strict mode, a `__Host-` cookie with Secure, HttpOnly and
+  SameSite=Lax (Strict would sign people out when they open an admin link
+  from another site), a 2 h idle and 12 h absolute timeout, CSRF tokens on every
+  POST, a same-origin check, and login rate limiting.
+- **Previews are static builds at secret URLs** (`/_lou/p/<128-bit token>/`)
+  inside the web root, so they need no PHP to view and work on any host.
+  They're never indexed, survive publishing, and expire. The admin's editing
+  preview has the editor script injected. Shareable preview links are clean
+  copies for the client.
+- **Inline editing:** the admin loads the editing preview (with
+  `data-lou-field` markers) in an iframe. Clicking a marked element edits
+  it in place: text is contenteditable, and images open an upload/replace
+  dialog. Saving writes the JSON field into the person's **draft** (see
+  8.1) and rebuilds their preview.
+- **Site details** (editors): a form for the shared texts every page uses,
+  per language: `content/site/<lang>.json` (company, address, contact
+  details, footer) and, behind an accordion, `content/strings/<lang>.json`
+  (labels and buttons). The page says plainly that these texts appear on
+  every page. Only existing text values change (nested one level at most,
+  e.g. `social.facebook`), as plain text, into the person's draft; Review and
+  publish work as for page edits, and a publish rebuilds every page.
+- **Repeating items:** elements marked with `$v->item()` show a small
+  toolbar on hover or focus: Duplicate, move (↑↓ or ←→, picked from the
+  layout), and Delete (with an inline "Delete this?" step, no browser
+  dialog). The server only changes an existing list in `fields`; the last
+  item can't be deleted, and a list holds at most 100 items. The change is
+  made in **every language whose list has the same length**, so item N is the
+  same item everywhere; each language copies its own text. Languages whose
+  list differs are left alone and named in the editor's status line. A
+  duplicated image is replaced by clicking the copy (the normal image dialog).
+- **Paragraphs inside rich-text fields** (`editable(..., 'html')`) get the
+  same toolbar per top-level block (paragraph, list, heading): duplicate,
+  move up/down, delete (not the last one). This is done in the browser on
+  the field's HTML and saved like a text edit (sanitised on the server, one
+  undo step). While the field is open it just changes the text being edited,
+  so Esc still cancels everything.
+- **Undo/redo** in the editor (buttons, Ctrl+Z, Ctrl+Shift+Z/Ctrl+Y), per
+  person and per page, kept on the server in `var/undo/` (last 50 steps), so
+  it survives reloads. Every editor change records the page's content files
+  before and after. Undo only applies while those files still match what the
+  change produced; if something else changed them since (a publish, an
+  assistant, another tab), the step is dropped with a message instead of
+  overwriting newer work. A new edit clears that page's redo steps. This is
+  separate from History (8.1), which records publishes.
+- **Local backup of typing:** while a field is being edited, `editor.js`
+  keeps its text in `localStorage` (`lou:unsaved:<page>:<lang>:<field>`)
+  until the save succeeds. If the tab closes, crashes or the save fails, the
+  next load of that page asks: "Restore my text" or "Keep the saved version"
+  (and warns when the saved version changed meanwhile). Restoring goes
+  through the normal save, so the server still sanitises it.
+- **Repeatable pages:** templates listed in `config['admin']['repeatable']`
+  (e.g. `['job']` for job ads) get **Duplicate** and **Delete** in the page
+  list. Duplicate copies the page in every language as `<id>-N` with slug
+  `<slug>-N` and opens the copy in the editor; Delete refuses pages that have
+  children or are in the menu. Both happen in the person's draft, so nothing
+  goes live until it is published. Other page types can only be created or
+  removed in the repository or through an assistant.
+- **Profile and admin languages.** Every user has a Profile page (the user
+  name in the top bar) with their own preferences, stored with the user in
+  `var/users.json` under `prefs`: admin language (English or Hungarian),
+  time zone (the browser's, or a fixed IANA zone), date and time format,
+  the content language the editor opens in, the page shown after login, and
+  a password change. The admin's language is the user's choice, else
+  `admin_language` (Settings, or `site/config.php`), else the browser's
+  `Accept-Language`, else English; the login page uses the last three.
+  Translations are plain PHP arrays in `src/Admin/lang/<code>.php`, keyed by
+  the English text (`$t('Log out')`), so English needs no file and a missing
+  translation falls back to English; a test checks that every text has a
+  translation with the same placeholders and tags. Times are rendered as
+  `<time>`: in the chosen zone on the server, or in UTC for `admin.js` to
+  show in the browser's zone. These are admin-only: the public site's
+  languages and strings are unaffected.
+
+### 8.1 Drafts, staging, publishing and history
+
+```
+your draft ──submit──▶ staging (shared) ──publish──▶ site/ ──build──▶ public/
+```
+
+- **Drafts.** Every admin user and every assistant token has its own draft
+  in `var/drafts/<owner>/`: a copy of what they see (staging if open,
+  otherwise `site/`) plus a `base` snapshot. Edits only touch the draft, so
+  nobody sees anyone else's unsubmitted work. Untouched files follow
+  upstream automatically (rebase), so a draft always shows the latest
+  staged and published state plus the person's own changes. A draft with no
+  changes left is deleted.
+- **Submit** copies only the files the draft changed into staging
+  (`var/staging/`, opened from `site/` on first use) and records who
+  submitted what, with an optional summary. If someone else submitted a
+  change to the same file meanwhile, that's a **conflict**: the person can
+  take their version (revert those files in the draft) or submit theirs
+  anyway. Assistants get an error telling them to re-read and redo.
+- **Staging** is the shared, reviewable next version of the site, with a
+  stable preview link, diffs, the submitters' summaries, validation
+  problems and the redirect report. Every submit (person or assistant)
+  builds the staging preview straight away. **Anyone who can edit can
+  publish or reject it** (decided 2026-11-25). Reject discards staging;
+  drafts stay. Single changes can be taken off staging again ("Undo",
+  `staging-revert`): the file returns to the live version.
+- **The Review screen** is written for clients first (2026-11-25): a
+  draft → staging → live strip, then each change in plain words
+  (`Content\ChangeList`: "About us (English)", "Stylesheet: site.css"),
+  grouped (pages, site-wide text, menu and settings, design, images). JSON
+  content shows the fields that changed, short values as old → new and long
+  texts as a word diff with a few words of context; templates and styles
+  show added/removed line counts. Each change has **Edit** (pages: opens
+  the editor, the edit lands in the draft on top of staging) and **Undo**.
+  File paths, build warnings and line diffs sit under "Technical details".
+- **Publish** checks the staging revision (no blind publishing of
+  something that changed during review), validates, takes a safety backup,
+  records history, copies the changed files into `site/`, builds live,
+  and optionally commits `site/` to Git (`'git' => ['commit' => true]`; run
+  without a shell, never pushes). Files changed in `site/` since staging
+  opened (a restore, a rollback edit) are conflicts that need "overwrite".
+  `redirects.json` is always merged by `from`, because live builds add
+  automatic redirects.
+- **History** (like WordPress revisions, but for every file, templates
+  included): each publish stores the old and new version of every file it
+  changed in `var/history/<id>/{before,after}/` with who submitted which
+  files (and their summaries), who published it, and the live build it
+  produced. The History page lists publishes, per-file history and
+  diffs. "Undo this publish", "Undo just this file" and "Restore this
+  version" put those versions into the person's draft, so they go live
+  through the normal submit and publish. Configurable:
+  `'history' => ['keep' => 200, 'days' => 0]` (last N publishes / max age,
+  0 = no limit), or `'history' => false`.
+- **Live viewer links** show the client changes as the editor makes them.
+  They work like shareable previews of the editor's draft, valid for a day,
+  but every rebuild also writes a static `version.json` next to the
+  preview. `viewer.js` fetches it every 2.5 s while the tab is visible and
+  reloads at the same scroll position when it changes. No PHP, websockets
+  or extra service. Collaborative editing may come later.
+- The editor has a language switcher. Edits apply to the language being
+  viewed, and a "missing translations" list shows pages without a file for
+  some language.
+- Renaming a page (changing its slug) is allowed for admins, and the redirect is
+  created automatically (6.1).
+- Image upload checks the MIME type, re-encodes through GD (which strips
+  EXIF and payloads), and generates responsive sizes and WebP.
+- Other screens: form submissions, subscribers, pending LLM changesets
+  (diff + preview + approve/reject), build history and rollback.
+
+## 8.1 Backups
+
+There's a **single-file backup and restore** of everything that makes up the site.
+
+- **Create:** `php lou backup` or the admin's "Download backup" button
+  produces one `lou-backup-<site>-<date>.zip` containing:
+  - `site/` (content in all languages, templates, assets and uploaded
+    images, menu, redirects, config)
+  - `lou.sqlite`: a consistent snapshot taken with `VACUUM INTO`, so it's
+    safe while the site is live (submissions, subscribers, audit log)
+  - `manifest.json`: Lou version, date, file list with SHA-256 checksums,
+    languages
+- **Encoding:** file names are stored as UTF-8 with the zip UTF-8 flag set
+  (PHP's `ZipArchive`/libzip does this automatically, verified with
+  Hungarian accented names). File contents are binary-safe. Uploaded files
+  also get ASCII-normalised names (`árvíztűrő.jpg` → `arvizturo.jpg`),
+  so third-party unzip tools never matter.
+- **Secrets** (`.env.php`) are **excluded by default**. They can be
+  included only with a password, in which case the zip is AES-256 encrypted
+  via `ZipArchive`.
+- **Restore:** an upload in the admin, or `php lou restore <file>`. Lou
+  validates the manifest and checksums and **automatically backs up the
+  current state first**. The admin restores into **staging** (refused while
+  something else is on staging), so you get a preview link and a redirect
+  report before anything goes live, and publishing it works like any other
+  change. Because a backup is a zip anyone could have made, its templates and
+  `config.php` get the same `TemplateGuard` checks as an assistant's, and
+  dotfiles or PHP outside `templates/` and `config.php` are refused. The
+  database is restored right away (it can be skipped: content only). The CLI
+  restore needs shell access and replaces `site/` directly.
+- **Scheduled:** an optional cron (`php lou backup --keep=14`) keeps the
+  last N backups in `var/backups/` (outside the web root). Backups are also
+  downloadable from the admin.
+- Builds (`public/`) are not backed up, because they're always regenerated
+  from the backup.
+
+## 9. LLM bridge
+
+Goal: **any** assistant can restructure the site, and nothing goes live
+without approval.
+
+### Flow
+
+1. The assistant connects to the site's bridge endpoint (`/_lou/mcp.php`).
+2. It reads the site: pages, templates, menu, styles.
+3. It proposes changes. These are written to **its own draft** (a copy of
+   `site/`, see 8.1), never to `site/` directly.
+4. Lou builds staging into a **preview** at a secret, expiring URL
+   (`/_lou/p/<random token>/`, a static build, see section 8). The link is **shareable**,
+   so the client can see it without logging in. It expires after 7 days by
+   default and can be revoked from the admin.
+5. It submits the draft to **staging**. A human reviews the diff, the
+   preview and the **redirect report** (see 6.1) in the admin, then clicks
+   **Publish**.
+6. Publish copies the staged files into `site/`, keeps history, logs the
+   change, optionally commits to Git, and builds live. **Reject** discards
+   staging.
+
+### Protocols
+
+- **MCP (primary).** `public/_lou/mcp.php` implements the Model Context
+  Protocol's Streamable HTTP transport: JSON-RPC 2.0 over POST, with plain
+  JSON responses and no SSE stream (GET answers 405). Supported protocol
+  versions: 2025-06-18, 2025-03-26 and 2024-11-05. Methods: `initialize`,
+  `ping`, `tools/list`, `tools/call`. Batches and notifications are accepted.
+- **Tools:** `describe_site` (start here: content model, `$v` helpers,
+  rules, pages, templates, forms, changeset state), `list_site_files`,
+  `read_site_file`, `write_site_file`, `delete_site_file`, `upload_site_image` (re-encoded to
+  WebP into staging), `build_preview` (returns the preview URL, warnings and
+  the redirect report), `get_changes` (diffs, problems, conflicts),
+  `submit_for_review` (with a summary for the reviewer), `discard_changes`.
+  Read-only history (marked `readOnlyHint`, not audit-logged):
+  `list_site_updates` (publishes newest first with who submitted them,
+  person or assistant, their summaries and files, who published them, when,
+  and the live build id; filters `limit`, `since` (a date, date-time or
+  "7 days ago") and `path`; plus other live-site events from the audit log
+  (rollback, rebuild, Lou update, restore, rejected staging) and what is
+  waiting for review) and `get_site_update` (`id` or `"latest"`: each
+  changed file in plain words via `ChangeList`, field old → new; `diff: true`
+  adds unified diffs, cut at 20 KB per file; optional `path`). They only show
+  site files and actor names, never tokens, secrets or form submissions.
+  Tool failures are returned as results with `isError: true` so the model can
+  fix them. The file tools were called `list_files`, `read_file`, `write_file`,
+  `delete_file` and `upload_image` until Copilot Studio turned out to route
+  `read_file` to its own built-in file reader; the old names are still
+  accepted but no longer listed.
+- **Lenient arguments.** Clients disagree on how they send tool arguments
+  (Copilot Studio and OpenAPI connectors especially), so `tools/call` and the
+  REST fallback accept them as a JSON string, wrapped one level deep
+  (`{"body": {…}}`), under `params.input`/`params.parameters` or next to
+  `name`, with other spellings of a parameter (`filePath`, `file_path`,
+  `Path`, a few aliases), `{"value": "…"}` objects, and JSON file content sent
+  as an object. Declared names always win and unknown keys are dropped. A
+  missing argument error names the keys and types that arrived (never the
+  values), and the same line goes to `var/error.log`.
+- **Auth, way 1: signing in (OAuth 2.1).** Lou is its own authorization
+  server (`Lou\Bridge\OAuth`, `oauth.php` in the endpoint folder), following
+  the MCP authorization spec, so Claude, ChatGPT, Copilot Studio, VS Code and
+  Gemini CLI connect with just the bridge URL:
+  - A 401 from `mcp.php` carries `WWW-Authenticate: Bearer resource_metadata="…/oauth.php?well-known=oauth-protected-resource"`
+    (RFC 9728). The issuer is the site address; its RFC 8414 metadata is at
+    `oauth.php?well-known=oauth-authorization-server`, and the web root's
+    `.htaccess` rewrites `/.well-known/oauth-authorization-server`,
+    `/.well-known/oauth-protected-resource` and `/.well-known/openid-configuration`
+    there (so the host's own `.well-known` folder is never touched).
+  - Clients register themselves (RFC 7591, `oauth.php?register`, 20 per hour
+    per IP, unused ones forgotten after 7 days), or an admin creates **app
+    credentials** (client id + secret) for apps that ask for them, such as
+    Copilot Studio's Manual mode. Redirect URIs: https, http only on loopback
+    (any port, RFC 8252), or an app scheme; matched exactly. App credentials
+    made without a redirect URL learn it from the first approved sign-in.
+  - Authorization code + PKCE (S256). PKCE is required for public clients and
+    optional for clients that authenticate with their secret (Copilot Studio's
+    Manual mode sends none). `oauth.php?authorize` forwards to the admin's
+    consent screen (`admin.php?r=authorize`), which uses the normal login and
+    two-step login and returns there after login. Only **editors and admins**
+    can approve, since they can publish what an assistant submits anyway. The
+    consent screen names the app (marked as self-registered) and the host the
+    browser goes back to. Unknown clients and unregistered redirect URIs get
+    an error page, never a redirect. After approval the browser is sent on
+    with a `Refresh` page, not a 303, because browsers apply the admin's
+    `form-action 'self'` to redirects after a form post.
+  - One **grant** per app and person, named "App – user": the assistant's
+    name in drafts, Review and the audit log. Access tokens (`louat_`) last an
+    hour, refresh tokens (`lourt_`) 90 days and rotate on every use; a rotated
+    refresh token sent again after 60 s ends the grant. A grant stops working
+    while its person is removed or below editor, and ends when they change
+    their password or sign out everywhere. Grants are listed and disconnected
+    under Users → AI assistants; RFC 7009 revocation at `oauth.php?revoke`.
+    Clients, codes, grants and tokens are in SQLite (migration 2); secrets,
+    codes and tokens only as SHA-256 hashes.
+- **Auth, way 2: bridge tokens** for clients that can't sign in:
+  per-assistant bearer tokens (`lou_` + 192 random bits), created
+  under Admin → Users → AI assistants or with `php lou token add NAME`, stored as
+  SHA-256 hashes in `var/tokens.json`, revocable. `?key=` is accepted for
+  clients that can only take a URL.
+- Browser `Origin` headers must match `base_url` (or
+  `bridge.allowed_origins`); `oauth.php` answers CORS from any origin since it
+  uses no cookies. Failed auth (20 per 15 min per IP), failed token requests
+  (30 per 15 min per IP) and calls (300 per 10 min per assistant) are
+  rate-limited.
+- **REST fallback.** `POST /_lou/mcp.php?tool=<name>` with a JSON object body
+  returns `{"ok": true, "result": …}`. `GET /_lou/mcp.php?openapi` describes
+  it (OpenAPI 3.1, generated from the same tool definitions).
+
+### Drafts for assistants
+
+- Each token or signed-in assistant works in its own draft, exactly like an admin user (8.1).
+  `build_preview` builds that draft at a stable secret link,
+  `submit_for_review` moves its changes to staging with a summary, and
+  `discard_changes` deletes the draft. Publishing happens in the admin.
+
+### Guardrails
+
+- The bridge can only write inside `site/`: `templates/`, `content/`,
+  `assets/`, `config.php`, `menu.json`, `redirects.json`. Paths must be
+  ASCII, with no dotfiles and no `..`. PHP is only allowed in `templates/`
+  and `config.php`. Text files only (php, json, css, js, svg, txt, md,
+  html), images via `upload_site_image`. Max 512 KB per file, valid UTF-8.
+- **Template PHP is checked against an allowlist** (tokenizer based, not a
+  deny-list), because it runs at build time on the server. Allowed: `$v->…`
+  calls, plain variables, loops and conditions, and a list of pure string,
+  array, math and date functions. Rejected: any other function, `new`,
+  static calls, include/require, eval, backticks, superglobals, closures,
+  variable variables and functions, calls whose callee is a value (`'f'()`,
+  `('f')()`, `$a[0]()`, `$v->field('f')()`), first-class callables `f(...)`,
+  dynamic member names, method calls on anything but `$v`. Parse errors are
+  reported.
+- JSON must parse. SVG must not contain scripts, event handlers,
+  `javascript:`, `foreignObject` or entities. `config.php` must return an
+  array, and the whole staged site must load (`Site::load`) before a preview
+  or approval.
+- Every write is audit-logged (`source = 'llm'`, actor = token name).
+
+## 10. Security model (summary)
+
+- The public surface is static files plus `_lou/*.php`. `.htaccess` denies
+  execution of any other PHP under the web root.
+- `.htaccess` sets a strict CSP, HSTS, `X-Content-Type-Options`,
+  `Referrer-Policy` and `Permissions-Policy`, and gives assets long cache
+  lifetimes with hashed file names.
+- Secrets live outside the web root: `.env.php`, plus `var/secrets.json` (0600) for the SMTP settings saved in the admin. Passwords are never echoed back.
+- Every write path (editor, bridge, forms) is authenticated or
+  rate-limited, validated and logged.
+- Preview tokens are 128-bit random, expire, can be revoked, and are sent
+  with `X-Robots-Tag: noindex`.
+
+## 11. Requirements
+
+- PHP 8.3+ with `pdo_sqlite`, `curl`, `gd`, `mbstring`, `openssl`.
+- Apache with `.htaccess` (or the equivalent nginx rules, documented).
+- Write access to `var/` and to the parent of `public/`, for the atomic swap.
+
+## 12. Milestones
+
+1. **Spec and skeleton** (this PR, then the skeleton): the builder,
+   View/templates, multilingual routing, redirects, an example site in two
+   languages, the CLI, smoke tests and CI.
+2. **Forms and integrations:** contact form, SQLite, SMTP, newsletter
+   adapters, captcha, and the first real client site.
+3. **Admin and inline editor:** auth, field editing, image pipeline,
+   submissions view, publish and rollback, backups (the CLI backup and
+   restore can ship earlier, with the skeleton).
+4. **LLM bridge:** MCP endpoint, staging, previews, approve/reject, optional
+   Git commits, REST fallback.
+
+## 13. Open questions
+
+- Which languages does the first client need, and which one is the default?
+- Should the default language live at `/` or at `/<lang>/` too?
+- Translation workflow: should the admin show the languages side by side? Could an LLM
+  draft missing translations into staging?
+- Git commit identity and push target on the server (deploy key?).
