@@ -140,6 +140,7 @@ final class AdminApp
         'POST mail-test'      => 'admin',
         'POST admin-language' => 'admin',
         'POST endpoint-dir'   => 'admin',
+        'GET search-engines'  => 'admin',
         'POST indexnow'       => 'admin',
         'GET updates'         => 'admin',
         'POST update-check'   => 'admin',
@@ -1330,9 +1331,6 @@ final class AdminApp
             'endpointDir' => (string) $this->app->config['endpoint_dir'],
             'endpointSaved' => isset($this->req->query['endpoint-saved']),
             'neutralEndpointDir' => App::NEUTRAL_ENDPOINT_DIR,
-            'indexNow'   => $indexNow = new IndexNow($this->app),
-            'indexNowStatus' => $indexNow->status(),
-            'indexNowQueued' => count($indexNow->queued()),
             'current'    => (string) $this->app->config['base_url'],
             'configured' => $this->app->baseUrlConfigured(),
             'suggested'  => $this->req->origin(),
@@ -1449,8 +1447,21 @@ final class AdminApp
         return Response::redirect($app->endpoint('admin.php') . '?r=settings&endpoint-saved=1#endpoint-dir');
     }
 
+    /** Settings → Search engines: the sitemap address, webmaster tool links and IndexNow. */
+    private function rGetSearchEngines(): Response
+    {
+        $indexNow = new IndexNow($this->app);
+        return $this->page($this->tr('Search engines'), 'search-engines', [
+            'indexNow'       => $indexNow,
+            'indexNowStatus' => $indexNow->status(),
+            'indexNowQueued' => count($indexNow->queued()),
+            'current'        => (string) $this->app->config['base_url'],
+            'configured'     => $this->app->baseUrlConfigured(),
+        ]);
+    }
+
     /**
-     * Settings → Search engines: turn IndexNow on or off (a key is made the first time), or send every page now.
+     * Search engines (under Settings): turn IndexNow on or off (a key is made the first time), or send every page now.
      * Turning it on rebuilds the live site, so the key file is published before anything is sent.
      */
     private function rPostIndexnow(): Response
@@ -1463,7 +1474,7 @@ final class AdminApp
             $indexNow->queue(IndexNow::allPages(Site::load($this->app)));
             $r = $indexNow->send();
             $this->db->audit('admin', 'indexnow', 'send all: ' . ($r['ok'] ?? false ? 'ok' : 'failed'), $this->user());
-            return $this->done('settings#search-engines', $r !== null && $r['ok']
+            return $this->done('search-engines', $r !== null && $r['ok']
                 ? $this->tr('Sent {n} addresses to IndexNow.', ['n' => $r['count']])
                 : $this->tr('Nothing was sent: {reason}', ['reason' => $r['message'] ?? $this->tr('the site has no pages to send.')]));
         }
@@ -1474,7 +1485,7 @@ final class AdminApp
         Fs::writeJson($this->app->varDir . '/settings.json', $settings);
         $this->db->audit('admin', 'settings', 'indexnow ' . ($on ? 'on' : 'off'), $this->user());
         (new Builder(new App($this->app->root)))->build();   // publishes or removes the key file
-        return $this->done('settings#search-engines', $on
+        return $this->done('search-engines', $on
             ? $this->tr('IndexNow is on. Changed pages are sent to the search engines each time you publish.')
             : $this->tr('IndexNow is off.'));
     }
@@ -2383,6 +2394,7 @@ final class AdminApp
             'self'        => $this->self(),
             'endpoint'    => $this->app->endpoint(),
             'route'       => (string) ($this->req->query['r'] ?? 'dashboard'),
+            'requestQuery' => $this->req->query,
             'siteName'    => $this->app->config['name'],
             'baseUrl'     => $this->app->siteUrl($this->req),
             'baseUrlMissing' => !$this->app->baseUrlConfigured(),

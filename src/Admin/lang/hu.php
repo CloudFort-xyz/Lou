@@ -285,6 +285,7 @@ return [
     'Restore a backup' => 'Mentés visszaállítása',
     'Backup file' => 'Mentésfájl',
     '(only for encrypted backups)' => '(csak titkosított mentéshez)',
+    'All backups' => 'Összes mentés',
     'Create backup' => 'Mentés készítése',
     'Start backup now' => 'Mentés indítása most',
     'What to include' => 'Mi kerüljön bele',
@@ -1063,4 +1064,6 @@ return [
     'The theme in use cannot be deleted.' => 'A használatban lévő téma nem törölhető.',
     'Deleted the theme {name}.' => 'A(z) {name} téma törölve.',
     'Switch to the theme {name}' => 'Váltás a(z) {name} témára',
+    'All pages' => 'Összes oldal',
+    'General' => 'Általános',
 ];

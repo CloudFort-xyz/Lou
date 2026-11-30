@@ -446,7 +446,7 @@ test('admin: the dashboard is the start screen and the side menu follows the rol
 test('admin: every screen renders inside the shell without inline styles or scripts', function () {
     [$admin, , $app] = admin_setup();
     $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => 'Shell']));
-    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'subscribers', 'assistants', 'redirects', 'builds', 'backups', 'settings'] as $route) {
+    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'subscribers', 'assistants', 'redirects', 'builds', 'backups', 'settings', 'search-engines'] as $route) {
         $r = $admin->handle(admin_req('GET', $route, [], ['headers' => ['accept' => 'text/html']]));
         check($r->status === 200, "$route got {$r->status}");
         contains($r->body, 'class="sidebar"', "$route: no side menu");
@@ -647,13 +647,12 @@ test('admin: admins choose what a backup includes and what a restore puts back',
     $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
     contains($page, '<a class="btn btn-primary" href="/_lou/admin.php?r=backup-new">Create backup</a>');
     contains($page, '<a class="btn" href="/_lou/admin.php?r=backup-restore">Restore a backup</a>');
-    contains($page, 'href="/_lou/admin.php?r=backups" aria-current="page">');
-    contains($page, '<ul class="sub"><li><a href="/_lou/admin.php?r=backup-new">Create backup</a></li>');
-    check(!str_contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, 'class="sub"'), 'sub-items show only inside Backups');
+    contains($page, '<li class="has-sub open"><a href="/_lou/admin.php?r=backups">');
+    contains($page, '<li><a href="/_lou/admin.php?r=backups" aria-current="page"><span>All backups</span></a></li>');
+    contains($page, '<li><a href="/_lou/admin.php?r=backup-new"><span>Create backup</span></a></li>');
 
     $page = $admin->handle(admin_req('GET', 'backup-new', [], $html))->body;
-    contains($page, 'href="/_lou/admin.php?r=backups" class="open">', 'the parent stays highlighted');
-    contains($page, '<li><a href="/_lou/admin.php?r=backup-new" aria-current="page">Create backup</a></li>');
+    contains($page, '<li><a href="/_lou/admin.php?r=backup-new" aria-current="page"><span>Create backup</span></a></li>');
     contains($page, '<legend>What to include</legend>');
     contains($page, 'name="parts[]" value="content" checked>');
     contains($page, 'name="parts[]" value="media" checked>');
@@ -664,7 +663,7 @@ test('admin: admins choose what a backup includes and what a restore puts back',
     check($editor->handle(admin_req('GET', 'backup-new', [], $html))->status === 403, 'admins only');
 
     $page = $admin->handle(admin_req('GET', 'backup-restore', [], $html))->body;
-    contains($page, '<li><a href="/_lou/admin.php?r=backup-restore" aria-current="page">Restore a backup</a></li>');
+    contains($page, '<li><a href="/_lou/admin.php?r=backup-restore" aria-current="page"><span>Restore a backup</span></a></li>');
     contains($page, '<legend>What to restore</legend>');
     contains($page, 'name="parts[]" value="database" checked>');
 
