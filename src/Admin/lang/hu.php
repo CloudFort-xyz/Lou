@@ -922,4 +922,6 @@ return [
     'Search engine suggestions ({n})' => 'Javaslatok a keresőkhöz ({n})',
     'Things that help search engines and social networks show the site well. They don’t stop publishing.' => 'Ezekkel a keresők és a közösségi oldalak jobban meg tudják jeleníteni a webhelyet. A közzétételt nem akadályozzák.',
     'Hidden from search engines' => 'Rejtve a keresők elől',
+    'All pages' => 'Összes oldal',
+    'General' => 'Általános',
 ];

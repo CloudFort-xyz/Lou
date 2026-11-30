@@ -369,7 +369,8 @@ test('users: assistants live under Users as a tab', function () {
     [$admin] = admin_setup();
     $page = $admin->handle(admin_req('GET', 'assistants', [], HTML))->body;
     contains($page, '<nav class="tabs"');
-    check(!str_contains($page, '?r=assistants"><svg'), 'no separate Assistants menu item');
-    check((bool) preg_match('#\?r=users" aria-current="page"><svg#', $page), 'Users is the current menu item on the assistants tab');
+    check(!str_contains($page, '?r=assistants"><svg') && !str_contains($page, '?r=assistants" aria-current="page"><svg'), 'no separate Assistants menu item');
+    check((bool) preg_match('#<li class="has-sub open"><a href="[^"]*\?r=users"><svg#', $page), 'the Users section is open on the assistants tab');
+    contains($page, '?r=assistants" aria-current="page"><span>AI assistants</span>', 'its AI assistants sub-page is the current one');
     contains($admin->handle(admin_req('GET', 'users', [], HTML))->body, 'Manage assistants');
 });

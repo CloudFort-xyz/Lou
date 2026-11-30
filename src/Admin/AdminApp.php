@@ -2076,6 +2076,7 @@ final class AdminApp
             'self'        => $this->self(),
             'endpoint'    => $this->app->endpoint(),
             'route'       => (string) ($this->req->query['r'] ?? 'dashboard'),
+            'requestQuery' => $this->req->query,
             'siteName'    => $this->app->config['name'],
             'baseUrl'     => $this->app->siteUrl($this->req),
             'baseUrlMissing' => !$this->app->baseUrlConfigured(),
