@@ -11,7 +11,7 @@ use Lou\LouException;
 use Lou\Support\Fs;
 
 /**
- * Deploys a client site's design from an uploaded zip (Admin → Updates → Site design): the fallback for when
+ * Deploys a client site's design from an uploaded zip (Admin → Theme): the fallback for when
  * the server can't pull the client repository. Same rule as `lou deploy --site` (Deployer::planDesign):
  * templates and assets follow the zip unless they were changed on the server since the last deploy; content,
  * menu, config and editor uploads are never touched.

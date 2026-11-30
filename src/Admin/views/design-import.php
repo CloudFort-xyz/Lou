@@ -10,7 +10,7 @@ $n = count($written) + count($deleted);
 $changes = $t->plain('{n} change|{n} changes', ['n' => $n]);
 $labels = static fn (array $paths): array => array_map(fn ($p) => ChangeList::label((string) preg_replace('/: .*$/s', '', $p), null, $t->plain(...)), $paths);
 ?>
-<div class="page-head"><h1><?= $t('Site design') ?></h1></div>
+<div class="page-head"><h1><?= $t('Theme') ?></h1></div>
 <section class="widget settings-section">
 <?php if (!$n): ?>
   <div class="alert"><?= $skipped || $rejected
@@ -60,6 +60,6 @@ $labels = static fn (array $paths): array => array_map(fn ($p) => ChangeList::la
     <h4><?= $e($label) ?></h4>
     <ul><?php foreach ($$key as $f): ?><li><code><?= $e($f) ?></code></li><?php endforeach ?></ul>
   <?php endforeach ?>
-  <p><a href="<?= $self ?>?r=updates#design"><?= $t('Upload another zip') ?></a></p>
+  <p><a href="<?= $self ?>?r=theme#upload"><?= $t('Upload another zip') ?></a></p>
 </details>
 </section>

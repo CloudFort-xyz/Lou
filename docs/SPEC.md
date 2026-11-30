@@ -248,8 +248,11 @@ Deploy options:
   rolling `latest-main` pre-release instead, which the Main build workflow
   rebuilds and signs on every push to main (versions
   `<next>-main.<UTC time>`, newest build wins). See `docs/install.md`.
-- **Client site design from a zip (fallback, no Git).** Admin → Updates
-  takes a zip of a client repository. Its templates and assets are planned
+- **Client site design from a zip (fallback, no Git).** Admin → Theme
+  takes a zip of a client repository (Admin → Updates only updates Lou
+  itself). The Theme page also shows the last upload (from the audit log)
+  and whether theme files (`templates/`, `assets/` minus `assets/uploads/`)
+  are waiting on staging or in the admin's draft. Its templates and assets are planned
   with the same rule as `deploy --site` (`Deployer::planDesign`), checked
   like assistants' templates, and written into the uploader's draft, so they
   go live through Review. With "Send it to Review right away" (the default)

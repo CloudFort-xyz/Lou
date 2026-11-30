@@ -81,6 +81,9 @@ test('menu: the admin sidebar shows sub-pages, opens the current section and mar
         contains($page, "?r=$route\" aria-current=\"page\"><span>$label</span>", "$route is the current sub-page");
     }
 
+    $page = $admin->handle(admin_req('GET', 'theme', [], ['headers' => ['accept' => 'text/html']]))->body;
+    contains($page, '<a href="/_lou/admin.php?r=theme" aria-current="page"><svg', 'Theme is a top-level item');
+
     [$contributor] = admin_setup('contributor');
     $page = $contributor->handle(admin_req('GET', 'site-details', [], ['headers' => ['accept' => 'text/html']]))->body;
     contains($page, '?r=site-details" aria-current="page"><span>Site details</span>');

@@ -24,6 +24,7 @@ return [
         ['route' => 'assistants', 'label' => $t->plain('AI assistants')],
     ]],
     ['route' => 'redirects', 'label' => $t->plain('Redirects'), 'icon' => 'shuffle', 'role' => 'admin'],
+    ['route' => 'theme', 'label' => $t->plain('Theme'), 'icon' => 'brush', 'role' => 'admin', 'match' => ['design-upload']],
     ['route' => 'builds', 'label' => $t->plain('Builds'), 'icon' => 'layers', 'role' => 'admin'],
     ['route' => 'backups', 'label' => $t->plain('Backups'), 'icon' => 'archive', 'role' => 'admin'],
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
