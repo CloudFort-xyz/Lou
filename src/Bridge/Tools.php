@@ -38,7 +38,7 @@ final class Tools
             self::def('write_site_file', 'Create or replace a text file in your draft. PHP is checked against the template rules; JSON must be valid.', ['path' => $path, 'content' => ['type' => 'string', 'description' => 'Full new file content (UTF-8)']], ['path', 'content']),
             self::def('delete_site_file', 'Delete a file from your draft (e.g. a page language file or an unused template).', ['path' => $path], ['path']),
             self::def('upload_site_image', 'Add an image to your draft (it is re-encoded to WebP and resized). Returns the src to use in content JSON.', ['filename' => ['type' => 'string'], 'data_base64' => ['type' => 'string', 'description' => 'JPEG, PNG, GIF or WebP, base64-encoded']], ['filename', 'data_base64']),
-            self::def('build_preview', 'Build your draft into a private preview. Returns the preview URL, build warnings, and the URLs that will redirect once published. Fix any errors it reports.', []),
+            self::def('build_preview', 'Build your draft into a private preview. Returns the preview URL, build warnings, search engine suggestions (seo), and the URLs that will redirect once published. Fix any errors it reports.', []),
             self::def('get_changes', 'Show the changes in your draft: changed files with diffs, validation problems and conflicts with staging.', []),
             self::def('submit_for_review', 'Move the changes in your draft to staging, where a person reviews and publishes them. Include a short summary for the reviewer.', ['summary' => ['type' => 'string']], ['summary']),
             self::def('discard_changes', 'Throw away your whole draft.', []),
@@ -270,6 +270,7 @@ final class Tools
             'pages'     => $p['result']['pages'],
             'warnings'  => $p['result']['warnings'],
             'redirects' => $p['result']['redirects'],
+            'seo'       => $p['result']['seo'] ?? [],
             'note'      => 'Share this link with the user. Nothing is live until your draft is submitted to staging and published.',
         ];
     }
@@ -358,7 +359,9 @@ final class Tools
 
         ## Files (paths relative to site/)
         - content/pages/<page-id>/<lang>.json : one file per page and language. Keys: slug, title, menu_label, description,
-          template, parent (page id, optional), sitemap (bool), fields (object: the editable content).
+          template, parent (page id, optional), fields (object: the editable content), and optionally seo_title (the whole
+          <title>, otherwise config seo.title_pattern applies), noindex (true hides the page from search engines and the
+          sitemap), share_image (/assets/ path of the social share image, otherwise the first image field is used).
           The page id (folder name) is stable; slugs are per language. "home" is the root, "not-found" the 404 page.
           Every page should exist in every language.
         - content/site/<lang>.json   : global content (company name, address, footer…)
@@ -368,14 +371,17 @@ final class Tools
         - assets/                    : css, js, images, fonts (referenced via $v->asset('css/site.css'))
         - config.php                 : site settings and form definitions (no secrets)
         - redirects.json             : managed automatically when slugs change; add manual entries if needed
+        - code.json                  : admin code for the live site, {"head": html, "body": html, "csp": {"connect-src": ["https://…"]}};
+                                       head/body go before </head> and </body> (analytics, tag managers). Only change it when asked.
 
         ## Template helper $v (output is escaped unless noted)
         $v->layout('layout'), $v->content(), $v->partial('name', [vars])
         $v->text('hero.title'), $v->html('body') (sanitised rich text), $v->field('features', []) (raw value for loops), $v->has('x')
         $v->image('hero.image', class: 'x', lazy: true), $v->editable('path', 'text'|'html') (marks inline-editable elements)
         $v->url('page-id'), $v->asset('path'), $v->t('key', ['name' => 'value']), $v->global('company')
-        $v->menu() (items: label, url, active, children), $v->children() (child pages: id, title, url, description, raw fields; sorted by "order"), $v->alternates() (language switcher), $v->seoLinks(), $v->scripts()
-        $v->lang(), $v->title(), $v->description(), $v->e($string)
+        $v->menu() (items: label, url, active, children), $v->children() (child pages: id, title, url, description, raw fields; sorted by "order"), $v->alternates() (language switcher), $v->scripts()
+        $v->head() (in the layout's <head>: <title>, meta description, canonical, hreflang, robots, Open Graph, JSON-LD)
+        $v->lang(), $v->title() (page title, e.g. for an <h1>), $v->metaTitle(), $v->description(), $v->e($string)
         Forms: <form<?= $v->formAttrs('contact') ?>><?= $v->formFields('contact') ?> … <?= $v->captcha('contact') ?></form>
 
         ## Rules
@@ -385,5 +391,7 @@ final class Tools
         - Link pages with $v->url('page-id'), never hard-coded paths. Put user-facing text in content or strings files,
           in every language.
         - Keep pages fast and accessible: semantic HTML, alt texts, no external scripts or fonts unless asked.
+        - Search engines: one <h1> per page, a description of 50-160 characters, titles under about 60 characters.
+          build_preview lists what to improve under "seo".
         MD;
 }

@@ -1,8 +1,8 @@
 {
     "slug": "koszonjuk",
     "title": "Köszönjük!",
+    "noindex": true,
     "template": "page",
-    "sitemap": false,
     "fields": {
         "hero": {
             "title": "Köszönjük!",

@@ -1,7 +1,7 @@
 {
     "title": "Példa Kft. – Megbízható megoldások",
     "menu_label": "Főoldal",
-    "description": "A Példa Kft. bemutatkozó oldala.",
+    "description": "A Példa Kft. egyszerű, gyors és biztonságos weboldalakat készít: statikus oldalak, amelyek könnyen szerkeszthetők.",
     "template": "home",
     "fields": {
         "hero": {

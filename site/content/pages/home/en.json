@@ -1,7 +1,7 @@
 {
     "title": "Example Ltd. – Reliable solutions",
     "menu_label": "Home",
-    "description": "The website of Example Ltd.",
+    "description": "Example Ltd. builds simple, fast and secure websites: static pages that just work and are easy to edit.",
     "template": "home",
     "fields": {
         "hero": {
