@@ -13,8 +13,9 @@ use Lou\Support\Fs;
 /**
  * Updates an install from a release zip, without Git: Admin → Updates and `php lou update`.
  *
- * The zip comes from the GitHub releases (checked only when someone asks, Lou never phones home by itself) or
- * is uploaded. Installs follow the latest stable release, or with 'update_channel' => 'main' in .env.php the
+ * The zip comes from the GitHub releases or is uploaded. The admin checks GitHub at most once a day, in the background
+ * while an admin has it open (autoCheckDue()), and whenever someone presses "Check for updates"; nothing runs without
+ * a signed-in admin. Installs follow the latest stable release, or with 'update_channel' => 'main' in .env.php the
  * pre-release build of the main branch (the MAIN_TAG release, rebuilt and signed by CI on every push to main). It is verified (Release::extract), then only the code is swapped in by the Deployer, the same way
  * `lou deploy` does it: site/, var/, .env.php and the live build are never touched. The new code then needs one
  * rebuild (stubs and the admin's script and styles), which runs in a fresh request or process, never in the one
@@ -157,6 +158,41 @@ final class Updater
         return $result;
     }
 
+    /** Seconds between background checks (made while an admin has the admin open, see AdminApp). */
+    public const AUTO_CHECK_EVERY = 86400;
+
+    /** Whether the last check found a version this install doesn't have yet (stale after an update or a channel switch). */
+    public function available(): bool
+    {
+        $last = $this->lastCheck();
+        return $last !== null && !empty($last['newer']) && ($last['current'] ?? '') === App::VERSION
+            && ($last['channel'] ?? 'stable') === $this->channel() && $this->blocked() === null;
+    }
+
+    /** Whether a background check is due: nobody tried in the last AUTO_CHECK_EVERY seconds, successful or not. */
+    public function autoCheckDue(int $now): bool
+    {
+        if ($this->blocked() !== null) {
+            return false;
+        }
+        $tried = is_file($this->attemptFile()) ? (int) filemtime($this->attemptFile()) : 0;
+        return $now - $tried >= self::AUTO_CHECK_EVERY;
+    }
+
+    /** The background check: notes the attempt first (so failures don't retry on every page), then checks. */
+    public function autoCheck(int $now): ?array
+    {
+        if (!$this->autoCheckDue($now)) {
+            return null;
+        }
+        touch($this->attemptFile(), $now);
+        try {
+            return $this->check();
+        } catch (\Throwable) {
+            return null;   // offline, rate-limited by GitHub, …: try again tomorrow, or press the button
+        }
+    }
+
     /** @return array<string, mixed>|null the last check, if any */
     public function lastCheck(): ?array
     {
@@ -220,6 +256,11 @@ final class Updater
     {
         $live = $app->varDir . '/live.json';
         return is_file($live) && (Fs::readJson($live)['lou'] ?? null) !== App::VERSION;
+    }
+
+    private function attemptFile(): string
+    {
+        return $this->app->varDir . '/update-check.attempt';
     }
 
     private function checkFile(): string

@@ -623,3 +623,39 @@ test('design import: a rejected import does not move the baseline; an installer 
     $i->install(install_form($i, ['starter' => 'upload']), client_zip(dirname(__DIR__, 2) . '/site', []), "$zipRoot/public");
     check(isset(Fs::readJson("$zipRoot/var/deploy-design.json")['templates/page.php']), 'installer records the design baseline');
 });
+
+test('update: admins get a daily background check (at most once a day, failures too) and a badge on Updates', function () {
+    [$admin, , $app] = admin_setup();
+    $api = 'https://api.github.com/repos/' . Updater::REPO . '/releases/latest';
+    $asset = 'https://github.com/' . Updater::REPO . '/releases/download/v9.1.0/lou-9.1.0.zip';
+    $down = new FakeReleaseHttp([]);   // 404: no answer
+    $admin->useUpdater(new Updater($app, $down, false));
+    $html = fn () => $admin->handle(admin_req('GET', 'dashboard', [], ['headers' => ['accept' => 'text/html']]))->body;
+    contains($html(), ' data-update-check', 'a check is due: the page asks admin.js for one');
+    check($down->urls === [], 'rendering never waits for GitHub');
+    $r = $admin->handle(admin_req('POST', 'update-auto', [], ['headers' => ['accept' => 'application/json']]));
+    check($r->status === 200 && json_decode($r->body, true) === ['ok' => true, 'available' => false], $r->body);
+    check(count($down->urls) === 1, 'one request');
+    $admin->handle(admin_req('POST', 'update-auto', [], ['headers' => ['accept' => 'application/json']]));
+    check(count($down->urls) === 1, 'a failed check is not retried on every page');
+    check(!str_contains($html(), ' data-update-check'), 'nothing due until tomorrow');
+
+    touch($app->varDir . '/update-check.attempt', time() - Updater::AUTO_CHECK_EVERY - 1);
+    $http = new FakeReleaseHttp([$api => ['status' => 200, 'body' => json_encode(['tag_name' => 'v9.1.0', 'assets' => [['name' => 'lou-9.1.0.zip', 'browser_download_url' => $asset]]])]]);
+    $admin->useUpdater(new Updater($app, $http, false));
+    $r = $admin->handle(admin_req('POST', 'update-auto', [], ['headers' => ['accept' => 'application/json']]));
+    check(json_decode($r->body, true)['available'] === true && count($http->urls) === 1, $r->body);
+    $page = $html();
+    contains($page, '<a href="/_lou/admin.php?r=dashboard" aria-current="page"><span>Home</span>', 'Home is the current sub-page');
+    contains($page, '<span class="count" title="Update available">1</span></a>', 'badge on Dashboard');
+    contains($page, '<span>Updates</span><span class="count" title="Update available">1</span>', 'and on Updates');
+
+    $last = Fs::readJson($app->varDir . '/update-check.json');
+    Fs::writeJson($app->varDir . '/update-check.json', ['current' => '0.0.1'] + $last);
+    check(!str_contains($html(), 'title="Update available"'), 'a check made before updating Lou no longer counts');
+
+    [$editor] = admin_setup('editor');
+    $page = $editor->handle(admin_req('GET', 'dashboard', [], ['headers' => ['accept' => 'text/html']]))->body;
+    check(!str_contains($page, 'data-update-check') && !str_contains($page, '?r=updates'), 'editors: no check, no Updates');
+    check($editor->handle(admin_req('POST', 'update-auto'))->status === 403, 'admins only');
+});

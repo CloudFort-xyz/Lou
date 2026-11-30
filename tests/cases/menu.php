@@ -71,11 +71,11 @@ test('menu: roles hide entries; a section left with one sub-page becomes a plain
 test('menu: the admin sidebar shows sub-pages, opens the current section and marks the page', function () {
     [$admin] = admin_setup();
     $page = $admin->handle(admin_req('GET', 'updates', [], ['headers' => ['accept' => 'text/html']]))->body;
-    contains($page, '<li class="has-sub open"><a href="/_lou/admin.php?r=settings"><svg', 'Settings section is open');
+    contains($page, '<li class="has-sub open"><a href="/_lou/admin.php?r=dashboard"><svg', 'Updates lives under Dashboard, like WordPress');
     contains($page, '<a href="/_lou/admin.php?r=updates" aria-current="page"><span>Updates</span>', 'Updates is current');
     contains($page, '<ul class="sub" aria-label="Pages">', 'other sections still list their sub-pages (shown on hover)');
     check(substr_count($page, 'aria-current="page"') === 1, 'exactly one current link');
-    foreach (['search-engines' => 'Search engines', 'redirects' => 'Redirects', 'code' => 'Custom code', 'security' => 'Security'] as $route => $label) {
+    foreach (['email' => 'Email', 'search-engines' => 'Search engines', 'redirects' => 'Redirects', 'code' => 'Custom code', 'security' => 'Security'] as $route => $label) {
         $page = $admin->handle(admin_req('GET', $route, [], ['headers' => ['accept' => 'text/html']]))->body;
         contains($page, '<li class="has-sub open"><a href="/_lou/admin.php?r=settings"><svg', "$route opens Settings");
         contains($page, "?r=$route\" aria-current=\"page\"><span>$label</span>", "$route is the current sub-page");

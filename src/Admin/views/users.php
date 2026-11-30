@@ -47,16 +47,6 @@
   </form>
 </section>
 
-<section class="widget settings-section" id="two-step-policy">
-  <h2><?= $t('Two-step login') ?></h2>
-  <p class="muted"><?= $t('With two-step login, people type a code from an app on their phone after their password. It is optional unless you require it here.') ?></p>
-  <form method="post" action="<?= $self ?>?r=users-2fa-policy" class="stack">
-    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <input type="hidden" name="require_2fa" value="0">
-    <label class="check"><input type="checkbox" name="require_2fa" value="1"<?= $require2fa ? ' checked' : '' ?>> <?= $t('Require two-step login for everyone') ?></label>
-    <p class="muted"><?= $t('People who haven’t set it up are asked to do so the next time they open the admin, and can’t do anything else until they have. Turn it on for yourself first, on your Profile page.') ?></p>
-    <p><button class="btn" type="submit"><?= $t('Save') ?></button></p>
-  </form>
-</section>
+<p class="muted" id="two-step-policy"><?= $require2fa ? $t('Two-step login is required for everyone.') : $t('Two-step login is optional.') ?> <a href="<?= $self ?>?r=security#two-step-policy"><?= $t('Change it in the security settings') ?></a></p>
 
 <?php require __DIR__ . '/_roles.php' ?>
