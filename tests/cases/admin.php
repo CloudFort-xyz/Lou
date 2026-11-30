@@ -613,7 +613,7 @@ test('admin: a restored backup goes to Review, and unsafe backups are refused', 
     editJson($home, fn ($d) => ['title' => 'Changed after the backup'] + $d);
     $before = file_get_contents($home);
 
-    $r = $admin->handle(admin_req('POST', 'restore', ['content_only' => ''], [], ['backup' => ['tmp_name' => $backup, 'name' => 'b.zip', 'error' => UPLOAD_ERR_OK]]));
+    $r = $admin->handle(admin_req('POST', 'restore', ['parts_chosen' => '1', 'parts' => ['content', 'media', 'design']], [], ['backup' => ['tmp_name' => $backup, 'name' => 'b.zip', 'error' => UPLOAD_ERR_OK]]));
     check($r->status === 303 && str_contains($r->headers['Location'], 'r=review'), 'goes to Review: ' . $r->status);
     check(file_get_contents($home) === $before, 'site/ is untouched until publish');
     $staging = \Lou\Content\Workspace::staging($app);
@@ -635,6 +635,67 @@ test('admin: a restored backup goes to Review, and unsafe backups are refused', 
         check(!$staging->exists(), "$rel: nothing on staging");
     }
     check(file_get_contents($home) === $before, 'site/ still untouched');
+});
+
+test('admin: admins choose what a backup includes and what a restore puts back', function () {
+    [$admin, , $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $site = $app->siteDir;
+    Fs::write("$site/assets/uploads/2026/kep.jpg", 'jpg');
+    Fs::write("{$app->varDir}/history/20261130-120000-000000/meta.json", '{}');
+
+    $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
+    contains($page, '<summary>Choose what to include</summary>');
+    contains($page, 'name="parts[]" value="content" form="backup-form" checked>');
+    contains($page, 'name="parts[]" value="media" form="backup-form" checked>');
+    contains($page, 'name="parts[]" value="history" form="backup-form">', 'edit history is left out unless ticked');
+    check(!str_contains($page, 'value="themes" form="backup-form"'), 'no stored themes here, so no option for them');
+    contains($page, '<summary>Choose what to restore</summary>');
+
+    // the old form (no choice) and the default choice make the same backup
+    $admin->handle(admin_req('POST', 'backup', [], $html));
+    sleep(1); // backup names have one-second resolution
+    $r = $admin->handle(admin_req('POST', 'backup', ['parts_chosen' => '1', 'parts' => ['content', 'evil']], $html));
+    check($r->status === 303, 'unknown parts are ignored');
+    $files = glob($app->varDir . '/backups/*.zip');
+    check(count($files) === 2, 'two backups');
+    $parts = array_map(fn ($f) => Backup::manifest($f)['parts'], $files);
+    sort($parts);
+    check($parts === [['content'], ['content', 'media', 'design', 'database']], json_encode($parts));
+    $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
+    contains($page, '<th>Contains</th>');
+    contains($page, '<td>Everything</td>');
+    contains($page, '<span class="badge badge-muted">Partial</span> Pages and texts</td>');
+
+    $r = $admin->handle(admin_req('POST', 'backup', ['parts_chosen' => '1'], $html));
+    contains($r->body, 'Choose at least one thing to include.', 'nothing ticked');
+
+    // restoring only the database puts nothing on Review
+    $full = (new Backup($app))->create(null, null, null, ['content', 'media', 'design', 'database', 'history']);
+    (new \Lou\Db\Database($app->databaseFile()))->audit('admin', 'after-backup', 'x', 'bence');
+    editJson("$site/content/pages/home/en.json", fn ($d) => ['title' => 'Changed after the backup'] + $d);
+    file_put_contents("$site/assets/css/site.css", "/* changed */\n", FILE_APPEND);
+    $upload = fn (array $post) => $admin->handle(admin_req('POST', 'restore', ['parts_chosen' => '1'] + $post, $html, ['backup' => ['tmp_name' => $full, 'name' => 'b.zip', 'error' => UPLOAD_ERR_OK]]));
+    $r = $upload(['parts' => ['database']]);
+    check($r->status === 303 && str_contains($r->headers['Location'], 'r=backups'), 'back to Backups');
+    contains($admin->handle(admin_req('GET', 'backups', [], $html))->body, 'Restored: Form submissions and subscribers. The site itself was not changed.');
+    $staging = \Lou\Content\Workspace::staging($app);
+    check(!$staging->exists(), 'nothing on Review');
+    $pdo = new PDO('sqlite:' . $app->databaseFile());
+    check((int) $pdo->query("SELECT COUNT(*) FROM audit_log WHERE action = 'after-backup'")->fetchColumn() === 0, 'database restored');
+
+    // restoring only the pages leaves the design as it is now
+    $r = $upload(['parts' => ['content']]);
+    check(str_contains($r->headers['Location'] ?? '', 'r=review'), 'pages go to Review');
+    check($staging->changedFiles() === ['content/pages/home/en.json'], json_encode($staging->changedFiles()));
+    $admin->handle(admin_req('POST', 'reject'));
+
+    // edit history in a backup gets the template checks too
+    Fs::write("{$app->varDir}/history/20261130-130000-000000/before/templates/page.php", "<?php ('sys' . 'tem')('id') ?>");
+    $evil = (new Backup($app))->create(null, null, null, ['history']);
+    $r = $admin->handle(admin_req('POST', 'restore', ['parts_chosen' => '1', 'parts' => ['history']], $html, ['backup' => ['tmp_name' => $evil, 'name' => 'e.zip', 'error' => UPLOAD_ERR_OK]]));
+    contains($r->body, 'was not restored');
+    contains($r->body, 'history/20261130-130000-000000/before/templates/page.php');
 });
 
 test('admin: site details edit the shared texts of every page in the draft, then go live with a publish', function () {

@@ -40,6 +40,10 @@ final class SiteArchive
             // Backup needs an App only for its paths; $scratch stands in for the install root.
             $tmp = "$scratch/backup";
             $manifest = (new Backup(new App($scratch)))->extractAndVerify($zipFile, $password, $tmp);
+            if (array_diff(['content', 'design'], Backup::partsOf($manifest))) {
+                Fs::removeDir($tmp);
+                throw new LouException('This backup holds only part of the site. A new site needs a backup with both the pages and the design.');
+            }
             Fs::ensureDir(dirname($dest));
             if (!rename("$tmp/site", $dest)) {
                 throw new LouException("Cannot move the site into $dest");
