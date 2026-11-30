@@ -18,7 +18,6 @@ return [
     'Subscribers' => 'Feliratkozók',
     'Assistants' => 'Asszisztensek',
     'Redirects' => 'Átirányítások',
-    'Builds' => 'Verziók',
     'Backups' => 'Mentések',
     'Updates' => 'Frissítések',
     'Settings' => 'Beállítások',
@@ -1066,4 +1065,6 @@ return [
     'Switch to the theme {name}' => 'Váltás a(z) {name} témára',
     'All pages' => 'Összes oldal',
     'General' => 'Általános',
+    'Undo a publish' => 'Közzététel visszavonása',
+    'Shared links' => 'Megosztott linkek',
 ];

@@ -100,6 +100,7 @@ final class AdminApp
         'GET subscribers'     => 'editor',
         'POST delete-submission' => 'admin',
         'GET builds'          => 'admin',
+        'GET share-links'     => 'admin',
         'POST rollback'       => 'admin',
         'GET backups'         => 'admin',
         'GET backup-new'      => 'admin',
@@ -1260,7 +1261,7 @@ final class AdminApp
     private function rPostRevoke(): Response
     {
         (new Previews($this->app))->revoke($this->req->input('token'));
-        return $this->done('builds', $this->tr('The preview link was revoked. It stops working right away.'));
+        return $this->done('share-links', $this->tr('The preview link was revoked. It stops working right away.'));
     }
 
     // ---------------------------------------------------------------- submissions
@@ -1776,8 +1777,14 @@ final class AdminApp
     {
         $builds = array_reverse(array_map('basename', glob($this->app->varDir . '/builds/before-*', GLOB_ONLYDIR) ?: []));
         $live = is_file($this->app->varDir . '/live.json') ? Fs::readJson($this->app->varDir . '/live.json') : null;
+        return $this->page($this->tr('Undo a publish'), 'builds', ['builds' => $builds, 'live' => $live]);
+    }
+
+    /** Pages → Shared links: the preview and live viewer links people made from the editor. */
+    private function rGetShareLinks(): Response
+    {
         $previews = array_filter((new Previews($this->app))->all(), fn ($p) => in_array($p['kind'], ['share', 'live'], true));
-        return $this->page($this->tr('Builds'), 'builds', ['builds' => $builds, 'live' => $live, 'previews' => $previews]);
+        return $this->page($this->tr('Shared preview links'), 'share-links', ['previews' => $previews]);
     }
 
     private function rPostRollback(): Response
