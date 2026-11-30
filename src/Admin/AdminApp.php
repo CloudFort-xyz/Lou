@@ -31,6 +31,7 @@ use Lou\Http\Response;
 use Lou\LouException;
 use Lou\Setup\Deployer;
 use Lou\Setup\DesignImport;
+use Lou\Setup\ThemeLibrary;
 use Lou\Setup\Updater;
 use Lou\Support\Fs;
 use Lou\Support\Git;
@@ -147,6 +148,9 @@ final class AdminApp
         'POST rebuild'        => 'admin',
         'GET theme'           => 'admin',
         'POST design-upload'  => 'admin',
+        'POST theme-preview'  => 'admin',
+        'POST theme-activate' => 'admin',
+        'POST theme-delete'   => 'admin',
         'GET users'           => 'admin',
         'GET user'            => 'admin',
         'POST user-invite'    => 'admin',
@@ -1633,7 +1637,7 @@ final class AdminApp
      * The site's theme (templates, styles, scripts, design images): what was last uploaded, whether an upload
      * is still waiting for review, and the upload form. Updating Lou itself stays on the Updates page.
      */
-    private function rGetTheme(): Response
+    private function rGetTheme(array $extra = []): Response
     {
         $last = $this->db->run("SELECT at, actor, detail FROM audit_log WHERE action = 'design-upload' ORDER BY id DESC LIMIT 1")->fetch() ?: null;
         if ($last) {
@@ -1644,7 +1648,11 @@ final class AdminApp
         $design = static fn (array $changed): int => count(array_filter($changed, static fn (string $p): bool =>
             (bool) preg_match('#^(templates|assets)/#', $p) && !str_starts_with($p, 'assets/uploads/')));
         $count = static fn (callable $f): int => count(array_filter($files, $f));
-        return $this->page($this->tr('Theme'), 'theme', [
+        $library = new ThemeLibrary($this->app);
+        return $this->page($this->tr('Theme'), 'theme', $extra + [
+            'themes'    => $library->all(),
+            'activeId'  => $library->activeId(),
+            'previewError' => null,
             'last'      => $last,
             'themeStaged'  => $design(Workspace::staging($this->app)->changedFiles()),
             'themeDrafted' => $design($this->draft()->changedFiles()),
@@ -1656,7 +1664,10 @@ final class AdminApp
         ]);
     }
 
-    /** A client site zip: its templates and assets go into the uploader's draft, then through Review. */
+    /**
+     * A client site zip: its design is kept in the theme library, and its templates and assets go into the
+     * uploader's draft (with the deploy rule: files changed on the server are kept), then through Review.
+     */
     private function rPostDesignUpload(): Response
     {
         $file = $this->req->files['site'] ?? null;
@@ -1664,27 +1675,74 @@ final class AdminApp
             throw new LouException($this->tr('Upload a site .zip'));
         }
         $name = mb_substr(basename(str_replace('\\', '/', (string) ($file['name'] ?? ''))), 0, 100) ?: 'a zip';
+        $library = new ThemeLibrary($this->app);
+        // the theme in use is kept too, so the library always has something to switch back to
+        $library->keepActive($this->tr('Earlier theme (saved automatically)'), $this->user());
+        $id = $library->addZip((string) $file['tmp_name'], $name, $this->user());
+        return $this->importDesign($library->siteDir($id), $name, false, 'design-upload', $this->req->input('review') === '1');
+    }
+
+    /** Switch to a stored theme: the design becomes exactly the theme's, in the draft, then through Review. */
+    private function rPostThemeActivate(): Response
+    {
+        $library = new ThemeLibrary($this->app);
+        $theme = $library->get($this->req->input('id'));
+        $library->keepActive($this->tr('Earlier theme (saved automatically)'), $this->user());
+        return $this->importDesign($library->siteDir($theme['id']), (string) $theme['name'], true, 'theme-activate', true);
+    }
+
+    /** Build (or rebuild) the preview of a stored theme on today's live content, then open it. */
+    private function rPostThemePreview(): Response
+    {
+        $theme = (new ThemeLibrary($this->app))->get($this->req->input('id'));
+        try {
+            $p = (new Previews($this->app))->stable('theme', 'theme:' . $theme['id'], $this->user());
+        } catch (LouException $e) {
+            return $this->rGetTheme(['previewError' => ['id' => $theme['id'], 'message' => $this->tr('Site content is invalid:'), 'errors' => $e->errors ?: [$e->getMessage()]]]);
+        }
+        // the button opens a new tab: it lands on the fresh preview itself
+        return Response::redirect(Previews::urlPrefix($this->app, $p['token']) . '/');
+    }
+
+    private function rPostThemeDelete(): Response
+    {
+        $library = new ThemeLibrary($this->app);
+        $theme = $library->get($this->req->input('id'));
+        if ($library->activeId() === $theme['id']) {
+            throw new LouException($this->tr('The theme in use cannot be deleted.'));
+        }
+        (new Previews($this->app))->revokeSource('theme:' . $theme['id']);
+        $library->delete($theme['id']);
+        $this->db->audit('admin', 'theme-delete', (string) $theme['name'], $this->user());
+        return $this->done('theme', $this->tr('Deleted the theme {name}.', ['name' => $theme['name']]));
+    }
+
+    /**
+     * Put a design into the admin's draft and, when asked and the draft held nothing else, straight on to staging
+     * so the reviewer gets a ready preview. Otherwise it waits in the draft, and the result page says why.
+     */
+    private function importDesign(string $from, string $name, bool $replace, string $action, bool $review): Response
+    {
         $draft = $this->draft();
         $draft->rebase();
         $hadDraft = $draft->hasChanges();
-        $r = (new DesignImport($this->app))->toDraft((string) $file['tmp_name'], $draft);
-        $this->db->audit('admin', 'design-upload', "$name: " . count($r['written']) . ' written, ' . count($r['deleted']) . ' deleted, '
+        $r = (new DesignImport($this->app))->fromDir($from, $draft, $replace);
+        $this->db->audit('admin', $action, "$name: " . count($r['written']) . ' written, ' . count($r['deleted']) . ' deleted, '
             . count($r['skipped']) . ' skipped, ' . count($r['rejected']) . ' rejected', $this->user());
-        $r += ['name' => $name, 'submitted' => false, 'held' => null, 'ready' => false];
+        $r += ['name' => $name, 'submitted' => false, 'held' => null, 'ready' => false, 'switched' => $replace];
         if (!$r['written'] && !$r['deleted']) {
             return $this->page($this->tr('Theme'), 'design-import', $r);
         }
-        // Straight to staging when asked and the draft held nothing else, so the reviewer gets a ready preview.
-        // Otherwise it waits in the draft, and the result page says why.
         $r['held'] = match (true) {
-            $this->req->input('review') !== '1' => null,
-            $hadDraft                           => 'draft',
-            (bool) $draft->conflicts()          => 'conflicts',
-            default                             => false,
+            !$review                   => null,
+            $hadDraft                  => 'draft',
+            (bool) $draft->conflicts() => 'conflicts',
+            default                    => false,
         };
         if ($r['held'] === false) {
             try {
-                $this->submitDraft($draft, $this->tr('Site design from {name}', ['name' => $name]), false, $ready);
+                $summary = $replace ? $this->tr('Switch to the theme {name}', ['name' => $name]) : $this->tr('Site design from {name}', ['name' => $name]);
+                $this->submitDraft($draft, $summary, false, $ready);
                 $r['submitted'] = true;
                 $r['ready'] = (bool) $ready;
             } catch (LouException $e) {
@@ -1694,9 +1752,10 @@ final class AdminApp
         }
         if (!$r['submitted']) {
             (new Previews($this->app))->rebuild('draft:' . $this->owner());
-        } elseif (!$r['skipped'] && !$r['rejected']) {
-            return $this->done('review', $this->tr('The new design from {name} is on staging ({changes}).', ['name' => $name,
-                'changes' => $this->tr('{n} change|{n} changes', ['n' => count($r['written']) + count($r['deleted'])])])
+        } elseif (!$r['skipped'] && !$r['rejected'] && !$r['replaced']) {
+            $vars = ['name' => $name, 'changes' => $this->tr('{n} change|{n} changes', ['n' => count($r['written']) + count($r['deleted'])])];
+            return $this->done('review', ($replace ? $this->tr('The switch to the theme {name} is on staging ({changes}).', $vars)
+                    : $this->tr('The new design from {name} is on staging ({changes}).', $vars))
                 . ($r['ready'] ? ' ' . $this->tr('Check the preview, then publish.') : ''));
         }
         return $this->page($this->tr('Theme'), 'design-import', $r);

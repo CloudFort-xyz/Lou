@@ -263,6 +263,20 @@ Deploy options:
   `var/deploy-design.json`) files that exist only on the server are kept,
   never deleted. `var/deploy-design.pending.json` holds what the
   import wrote until a publish makes it live (`DesignImport::confirm`).
+- **Theme library.** Every uploaded zip's design (templates/ and assets/
+  minus `assets/uploads/`) is kept in `var/themes/<id>/` with a
+  `theme.json` (`Setup\ThemeLibrary`); the same design is never stored
+  twice, and the design in use is kept before each upload or switch, so
+  there is always something to switch back to. The theme in use stays in
+  `site/templates` and `site/assets`. **Preview** builds the live content
+  with a stored theme at a secret link (Previews kind `theme`, source
+  `theme:<id>`, rebuilt with the other previews after a publish); a theme
+  missing a template the content uses fails with the list of pages.
+  **Use this theme** puts the design into the admin's draft as an exact
+  replacement (`DesignImport::fromDir(..., replace: true)`: files the theme
+  lacks are deleted, files changed on the server since the last deploy are
+  replaced and listed) and submits it to Review with the summary "Switch to
+  the theme <name>". Stored themes are not part of backups.
 - **Git (optional):** the server's Git clone is kept separate from the live
   install. `php lou deploy DIR` copies the code (`src/`, `stubs/`,
   `vendor-bundled/`, `lou`) into the install, seeds `site/` only when the

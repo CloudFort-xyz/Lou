@@ -295,3 +295,11 @@ ins{background:var(--ok-bg);color:#05603a;text-decoration:none;box-shadow:inset 
 .seo-tech dt{color:var(--muted)}.seo-tech dd{margin:0;overflow-wrap:anywhere}
 .engine-links{margin:.4rem 0 1.2rem;padding-left:1.2rem}.engine-links li{margin:.3rem 0}.engine-links .muted{display:block;font-size:13px}
 .settings-section h3{font-size:1rem;margin:1.4rem 0 .4rem}
+/* list tables that become stacked cards on narrow screens, with the actions wrapping under each row */
+@media(max-width:50rem){
+  .table-stack,.table-stack tbody,.table-stack tr,.table-stack td{display:block}
+  .table-stack{overflow:visible}
+  .table-stack thead{display:none}
+  .table-stack td.cell-actions{text-align:left;white-space:normal;width:auto;padding-top:0}
+  .table-stack .cell-actions>*{margin:.2rem .4rem .2rem 0}
+}
