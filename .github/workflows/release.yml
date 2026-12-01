@@ -68,4 +68,10 @@ jobs:
         run: |
           pre=""
           case "$VERSION" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* --title "Lou $VERSION" --generate-notes $pre
+          # The text comes from this version's section of CHANGELOG.md, or from the merged PRs when it has none.
+          if php lou release-notes --version="$VERSION" > release-notes.md; then
+            notes=(--notes-file release-notes.md)
+          else
+            notes=(--generate-notes)
+          fi
+          gh release create "$GITHUB_REF_NAME" dist/* --title "Lou $VERSION" "${notes[@]}" $pre

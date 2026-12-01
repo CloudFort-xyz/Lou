@@ -103,7 +103,8 @@ Stored themes live in `var/themes/`. Backups include them ("Stored themes" under
 ## For maintainers: publishing a release
 
 1. Once per project, run `php lou release-key`. It writes `src/Setup/release-key.pub` (commit it) and prints a secret key. Add that secret as the repository's Actions secret `LOU_SIGNING_KEY`. Keep no other copy, and never commit it.
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`. The **Release** workflow runs the tests, builds `lou-0.2.0.zip` with the version taken from the tag, signs it and attaches it, with a `.sha256` file, to a new GitHub release.
+2. Add a `## 0.2.0` section to `CHANGELOG.md` and set `App::VERSION` in `src/App.php` to `0.2.0` (a test checks that the changelog has a section for that version). Merge that to main.
+3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`. The **Release** workflow runs the tests, builds `lou-0.2.0.zip` with the version taken from the tag, signs it and attaches it, with a `.sha256` file, to a new GitHub release. The release text is the version's `CHANGELOG.md` section (`php lou release-notes --version=0.2.0` prints it), or the list of merged pull requests when there is none.
 
 **Following main (pre-release).** To try changes before they are released, add `'update_channel' => 'main'` to `.env.php`. Admin → Updates and `php lou update` then look at the `latest-main` pre-release instead of the latest release. CI rebuilds it on every push to main (`.github/workflows/main-build.yml`) and signs it with the same release key, so the signature check still applies. Main builds are numbered `<next version>-main.<UTC build time>`, for example `0.2.0-main.20261126101500`, and the newest build time wins. Remove the line to go back to releases: the next release sorts above every main build before it, so it shows up as the update. Like the unsigned switch, this lives in `.env.php` so only someone with FTP or SSH access can turn it on.
 

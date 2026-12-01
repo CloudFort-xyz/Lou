@@ -659,3 +659,20 @@ test('update: admins get a daily background check (at most once a day, failures 
     check(!str_contains($page, 'data-update-check') && !str_contains($page, '?r=updates'), 'editors: no check, no Updates');
     check($editor->handle(admin_req('POST', 'update-auto'))->status === 403, 'admins only');
 });
+
+test('release: notes come from this version\'s CHANGELOG.md section, which every release has', function () {
+    $log = "# Changelog\n\nIntro.\n\n## 1.2.0\n\n### New\n\n- Thing\n\n## [1.1.0] - 2026-01-01\n\n- Old\n\n## 1.0.0\n";
+    check(Release::notes($log, '1.2.0') === "### New\n\n- Thing\n", 'the section up to the next version');
+    check(Release::notes($log, '1.1.0') === "- Old\n", 'a [version] heading with a date');
+    check(Release::notes($log, '1.0.0') === null, 'an empty section is no notes');
+    check(Release::notes($log, '1.2') === null && Release::notes($log, '1.2.0.1') === null, 'only the exact version');
+    check(Release::notes($log, '9.9.9') === null, 'no section');
+    $root = dirname(__DIR__, 2);
+    if (!str_contains(App::VERSION, '-')) {
+        check(Release::notes((string) file_get_contents("$root/CHANGELOG.md"), App::VERSION) !== null, 'CHANGELOG.md has a section for ' . App::VERSION);
+    }
+    $zip = new ZipArchive();
+    $zip->open(release_zip('1.2.4'));
+    check($zip->locateName('lou/CHANGELOG.md') !== false, 'the zip ships the changelog');
+    $zip->close();
+});

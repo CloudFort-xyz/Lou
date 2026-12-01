@@ -329,6 +329,16 @@ try {
             echo "Release written: $file" . ($key ? ' (signed)' : ' (not signed)') . "\n";
             break;
 
+        case 'release-notes':
+            // Print this version's section of CHANGELOG.md (the release workflow uses it as the GitHub release text).
+            $version = is_string($opt['version'] ?? null) ? $opt['version'] : App::VERSION;
+            $notes = Release::notes((string) @file_get_contents(__DIR__ . '/CHANGELOG.md'), $version);
+            if ($notes === null) {
+                throw new LouException("CHANGELOG.md has no section for $version");
+            }
+            echo $notes;
+            break;
+
         case 'release-key':
             if (is_file(Release::KEY_FILE) && !isset($opt['force'])) {
                 throw new LouException(Release::KEY_FILE . ' already exists. Replacing it means installs only accept releases signed with the new key (--force).');
@@ -419,6 +429,7 @@ try {
               release [--version=X] [--out=DIR] [--unsigned]
                                               Build lou-<version>.zip for installing without Git (signed when
                                               LOU_SIGNING_KEY is set)
+              release-notes [--version=X]     Print that version's section of CHANGELOG.md
               release-key                     Create the release signing key pair (once per project)
               version                         Show the version
 

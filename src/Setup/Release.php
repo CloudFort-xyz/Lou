@@ -38,6 +38,35 @@ final class Release
     }
 
     /**
+     * The release notes for $version from a CHANGELOG.md: the text under its "## <version>" heading,
+     * up to the next "## " heading. Null when the changelog has no section for that version.
+     */
+    public static function notes(string $changelog, string $version): ?string
+    {
+        $lines = preg_split('/\R/', $changelog) ?: [];
+        $out = null;
+        foreach ($lines as $line) {
+            if (str_starts_with($line, '## ')) {
+                if ($out !== null) {
+                    break;
+                }
+                if (preg_match('/^## \[?v?' . preg_quote($version, '/') . '\]?(\s|$)/', $line)) {
+                    $out = [];
+                }
+                continue;
+            }
+            if ($out !== null) {
+                $out[] = $line;
+            }
+        }
+        if ($out === null) {
+            return null;
+        }
+        $text = trim(implode("\n", $out));
+        return $text === '' ? null : $text . "\n";
+    }
+
+    /**
      * Writes lou-<version>.zip (+ .sha256) into $outDir and returns the zip's path.
      * @param string|null $version   overrides App::VERSION in the packaged src/App.php (the release workflow passes the tag)
      * @param string|null $secretKey base64 Ed25519 secret key (sodium_crypto_sign_keypair format) to sign with
@@ -80,7 +109,7 @@ final class Release
         foreach (['index.php', 'install.php'] as $f) {
             $files["public/$f"] = (string) file_get_contents(__DIR__ . "/stubs/$f");
         }
-        foreach (['README.md', 'docs/install.md'] as $doc) {
+        foreach (['README.md', 'CHANGELOG.md', 'docs/install.md'] as $doc) {
             if (is_file("$src/$doc")) {
                 $files[basename($doc) === 'install.md' ? 'INSTALL.md' : $doc] = (string) file_get_contents("$src/$doc");
             }
