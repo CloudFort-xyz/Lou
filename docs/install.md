@@ -42,7 +42,7 @@ The installer page first checks the server: PHP version, extensions and writable
 Then fill in:
 
 - **Setup key.** Anyone could open the installer before you, so it asks for a key that only someone with access to the files can read. Open `lou/var/install-key.txt` with FTP or the file manager and copy it.
-- **Site address**, such as `https://www.example.hu`.
+- **Site address**, such as `https://www.example.com`.
 - **Start from**: the example starter site, or **Upload a site .zip**. That can be either of these:
   - a Lou backup (from **Admin → Backups** or `php lou backup`), which moves a site together with its form submissions;
   - any zip with a `site/` folder in it, for example GitHub's **Code → Download ZIP** of a client site repository.
@@ -53,7 +53,9 @@ Then fill in:
 
 ## 4. Afterwards
 
-- Log in at `https://your-domain/_app/admin.php`.
+- Log in at `https://your-domain/_app/admin.php`. **Settings → General → Admin folder** can rename `_app`.
+- Under **Users**, invite the other people who edit the site, and consider turning on **Require two-step login for everyone** under **Settings → Security**.
+- To let an assistant work on the site, give it the bridge address `https://your-domain/_app/mcp.php` (see **Users → AI assistants**).
 - Add cron jobs if the host has them (use the full PHP path, see `docs/deploy-cpanel.md`):
 
   ```
