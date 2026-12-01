@@ -25,7 +25,7 @@ This guide sets Lou up on cPanel shared hosting with **Git Version Control**, us
 ## 1. PHP
 
 1. **MultiPHP Manager**: set the domain to **PHP 8.3** (`ea-php83`) or newer.
-2. **Extensions**: you need `pdo_sqlite`, `gd` (with WebP), `curl`, `mbstring`, `zip`, `dom` and `openssl`. `intl` and `exif` are recommended. On EasyApache they're usually already on. On CloudLinux, enable them under **Select PHP Version**.
+2. **Extensions**: you need `pdo_sqlite`, `gd` (with WebP), `curl`, `mbstring`, `zip`, `dom` and `openssl`. `sodium` (for checking updates), `intl` and `exif` are recommended. On EasyApache they're usually already on. On CloudLinux, enable them under **Select PHP Version**.
 3. On the command line, `php` is often an older system PHP, so **always use the full path**. To save typing, add an alias:
 
    ```sh
@@ -37,29 +37,28 @@ This guide sets Lou up on cPanel shared hosting with **Git Version Control**, us
 
 ## 2. Clone the repository
 
-The repository is private, so cPanel needs a read-only deploy key.
+The Lou repository is public, so cPanel can clone it over HTTPS without a key. In cPanel, open **Git Version Control → Create**:
 
-1. In SSH or the Terminal:
+- Clone URL: `https://github.com/CloudFort-xyz/Lou.git`
+- Repository path: `repositories/lou`. Don't use `lou` or anything inside `public_html`.
+- Repository name: `Lou`
 
-   ```sh
-   ssh-keygen -t ed25519 -f ~/.ssh/lou_deploy -N "" -C "cpanel deploy"
-   cat >> ~/.ssh/config <<'EOF'
-   Host github.com
-     IdentityFile ~/.ssh/lou_deploy
-     IdentitiesOnly yes
-   EOF
-   chmod 600 ~/.ssh/config
-   cat ~/.ssh/lou_deploy.pub
-   ```
+To deploy a branch other than `main`, check it out under **Manage → Basic Information → Checked-Out Branch**.
 
-2. On GitHub, open the repository and go to **Settings → Deploy keys → Add deploy key**. Paste the public key and leave write access off.
-3. Run `ssh -T git@github.com` once to accept GitHub's host key.
-4. In cPanel, open **Git Version Control → Create**:
-   - Clone URL: `git@github.com:CloudFort-xyz/Lou.git`
-   - Repository path: `repositories/lou`. Don't use `lou` or anything inside `public_html`.
-   - Repository name: `Lou`
-
-   To deploy a client branch, check it out under **Manage → Basic Information → Checked-Out Branch**.
+> **Cloning a private repository** (your own fork, or a client site repository, see below) needs a read-only deploy key:
+>
+> ```sh
+> ssh-keygen -t ed25519 -f ~/.ssh/lou_deploy -N "" -C "cpanel deploy"
+> cat >> ~/.ssh/config <<'EOF'
+> Host github.com
+>   IdentityFile ~/.ssh/lou_deploy
+>   IdentitiesOnly yes
+> EOF
+> chmod 600 ~/.ssh/config
+> cat ~/.ssh/lou_deploy.pub
+> ```
+>
+> On GitHub, open that repository's **Settings → Deploy keys → Add deploy key**, paste the public key and leave write access off. Run `ssh -T git@github.com` once to accept GitHub's host key, then clone with the `git@github.com:…` address.
 
 ### Installing somewhere else, or several sites
 
@@ -67,7 +66,7 @@ Some hosts give each domain its own folder, for example `~/domains/lou.example.c
 
 ```sh
 echo ~/domains/lou.example.com >> ~/.lou-target
-echo ~/domains/client-b.hu     >> ~/.lou-target
+echo ~/domains/example.org      >> ~/.lou-target
 ```
 
 A deploy without a folder argument (which is what `.cpanel.yml` runs) installs into every folder listed, or into `~/lou` when the file is missing. Every site runs the same Lou code, and each keeps its own `site/`, `var/` and `.env.php`. If one site fails, the others still deploy, and the output names the one that failed. To add a site, create its domain with the document root `<folder>/public`, add the folder to the file, and deploy. The first deploy seeds the new site.
@@ -126,13 +125,13 @@ cd ~/lou
 cp .env.example.php .env.php && chmod 600 .env.php
 nano .env.php            # API keys, captcha secrets (if any)
 php lou check            # should end with "All required pieces are there"
-php lou user add bence --role=admin
+php lou user add admin --role=admin
 php lou build
 ```
 
-Then open `https://client-domain.hu/_lou/admin.php` and set the site address under **Settings**. It's used for the sitemap, language links, preview links and the bridge URL. Until you set it, the admin shows a red banner, and `php lou check` reports it as FAIL.
+Then open `https://example.com/_lou/admin.php` and set the site address under **Settings → General**. It's used for the sitemap, language links, preview links and the bridge URL. Until you set it, the admin shows a red banner, and `php lou check` reports it as FAIL. The same page can rename the admin folder (`_lou`) to something less obvious.
 
-On the same screen, under **Email**, choose **Send with SMTP** and enter the sender address and the SMTP login (cPanel → Email Accounts → Connect Devices shows the server, port and user). Then use **Send test email**. Until SMTP is set up, form emails only go to `var/mail.log`.
+Under **Settings → Email**, choose **Send with SMTP** and enter the sender address and the SMTP login (cPanel → Email Accounts → Connect Devices shows the server, port and user). Then use **Send test email**. Until SMTP is set up, form emails only go to `var/mail.log`.
 
 ## 6. Cron jobs
 
@@ -149,7 +148,7 @@ Copy backups off the server from time to time. **Admin → Backups** can downloa
 
 ## Updating Lou
 
-Push to GitHub, then in cPanel open **Git Version Control → Manage → Pull or Deploy**. Click **Update from Remote**, reload the page, then click **Deploy HEAD Commit**. The code is replaced and the sites are rebuilt. Content isn't touched.
+Merge to the checked-out branch on GitHub (or wait for a release), then in cPanel open **Git Version Control → Manage → Pull or Deploy**. Click **Update from Remote**, reload the page, then click **Deploy HEAD Commit**. The code is replaced and the sites are rebuilt. Content isn't touched.
 
 ### Automatic deploys (optional)
 

@@ -1,6 +1,7 @@
 # Lou: specification
 
-Status: draft v0.2 (2026-11-25)
+Status: describes Lou 0.3 (2026-11-30). The code is public on GitHub at
+[CloudFort-xyz/Lou](https://github.com/CloudFort-xyz/Lou).
 
 ## 1. What Lou is
 
@@ -49,7 +50,8 @@ lou/                      ← repository / install root (NOT web-accessible)
 ├── vendor-bundled/       ← bundled single libraries (PHPMailer), no Composer needed
 ├── stubs/                ← files copied verbatim into every build
 │   ├── .htaccess         ← security headers, caching, PHP lockdown (+ generated redirects)
-│   └── _lou/             ← endpoint stubs: submit.php, admin/, mcp.php, oauth.php, preview.php
+│   └── _lou/             ← the endpoint folder (see 7): submit.php, admin.php, mcp.php, oauth.php,
+│                           forms.js, the admin's and editor's CSS/JS, its own .htaccess
 ├── site/                 ← THE SITE (what clients and LLMs change)
 │   ├── config.php        ← site settings, languages, forms (no secrets)
 │   ├── menu.json         ← menu structure (page ids only)
@@ -62,12 +64,20 @@ lou/                      ← repository / install root (NOT web-accessible)
 │   ├── templates/        ← plain PHP templates + partials
 │   └── assets/           ← css, js, images, fonts
 ├── var/                  ← runtime data (gitignored)
-│   ├── lou.sqlite        ← submissions, subscribers, rate limits, audit log, changesets
-│   ├── staging/          ← staging copy of site/ for LLM changes
-│   ├── previews/         ← preview builds, one per token
+│   ├── lou.sqlite        ← submissions, subscribers, rate limits, audit log, OAuth clients/grants
+│   ├── settings.json     ← server settings an assistant can't change: site address, endpoint_dir,
+│   │                       csp, require_2fa, indexnow, admin language
+│   ├── secrets.json      ← SMTP settings saved in the admin (0600)
+│   ├── users.json        ← admin users: password hashes, roles, 2FA, preferences (0600)
+│   ├── tokens.json       ← bridge token hashes
+│   ├── drafts/<owner>/   ← each person's and assistant's draft of site/
+│   ├── staging/          ← the shared next version of site/, waiting for review
+│   ├── history/<id>/     ← before/after copies of every file each publish changed
+│   ├── undo/             ← the editor's undo/redo steps
+│   ├── themes/<id>/      ← stored themes (theme library)
 │   ├── builds/           ← build history + URL manifests, for rollback and redirects
 │   └── backups/          ← single-file backups (scheduled + manual)
-├── .env.php              ← secrets: SMTP, API keys, captcha keys (gitignored)
+├── .env.php              ← secrets: API keys, captcha secrets, webhook URLs, update switches (gitignored)
 └── public/               ← BUILD OUTPUT = web root (gitignored)
 ```
 
@@ -277,7 +287,7 @@ Deploy options:
   lacks are deleted, files changed on the server since the last deploy are
   replaced and listed) and submits it to Review with the summary "Switch to
   the theme <name>". Stored themes are a backup part of their own
-  (`themes`, see 8.1).
+  (`themes`, see 8.2).
 - **Git (optional):** the server's Git clone is kept separate from the live
   install. `php lou deploy DIR` copies the code (`src/`, `stubs/`,
   `vendor-bundled/`, `lou`) into the install, seeds `site/` only when the
@@ -408,8 +418,8 @@ outside service is called.
 **The endpoint folder.** `_lou/` in this document stands for the endpoint
 folder, set by `endpoint_dir` in `var/settings.json` (a server setting only;
 `site/config.php` can't change it). The web installer gives new installs the
-neutral `_app`; installs without the setting keep `_lou`. Admin → Settings →
-Admin folder moves it (rebuild, new preview links, redirect to the new admin).
+neutral `_app`; installs without the setting keep `_lou`. Settings → General
+→ Admin folder moves it (rebuild, new preview links, redirect to the new admin).
 Pages may not live inside it. The public site doesn't name Lou: no generator
 tag, no `data-lou-*` or `lou-*` names in built pages or `forms.js`, neutral
 session cookie (`__Host-sid`) and bearer realm. Form hooks are `data-form`,
@@ -422,10 +432,10 @@ login page itself, the bridge's tool names (`?openapi` is public), and the
 `lou_` prefix of bridge tokens (secret anyway).
 
 All visitor-facing interaction goes through **one endpoint**,
-`/_lou/submit.php`. The admin (`/_lou/admin/`), the LLM bridge
-(`/_lou/mcp.php`) and the preview passthrough (`/_lou/preview.php`) stay
-separate, because they have different auth and very different risk
-profiles.
+`/_lou/submit.php`. The admin (`/_lou/admin.php`), the LLM bridge
+(`/_lou/mcp.php`) and its sign-in server (`/_lou/oauth.php`) stay separate,
+because they have different auth and very different risk profiles.
+Previews are static files under `/_lou/p/`, so they need no endpoint.
 
 Why one endpoint for the site:
 - There's one place to harden: CSRF and origin checks, rate limiting,
@@ -452,15 +462,15 @@ definition up. Unknown ids are rejected.
     'captcha' => 'turnstile',            // or 'recaptcha', or null
     'actions' => [
       ['store'],                         // always first: saved even if email fails
-      ['email', 'to' => 'info@client.hu', 'template' => 'contact'],
-      ['webhook', 'url_env' => 'ZAPIER_CONTACT_URL'],
+      ['email', 'to' => ['info@example.com'], 'subject' => '[{site}] New message: {name}'],
+      ['webhook', 'webhook' => 'zapier_contact'],   // URL under webhooks in .env.php
     ],
     'success' => ['page' => 'thank-you'],   // page id: redirect target without JS
   ],
   'newsletter' => [
     'fields'  => ['email' => 'required|email', 'consent' => 'accepted'],
     'captcha' => null,
-    'actions' => [['store'], ['subscribe', 'provider' => 'mailerlite', 'list' => '…']],
+    'actions' => [['store'], ['subscribe', 'provider' => 'mailerlite', 'group' => '…']],
   ],
 ],
 ```
@@ -471,7 +481,7 @@ definition up. Unknown ids are rejected.
   and the admin shows the failure.
 - **Routing:** an `email` action can pick its recipients from a field, e.g.
   a topic dropdown: `'to_by' => ['field' => 'topic', 'map' => ['job' =>
-  'hr@client.hu']]`. Values not in the map fall back to `to`. Validate the
+  'hr@example.com']]`. Values not in the map fall back to `to`. Validate the
   field with `in:…` so only known values are accepted.
 - **Spam protection** applies to every form: a honeypot field (bots get a
   fake success), a minimum fill time, a per-visitor plus per-form rate limit
@@ -524,6 +534,30 @@ expiry).
   builds/rollback, backups, deleting submissions). Assistant tokens are not
   users: they work in their own draft like a contributor and never publish;
   each token records which admin created it.
+- **Admin menu.** A side menu whose sections open to list their sub-pages,
+  and show them in a flyout on hover or keyboard focus (CSS only). The menu
+  is one list in `src/Admin/views/_menu.php`; items carry the lowest role
+  that sees them.
+  - Dashboard: Home, Updates (admins; Lou itself, see 6)
+  - Pages: All pages, Site details, Shared links
+  - Review (with the number of staged changes)
+  - History: Changes, Undo a publish
+  - Submissions, Subscribers
+  - Users: All users, AI assistants
+  - Theme (design zip upload and the theme library, see 6)
+  - Backups: All backups, Create backup, Restore a backup
+  - Settings: General (site address, admin language, admin folder), Email,
+    Search engines (6.2), Redirects (6.1), Custom code, Security
+  - Profile
+- **Updates.** Admins check for and install Lou updates under Dashboard →
+  Updates (see 6). When an admin opens the admin and no check ran in the
+  last 24 hours, `admin.js` asks for one in the background
+  (`var/update-check.json`), so no page waits for GitHub and there is no
+  cron; a new version shows as a badge on Dashboard and Updates.
+- **Email** (Settings → Email, admins): sender, "write to a log file" or
+  SMTP, and a test email. The SMTP password goes into `var/secrets.json`
+  and is never shown again. SMTP settings in `.env.php` still work until
+  the admin values are saved.
 - **Users page.** A list (name, email, role, last login, invited) and an
   invite form; each user has an edit page (role, email, send a new invite or
   a password reset link, sign out everywhere, remove, and their recent audit
@@ -562,7 +596,9 @@ expiry).
     assistant's draft can't turn it off; they must have it on themselves
     first): people without it can only set it up. Admins reset it for a lost
     phone (also `php lou user 2fa-reset NAME`), which signs the user out.
-- **AI assistants** are a tab of the Users section (People | AI assistants).
+- **AI assistants** are a sub-page of Users (Users → AI assistants): bridge
+  tokens with ready-to-paste connection snippets, signed-in apps (OAuth
+  grants, see 9) and app credentials.
 - Sessions are hardened: their own save path in
   `var/sessions`, strict mode, a `__Host-` cookie with Secure, HttpOnly and
   SameSite=Lax (Strict would sign people out when they open an admin link
@@ -737,14 +773,21 @@ your draft ──submit──▶ staging (shared) ──publish──▶ site/ �
   created automatically (6.1).
 - Image upload checks the MIME type, re-encodes through GD (which strips
   EXIF and payloads), and generates responsive sizes and WebP.
-- Other screens: form submissions, subscribers, pending LLM changesets
-  (diff + preview + approve/reject), build history and rollback.
+- **Undo a publish** (History → Undo a publish, admins only, the old Builds
+  page): every live build is kept in `var/builds/`, and rolling back swaps an
+  earlier build in at once. Content isn't changed, so the next publish builds
+  from it again. To bring old content back, use History → Changes instead.
+- **Shared links** (Pages → Shared links, admins only): every shareable
+  preview and live viewer link that hasn't expired, who made it, and Revoke.
+- **Submissions and subscribers** (editors and admins): the stored form
+  entries with the result of each action, CSV export, and deleting (admins).
+  Failed actions are re-run by `php lou retry` (cron).
 
-## 8.1 Backups
+### 8.2 Backups
 
 There's a **single-file backup and restore** of everything that makes up the site.
 
-- **Create:** `php lou backup` or the admin's "Download backup" button
+- **Create:** `php lou backup` or Backups → Create backup in the admin
   produces one `lou-backup-<site>-<date>.zip` containing:
   - `site/` (content in all languages, templates, assets and uploaded
     images, menu, redirects, config)
@@ -947,7 +990,19 @@ without approval.
 - `.htaccess` sets a strict CSP, HSTS, `X-Content-Type-Options`,
   `Referrer-Policy` and `Permissions-Policy`, and gives assets long cache
   lifetimes with hashed file names.
+- The live CSP can be strict (default), report-only or off (Settings →
+  Security); custom code widens it only by the hashes and sources it needs.
+  The admin folder and previews always keep their own strict policy.
 - Secrets live outside the web root: `.env.php`, plus `var/secrets.json` (0600) for the SMTP settings saved in the admin. Passwords are never echoed back.
+- Admin logins: hashed passwords, rate limits, invites instead of
+  admin-set passwords, optional or required two-step login (8). Assistants
+  sign in with OAuth 2.1 + PKCE or use revocable bridge tokens (9), and
+  never publish.
+- Updates are verified against `release.json` and its Ed25519 signature
+  before any file is replaced (6).
+- Settings that would weaken security (`csp`, `require_2fa`, `endpoint_dir`,
+  unsigned updates, the update channel) live in `var/settings.json` or
+  `.env.php`, never in `site/`, so an assistant's draft can't change them.
 - Every write path (editor, bridge, forms) is authenticated or
   rate-limited, validated and logged.
 - Preview tokens are 128-bit random, expire, can be revoked, and are sent
@@ -955,27 +1010,42 @@ without approval.
 
 ## 11. Requirements
 
-- PHP 8.3+ with `pdo_sqlite`, `curl`, `gd`, `mbstring`, `openssl`.
+- PHP 8.3+ with `pdo_sqlite`, `gd` (with WebP), `curl`, `mbstring`, `zip`,
+  `dom` and `openssl`. Recommended: `sodium` (checks the signature of
+  updates; in PHP by default), `intl` and `exif`. `php lou check` and the
+  web installer list what's missing.
 - Apache with `.htaccess` (or the equivalent nginx rules, documented).
 - Write access to `var/` and to the parent of `public/`, for the atomic swap.
 
-## 12. Milestones
+## 12. Status and roadmap
 
-1. **Spec and skeleton** (this PR, then the skeleton): the builder,
-   View/templates, multilingual routing, redirects, an example site in two
-   languages, the CLI, smoke tests and CI.
-2. **Forms and integrations:** contact form, SQLite, SMTP, newsletter
-   adapters, captcha, and the first real client site.
-3. **Admin and inline editor:** auth, field editing, image pipeline,
-   submissions view, publish and rollback, backups (the CLI backup and
-   restore can ship earlier, with the skeleton).
-4. **LLM bridge:** MCP endpoint, staging, previews, approve/reject, optional
-   Git commits, REST fallback.
+Built (0.3):
+
+- The static builder, `$v` templates, languages, automatic redirects
+  (with CSV/Excel import and export), the CLI and CI.
+- Forms: one submit endpoint, SQLite, SMTP via PHPMailer, Mailchimp,
+  MailerLite and webhook newsletter sign-ups, spam protection and captcha.
+- Admin: inline editor with undo/redo, drafts, staging, Review, History with
+  undo, rollback, Site details, repeatable pages, users with roles, invites
+  and two-step login, profiles and admin languages (English, Hungarian).
+- LLM bridge: MCP and REST, OAuth 2.1 sign-in and bridge tokens, history
+  tools, the template allowlist.
+- Theme page and theme library, custom head/body code, the Security page
+  (CSP), search engine tags and checks, IndexNow, backups made of parts.
+- Install and updates without Git: release zip, web installer, signed
+  updates with a daily check, and an opt-in `main` update channel.
+
+Planned or under consideration:
+
+- More mail transports (Amazon SES, SendGrid).
+- Collaborative editing.
+- Search engine extras (6.2, "Later").
+- Publishing the static build to static hosts (GitHub Pages, GitLab Pages
+  and similar).
 
 ## 13. Open questions
 
-- Which languages does the first client need, and which one is the default?
-- Should the default language live at `/` or at `/<lang>/` too?
-- Translation workflow: should the admin show the languages side by side? Could an LLM
-  draft missing translations into staging?
-- Git commit identity and push target on the server (deploy key?).
+- Translation workflow: should the admin show the languages side by side?
+  Could an assistant draft missing translations into staging?
+- Git commit identity and push target for installs that commit `site/` on
+  publish.
