@@ -641,9 +641,10 @@ expiry).
   `'unsafe-inline'`, `'unsafe-eval'` and `'wasm-unsafe-eval'` are accepted, on
   save, in the bridge and again in the build. The page warns about what the
   CSP blocks whatever is allowed (inline event handlers, `style=`
-  attributes, `javascript:` links). Assistants may edit `code.json` through
-  the bridge (they can already edit templates); it still needs a human
-  publish.
+  attributes, `javascript:` links). `code.json` is read-only for assistants:
+  the bridge lets them read it but refuses `write_site_file` and
+  `delete_site_file` on it, and `submit_for_review` leaves out any change to
+  it, because editors can connect assistants and publish their work.
   Previews leave the code out, and the editor, Review and the Custom code
   page say so whenever there is custom code.
 - **Security** (admins only): the live site's CSP mode, a server setting
@@ -968,6 +969,7 @@ without approval.
   ASCII, with no dotfiles and no `..`. PHP is only allowed in `templates/`
   and `config.php`. Text files only (php, json, css, js, svg, txt, md,
   html), images via `upload_site_image`. Max 512 KB per file, valid UTF-8.
+  `code.json` (custom code) can be read but never written or deleted.
 - **Template PHP is checked against an allowlist** (tokenizer based, not a
   deny-list), because it runs at build time on the server. Allowed: `$v->…`
   calls, plain variables, loops and conditions, and a list of pure string,

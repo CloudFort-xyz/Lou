@@ -35,7 +35,7 @@ final class Tools
             self::def('describe_site', 'Start here. Explains how this site is built (content model, templates, helpers, rules), lists languages, pages, templates and forms, and shows your draft and what is on staging.', []),
             self::def('list_site_files', 'List files of the site as you see it (your draft, which includes everything on staging).', ['prefix' => ['type' => 'string', 'description' => 'Optional folder, e.g. templates or content/pages/about']]),
             self::def('read_site_file', 'Read a text file of the site as you see it (your draft).', ['path' => $path], ['path']),
-            self::def('write_site_file', 'Create or replace a text file in your draft. PHP is checked against the template rules; JSON must be valid.', ['path' => $path, 'content' => ['type' => 'string', 'description' => 'Full new file content (UTF-8)']], ['path', 'content']),
+            self::def('write_site_file', 'Create or replace a text file in your draft. PHP is checked against the template rules; JSON must be valid. code.json (custom code) is read-only.', ['path' => $path, 'content' => ['type' => 'string', 'description' => 'Full new file content (UTF-8)']], ['path', 'content']),
             self::def('delete_site_file', 'Delete a file from your draft (e.g. a page language file or an unused template).', ['path' => $path], ['path']),
             self::def('upload_site_image', 'Add an image to your draft (it is re-encoded to WebP and resized). Returns the src to use in content JSON.', ['filename' => ['type' => 'string'], 'data_base64' => ['type' => 'string', 'description' => 'JPEG, PNG, GIF or WebP, base64-encoded']], ['filename', 'data_base64']),
             self::def('build_preview', 'Build your draft into a private preview. Returns the preview URL, build warnings, search engine suggestions (seo), and the URLs that will redirect once published. Fix any errors it reports.', []),
@@ -225,12 +225,14 @@ final class Tools
 
     private function write(Workspace $s, string $path, string $content): string
     {
+        PathPolicy::checkAssistantWrite(PathPolicy::normalise($path));
         $s->write($path, $content);
         return "Saved $path to your draft. Call build_preview to check the result.";
     }
 
     private function delete(Workspace $s, string $path): string
     {
+        PathPolicy::checkAssistantWrite(PathPolicy::normalise($path));
         $s->delete($path);
         return "Deleted $path from your draft.";
     }
@@ -292,6 +294,14 @@ final class Tools
         if (trim($summary) === '') {
             throw new LouException('Write a short summary for the reviewer');
         }
+        // a draft started before custom code became read-only for assistants may still change it: never submit that
+        $blocked = array_values(array_intersect($s->changedFiles(), PathPolicy::ASSISTANT_READ_ONLY));
+        if ($blocked) {
+            $s->revert($blocked);
+            if (!$s->hasChanges()) {
+                throw new LouException('Your draft only changed files assistants may not change (' . implode(', ', $blocked) . '). Those changes were undone; there is nothing to submit.');
+            }
+        }
         $conflicts = $s->conflicts();
         if ($conflicts) {
             throw new LouException('Someone else changed these files on staging since you started. Read them again (read_site_file), '
@@ -307,7 +317,8 @@ final class Tools
         $previews->rebuild(null, $p ? [$p['token']] : []);
         return ['ok' => true, 'submitted' => $files, 'review_url' => $base . $this->app->endpoint('admin.php') . '?r=review',
             'preview_url' => $p ? rtrim($base, '/') . Previews::urlPrefix($this->app, $p['token']) . '/' : null,
-            'note' => 'Your changes are on staging. Ask the user to open the review page, check the preview and publish.'];
+            'note' => 'Your changes are on staging. Ask the user to open the review page, check the preview and publish.'
+                . ($blocked ? ' Your changes to ' . implode(', ', $blocked) . ' were left out: assistants may not change custom code.' : '')];
     }
 
     private function discard(Workspace $s): string
@@ -372,7 +383,8 @@ final class Tools
         - config.php                 : site settings and form definitions (no secrets)
         - redirects.json             : managed automatically when slugs change; add manual entries if needed
         - code.json                  : admin code for the live site, {"head": html, "body": html, "csp": {"connect-src": ["https://…"]}};
-                                       head/body go before </head> and </body> (analytics, tag managers). Only change it when asked.
+                                       head/body go before </head> and </body> (analytics, tag managers). Read-only for you:
+                                       only an administrator can change it, in the admin under Settings → Custom code.
 
         ## Template helper $v (output is escaped unless noted)
         $v->layout('layout'), $v->content(), $v->partial('name', [vars])

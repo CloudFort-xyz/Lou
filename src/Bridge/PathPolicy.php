@@ -45,6 +45,20 @@ final class PathPolicy
         }
     }
 
+    /**
+     * Files assistants may read but never write or delete. Custom code runs for every visitor and widens the CSP,
+     * and only admins may change it in the admin; assistants can be connected (and their work published) by editors.
+     */
+    public const ASSISTANT_READ_ONLY = [CustomCode::FILE];
+
+    /** Extra rule for the bridge on top of checkWrite(): refuses the files in ASSISTANT_READ_ONLY. */
+    public static function checkAssistantWrite(string $path): void
+    {
+        if (in_array($path, self::ASSISTANT_READ_ONLY, true)) {
+            throw new LouException("$path (custom code) is read-only for assistants. An administrator can change it in the admin under Settings → Custom code.");
+        }
+    }
+
     public static function isBinary(string $path): bool
     {
         return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::BINARY_EXT, true);

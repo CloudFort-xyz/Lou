@@ -76,7 +76,7 @@ test('custom code: CSP sources are checked, so nothing can break out of the .hta
     } catch (LouException $e) {
         contains($e->getMessage(), 'https://x.com";');
     }
-    // a hand-edited (or assistant-written) code.json is checked too, and the build re-checks every source
+    // a hand-edited code.json (or one from a backup or design zip) is checked too, and the build re-checks every source
     check(PathPolicy::checkContent('code.json', '{"head": "", "csp": {"script-src": ["x.com\" always"]}}') !== [], 'bridge rejects it');
     check(PathPolicy::checkContent('code.json', '{"head": "<body>x", "csp": {}}') !== [], 'no <body> in the snippet');
     check(PathPolicy::checkContent('code.json', '{"head": "", "csp": {"default-src": ["*"]}}') !== [], 'only known directives');
