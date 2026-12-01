@@ -8,6 +8,10 @@ A static-first CMS for simple websites, in plain PHP 8.3. There's no framework, 
 
 See [docs/SPEC.md](docs/SPEC.md) for the full design.
 
+![The admin dashboard](docs/screenshots/dashboard.png)
+
+More screenshots are in [docs/screenshots](docs/screenshots): Review, redirects import, custom code, security and the mobile menu.
+
 ## What's in it
 
 - **Static builder.** Pages in every configured language, pretty URLs, automatic 301 redirects when a page moves, `sitemap.xml`, and atomic swaps so visitors never see a half-built site.
