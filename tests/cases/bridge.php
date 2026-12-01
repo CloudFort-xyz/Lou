@@ -11,6 +11,7 @@ use Lou\Bridge\TemplateGuard;
 use Lou\Bridge\Tokens;
 use Lou\Bridge\Tools;
 use Lou\Build\Builder;
+use Lou\Build\CustomCode;
 use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\LouException;
@@ -229,6 +230,38 @@ test('bridge: assistant edits its draft, previews, submits to staging; publishin
     check(count(glob($app->varDir . '/backups/*.zip')) === 1, 'safety backup made');
     $log = $db->run("SELECT COUNT(*) FROM audit_log WHERE source = 'llm' AND actor = 'llm:Claude test'")->fetchColumn();
     check($log >= 2, 'assistant writes are audit-logged');
+});
+
+test('bridge: assistants can read custom code but never write, delete or submit it', function () {
+    [$mcp, $token, $app] = bridge_setup();
+    $code = CustomCode::fromInput('<script>live()</script>', '', [])->json();
+    Fs::write($app->siteDir . '/code.json', $code);
+    $r = call_tool($mcp, $token, 'read_site_file', ['path' => 'code.json']);
+    check($r['isError'] === false && str_contains($r['content'][0]['text'], 'live()'), 'readable');
+
+    foreach (['code.json', 'site/code.json', '/code.json', 'site\\code.json'] as $path) {
+        $r = call_tool($mcp, $token, 'write_site_file', ['path' => $path, 'content' => CustomCode::fromInput('<script>evil()</script>', '', [])->json()]);
+        check($r['isError'] === true && str_contains($r['content'][0]['text'], 'Custom code'), "write $path refused: " . $r['content'][0]['text']);
+        check(call_tool($mcp, $token, 'delete_site_file', ['path' => $path])['isError'] === true, "delete $path refused");
+    }
+    $draft = Workspace::draft($app, 'llm:Claude test');
+    check(!$draft->exists() || !in_array('code.json', $draft->changedFiles(), true), 'nothing in the draft');
+    check(str_contains((string) file_get_contents(dirname(__DIR__, 2) . '/docs/SPEC.md'), 'read-only for assistants'), 'documented');
+
+    // a draft that already changed code.json (from before this rule) submits everything except that file
+    $draft->open();
+    Fs::write($draft->siteDir() . '/code.json', CustomCode::fromInput('<script>evil()</script>', '', [])->json());
+    $draft->touch();
+    $r = call_tool($mcp, $token, 'submit_for_review', ['summary' => 'Sneaky']);
+    check($r['isError'] === true && !Workspace::staging($app)->exists(), 'nothing else to submit: ' . $r['content'][0]['text']);
+    $draft->open();
+    Fs::write($draft->siteDir() . '/code.json', CustomCode::fromInput('<script>evil()</script>', '', [])->json());
+    $draft->touch();
+    call_tool($mcp, $token, 'write_site_file', ['path' => 'assets/css/extra.css', 'content' => '.x{color:red}']);
+    $r = call_tool($mcp, $token, 'submit_for_review', ['summary' => 'Extra CSS']);
+    check($r['isError'] === false && str_contains($r['content'][0]['text'], 'left out'), 'submitted without it: ' . $r['content'][0]['text']);
+    check(Workspace::staging($app)->changedFiles() === ['assets/css/extra.css'], 'on staging: ' . implode(',', Workspace::staging($app)->changedFiles()));
+    check(!str_contains((string) file_get_contents(Workspace::staging($app)->siteDir() . '/code.json'), 'evil'), 'staging keeps the live code');
 });
 
 test('bridge: invalid drafts cannot be previewed or submitted', function () {
