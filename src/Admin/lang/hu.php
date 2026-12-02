@@ -1436,4 +1436,10 @@ return [
     'MCP is switched off in .env.php (\'mcp\' => false). Remove that line to turn it on here.' => 'Az MCP a .env.php fájlban ki van kapcsolva (\'mcp\' => false). Töröld azt a sort, ha itt szeretnéd bekapcsolni.',
     'Assistants can\'t connect right now: MCP or signing in is switched off. Turn it on under Settings → MCP, then connect the assistant again.' => 'Az asszisztensek most nem tudnak csatlakozni: az MCP vagy a bejelentkezés ki van kapcsolva. Kapcsold be a Beállítások → MCP oldalon, majd csatlakoztasd újra az asszisztenst.',
     'Assistants can\'t connect right now: MCP or signing in is switched off. Ask an administrator to turn it on.' => 'Az asszisztensek most nem tudnak csatlakozni: az MCP vagy a bejelentkezés ki van kapcsolva. Kérd meg egy adminisztrátort, hogy kapcsolja be.',
+    'Colour theme' => 'Színtéma',
+    'Blue' => 'Kék',
+    'Teal' => 'Kékeszöld',
+    'Purple' => 'Lila',
+    'Graphite' => 'Grafit',
+    'Changes the colour of buttons, links and the side menu, in both light and dark. Only you see it.' => 'A gombok, a linkek és az oldalsó menü színét változtatja meg, világos és sötét módban is. Csak Ön látja.',
 ];

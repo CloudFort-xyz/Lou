@@ -35,6 +35,13 @@
       }, 0);
     });
   });
+  // Profile: show a colour theme as soon as it is picked. It is kept only when the form is saved.
+  document.querySelectorAll('input[name=accent]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      if (r.value) document.documentElement.dataset.accent = r.value;
+      else delete document.documentElement.dataset.accent;
+    });
+  });
   // Coming back with the browser's Back button can show the page as it was left: undo the busy state.
   window.addEventListener('pageshow', function (e) {
     if (!e.persisted) return;
