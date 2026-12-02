@@ -93,3 +93,15 @@ claude mcp add --transport http lou https://example.com/_app/mcp.php --header "A
 Apps that take only a URL and can't sign in can use `https://example.com/_app/mcp.php?key=lou_…` with no authentication set. The assistant only ever writes to its own draft. Templates it writes are checked against an allowlist, because template PHP runs on the server at build time. Nothing goes live until someone publishes it.
 
 Set `'git' => ['commit' => true]` in `site/config.php` to commit `site/` after each publish, if the install is a Git checkout. Lou never pushes.
+
+## License
+
+Lou is released under the [MIT License](LICENSE). Copyright (c) 2026 Bence Fodor.
+
+It bundles one third-party library, [PHPMailer](https://github.com/PHPMailer/PHPMailer), unmodified in
+`vendor-bundled/phpmailer/`. PHPMailer is licensed under the GNU Lesser General Public License 2.1;
+its own license is in [vendor-bundled/phpmailer/LICENSE](vendor-bundled/phpmailer/LICENSE). Any changes
+to PHPMailer's own files must stay under that license.
+
+Sites built with Lou (your content, templates, assets and the generated HTML) are yours, and Lou's
+license doesn't apply to them.
