@@ -4,7 +4,8 @@
 ?>
 <div class="login-wrap">
   <p class="login-brand">Lou</p>
-  <form method="post" action="<?= $self ?>?r=forgot" class="card login">
+  <?php $captcha ??= null; ?>
+  <form method="post" action="<?= $self ?>?r=forgot" class="card login"<?php if ($captcha && $captcha['type'] === 'builtin'): ?> data-pow-challenge="<?= $e($captcha['challenge']) ?>"<?php elseif ($captcha && $captcha['type'] === 'recaptcha'): ?> data-recaptcha="<?= $e($captcha['siteKey']) ?>"<?php endif ?>>
     <h1><?= $t('Forgot your password?') ?></h1>
     <?php if ($error): ?><p class="alert alert-error"><?= $e($error) ?></p><?php endif ?>
     <?php if ($sent): ?>
@@ -13,6 +14,7 @@
     <?php else: ?>
       <p class="muted"><?= $t('Enter your user name or email address. We will email you a link to choose a new password.') ?></p>
       <label><?= $t('User name or email address') ?> <input name="user" autocomplete="username" required autofocus maxlength="254"></label>
+<?php if ($captcha) { require __DIR__ . '/_captcha.php'; } ?>
       <button class="btn btn-primary" type="submit"><?= $t('Send the link') ?></button>
     <?php endif ?>
     <p class="login-extra"><a href="<?= $self ?>?r=login"><?= $t('Back to log in') ?></a></p>

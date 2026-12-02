@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Lou;
 
+use Lou\Captcha\ProofOfWork;
+use Lou\Captcha\Protection;
 use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
@@ -23,6 +25,7 @@ final class View
 
     private ?string $layout = null;
     private bool $needsFormsJs = false;
+    private bool $needsCaptchaJs = false;
     private string $content = '';
     /** @var array<string, string> */
     private array $assetHashes = [];
@@ -169,6 +172,12 @@ final class View
         if (!is_array($img) || empty($img['src'])) {
             return '';
         }
+        return $this->imgTag($img, $class, $lazy) . $this->editable($path, 'image') . '>';
+    }
+
+    /** "<img …" without the closing ">", so callers can add the editor's attributes. */
+    private function imgTag(array $img, string $class, bool $lazy): string
+    {
         $attrs = [
             'src' => $this->assetUrl((string) $img['src']),
             'alt' => (string) ($img['alt'] ?? ''),
@@ -188,7 +197,7 @@ final class View
         foreach ($attrs as $k => $val) {
             $out .= ' ' . $k . '="' . Html::escape($val) . '"';
         }
-        return $out . $this->editable($path, 'image') . '>';
+        return $out;
     }
 
     // ------------------------------------------------------------ forms
@@ -203,22 +212,37 @@ final class View
             throw new LouException("Template uses unknown form '$formId' (define it under 'forms' in site/config.php)");
         }
         $this->needsFormsJs = true;
+        $pow = '';
+        if ($this->protection()->formCaptcha($formId) === 'builtin') {
+            // the built-in spam check needs no widget: forms.js fills this in while the visitor types
+            $this->needsCaptchaJs = true;
+            $pow = '<input type="hidden" name="' . ProofOfWork::FIELD . '" value="">';
+        }
         return '<input type="hidden" name="form" value="' . Html::escape($formId) . '">'
             . '<input type="hidden" name="lang" value="' . Html::escape($this->page->lang) . '">'
-            . '<input type="hidden" name="_token" value="">'
+            . '<input type="hidden" name="_token" value="">' . $pow
             . '<div hidden><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>';
     }
 
-    /** Captcha widget for the form, if one is configured for it. Prints nothing otherwise. */
+    private function protection(): Protection
+    {
+        return new Protection($this->site->app);
+    }
+
+    /**
+     * Captcha widget for the form, if an outside one (Turnstile, reCAPTCHA) is set for it. Prints nothing otherwise: the
+     * built-in check has no widget (formFields() adds its field). Templates call it in every form, so the admin can
+     * switch a form's check on Settings → Spam protection without a template change.
+     */
     public function captcha(string $formId): string
     {
-        $type = $this->site->app->config['forms'][$formId]['captcha'] ?? null;
-        if (!$type) {
+        $type = $this->protection()->formCaptcha($formId);
+        if ($type === null || $type === 'builtin') {
             return '';
         }
-        $key = (string) Arr::get($this->site->app->config, "captcha.$type.site_key", '');
+        $key = $this->protection()->siteKey($type);
         if ($key === '') {
-            throw new LouException("Form '$formId' uses captcha '$type' but captcha.$type.site_key is not set in site/config.php");
+            throw new LouException("Form '$formId' uses captcha '$type' but its site key is not set (Settings → Spam protection, or captcha.$type.site_key in site/config.php)");
         }
         $this->needsFormsJs = true;
         return match ($type) {
@@ -234,9 +258,8 @@ final class View
     public function formAttrs(string $formId): string
     {
         $attrs = ' method="post" action="' . Html::escape($this->site->app->endpoint('submit.php')) . '" data-form';
-        $type = $this->site->app->config['forms'][$formId]['captcha'] ?? null;
-        if ($type === 'recaptcha') {
-            $attrs .= ' data-recaptcha="' . Html::escape((string) Arr::get($this->site->app->config, 'captcha.recaptcha.site_key', '')) . '"';
+        if ($this->protection()->formCaptcha($formId) === 'recaptcha') {
+            $attrs .= ' data-recaptcha="' . Html::escape($this->protection()->siteKey('recaptcha')) . '"';
         }
         return $attrs;
     }
@@ -244,7 +267,11 @@ final class View
     /** Script tags needed by the page (only pages with forms load forms.js). Call at the end of the layout. */
     public function scripts(): string
     {
-        return $this->needsFormsJs ? '<script src="' . Html::escape($this->site->app->endpoint('forms.js')) . '" defer></script>' : '';
+        if (!$this->needsFormsJs) {
+            return '';
+        }
+        $out = $this->needsCaptchaJs ? '<script src="' . Html::escape($this->site->app->endpoint('captcha.js')) . '" defer></script>' : '';
+        return $out . '<script src="' . Html::escape($this->site->app->endpoint('forms.js')) . '" defer></script>';
     }
 
     // ------------------------------------------------------------ site-wide
@@ -300,6 +327,44 @@ final class View
     {
         $v = Arr::get($this->site->globals($this->page->lang), $path, $default);
         return Html::escape(is_scalar($v) ? (string) $v : $default);
+    }
+
+    /**
+     * Marks an element that shows a Site details text ($v->global('footer')) as inline-editable.
+     * In the editor, clicking it edits the shared text, which changes on every page. Prints nothing in live builds.
+     * Only plain text values of content/site/<lang>.json, at the top level or one level down (e.g. 'social.facebook').
+     */
+    public function editableGlobal(string $path): string
+    {
+        if (!preg_match('/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?$/', $path)) {
+            throw new LouException("\$v->editableGlobal('$path'): expected a key of the site details, e.g. 'footer' or 'social.facebook'");
+        }
+        if ($this->mode !== self::MODE_EDIT) {
+            return '';
+        }
+        return ' data-lou-field="site:' . Html::escape($path) . '" data-lou-site="1"';
+    }
+
+    /** Whether a Site details value exists and isn't empty (e.g. to show a logo image or the company name instead). */
+    public function hasGlobal(string $path): bool
+    {
+        $v = Arr::get($this->site->globals($this->page->lang), $path);
+        return $v !== null && $v !== '' && $v !== [] && (!is_array($v) || !array_key_exists('src', $v) || (string) $v['src'] !== '');
+    }
+
+    /**
+     * <img> from a Site details image ({src, alt, width?, height?} in content/site/<lang>.json), such as the logo.
+     * Editors can replace it from Site details or by clicking it in the editor; the new file is used in every language.
+     * Not lazy by default: shared images usually sit in the header.
+     */
+    public function globalImage(string $path, string $class = '', bool $lazy = false): string
+    {
+        $img = Arr::get($this->site->globals($this->page->lang), $path);
+        if (!is_array($img) || empty($img['src'])) {
+            return '';
+        }
+        return $this->imgTag($img, $class, $lazy) . ($this->mode === self::MODE_EDIT
+            ? ' data-lou-field="site:' . Html::escape($path) . '" data-lou-type="image" data-lou-site="1">' : '>');
     }
 
     /** UI string (site/content/strings/<lang>.json), escaped. {name} placeholders are replaced. */

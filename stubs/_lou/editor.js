@@ -126,7 +126,7 @@
     if (active) finish(true);
     hideItemBar();
     if (node.dataset.louType === 'image') {
-      send({ lou: 'image', field: node.dataset.louField, src: node.currentSrc || node.src, alt: node.alt });
+      send({ lou: 'image', field: node.dataset.louField, src: node.currentSrc || node.src, alt: node.alt, site: !!node.dataset.louSite });
       return;
     }
     active = node;
@@ -137,7 +137,8 @@
     if (node.contentEditable !== 'plaintext-only' && node.contentEditable !== 'true') node.contentEditable = 'true';
     node.focus();
     if (!plain) track(e.target); // the clicked paragraph gets its toolbar right away
-    hint(plain ? 'Editing text. Enter or click outside to save, Esc to cancel.'
+    var shared = node.dataset.louSite ? 'This text is on every page. ' : '';
+    hint(plain ? shared + 'Editing text. Enter or click outside to save, Esc to cancel.'
       : 'Select text, then B or I (' + mod + 'B, ' + mod + 'I). Click outside to save, Esc to cancel.', !plain);
   }, true);
 

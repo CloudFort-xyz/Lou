@@ -280,7 +280,7 @@ final class ContentStore
         foreach ($data as $k => $v) {
             if (is_string($v)) {
                 $out[(string) $k] = $v;
-            } elseif (is_array($v) && !array_is_list($v)) {
+            } elseif (is_array($v) && !array_is_list($v) && !self::isImage($v)) {
                 foreach ($v as $k2 => $v2) {
                     if (is_string($v2)) {
                         $out["$k.$k2"] = $v2;
@@ -333,6 +333,169 @@ final class ContentStore
             }
         }
         return $changed;
+    }
+
+    /**
+     * Shared images (logo, footer logos…) in content/site/<lang>.json as path => {src, alt, width?, height?}:
+     * objects with a "src", at the top level or nested one level (e.g. "logo", "footer.badge").
+     * Templates show them with $v->globalImage('logo'). Only images that already exist can change.
+     * @return array<string, array<string, mixed>>
+     */
+    public function sharedImages(string $lang): array
+    {
+        $out = [];
+        foreach (Fs::readJson($this->sharedFile('site', $lang)) as $k => $v) {
+            if (!is_array($v) || array_is_list($v)) {
+                continue;
+            }
+            if (self::isImage($v)) {
+                $out[(string) $k] = $v;
+                continue;
+            }
+            foreach ($v as $k2 => $v2) {
+                if (is_array($v2) && self::isImage($v2)) {
+                    $out["$k.$k2"] = $v2;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * Replace a shared image and/or its description. A new file (src, width, height) is used in every language
+     * that has this image, so the logo stays the same everywhere; the description (alt) is per language.
+     * @param array{src?: string, alt?: string, width?: int, height?: int} $image
+     * @return list<string> the languages whose file changed
+     */
+    public function setSharedImage(string $lang, string $path, array $image): array
+    {
+        if (!array_key_exists($path, $this->sharedImages($lang))) {
+            throw new LouException("Unknown image '$path'");
+        }
+        if (isset($image['src']) && !str_starts_with((string) $image['src'], '/assets/')) {
+            throw new LouException('Images must live under /assets/');
+        }
+        $originals = [];
+        $changed = [];
+        try {
+            foreach ($this->app->config['languages'] as $l) {
+                $file = $this->app->siteDir . "/content/site/$l.json";
+                if (!is_file($file) || !array_key_exists($path, $this->sharedImages($l))) {
+                    continue;
+                }
+                $data = Fs::readJson($file);
+                $parts = explode('.', $path, 2);
+                $img = count($parts) === 1 ? $data[$parts[0]] : $data[$parts[0]][$parts[1]];
+                foreach (['src', 'width', 'height'] as $k) {
+                    if (array_key_exists($k, $image)) {
+                        $img[$k] = $k === 'src' ? (string) $image[$k] : (int) $image[$k];
+                    }
+                }
+                if ($l === $lang && array_key_exists('alt', $image)) {
+                    $img['alt'] = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $image['alt'])) ?? '');
+                }
+                if (count($parts) === 1) {
+                    $data[$parts[0]] = $img;
+                } else {
+                    $data[$parts[0]][$parts[1]] = $img;
+                }
+                $before = (string) file_get_contents($file);
+                $after = self::encode($data);
+                if ($before !== $after) {
+                    $originals[$file] = $before;
+                    $this->replace($file, $after);
+                    $changed[] = $l;
+                }
+            }
+            if ($changed) {
+                Site::load($this->app);
+            }
+        } catch (LouException $e) {
+            foreach ($originals as $file => $contents) {
+                $this->replace($file, $contents);
+            }
+            throw $e;
+        }
+        return $changed;
+    }
+
+    /**
+     * The menu as the admin's menu editor shows it: [{page, children, extra}], where extra keeps any other keys
+     * an item had in menu.json (a template may use them), so saving from the editor never drops them.
+     * @return list<array{page: string, children: list<array>, extra: array<string, mixed>}>
+     */
+    public function menu(): array
+    {
+        $file = $this->app->siteDir . '/menu.json';
+        $walk = function (array $items) use (&$walk): array {
+            $out = [];
+            foreach ($items as $item) {
+                $item = is_string($item) ? ['page' => $item] : (array) $item;
+                $children = is_array($item['children'] ?? null) ? $item['children'] : [];
+                $page = (string) ($item['page'] ?? '');
+                unset($item['page'], $item['children']);
+                $out[] = ['page' => $page, 'children' => $walk($children), 'extra' => $item];
+            }
+            return $out;
+        };
+        return $walk(is_file($file) ? Fs::readJson($file) : []);
+    }
+
+    public const MENU_MAX_DEPTH = 3;
+    public const MENU_MAX_ITEMS = 200;
+
+    /**
+     * Replace the menu structure (menu.json) from the menu editor. Items are page ids, as
+     * [{page, children?, extra?}]; every page must exist and may appear only once. Items without children or extra
+     * keys are written as plain ids, like a hand-written menu.json.
+     */
+    public function setMenu(array $items): void
+    {
+        $seen = [];
+        $count = 0;
+        $walk = function (array $items, int $depth) use (&$walk, &$seen, &$count): array {
+            if ($depth > self::MENU_MAX_DEPTH) {
+                throw new LouException('The menu can be nested ' . (self::MENU_MAX_DEPTH - 1) . ' levels deep at most');
+            }
+            $out = [];
+            foreach ($items as $item) {
+                if (!is_array($item) || !is_string($item['page'] ?? null)) {
+                    throw new LouException('Invalid menu item');
+                }
+                $id = $item['page'];
+                if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $id) || !is_dir($this->app->siteDir . "/content/pages/$id")) {
+                    throw new LouException("Unknown page '$id'");
+                }
+                if (isset($seen[$id])) {
+                    throw new LouException("Page '$id' is in the menu twice");
+                }
+                $seen[$id] = true;
+                if (++$count > self::MENU_MAX_ITEMS) {
+                    throw new LouException('Too many menu items');
+                }
+                $children = $walk(is_array($item['children'] ?? null) ? $item['children'] : [], $depth + 1);
+                $extra = is_array($item['extra'] ?? null) ? $item['extra'] : [];
+                unset($extra['page'], $extra['children']);
+                $out[] = ($children || $extra) ? ['page' => $id] + $extra + ($children ? ['children' => $children] : []) : $id;
+            }
+            return $out;
+        };
+        $menu = $walk(array_values($items), 1);
+        $file = $this->app->siteDir . '/menu.json';
+        $original = is_file($file) ? (string) file_get_contents($file) : null;
+        $this->replace($file, self::encode($menu));
+        try {
+            Site::load($this->app);
+        } catch (LouException $e) {
+            $original === null ? unlink($file) : $this->replace($file, $original);
+            throw $e;
+        }
+    }
+
+    /** An image value in content JSON: an object with a "src". */
+    private static function isImage(array $v): bool
+    {
+        return isset($v['src']) && is_string($v['src']);
     }
 
     private function sharedFile(string $kind, string $lang): string

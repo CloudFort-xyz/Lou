@@ -99,3 +99,60 @@ $options = [
     <p><button class="btn" type="submit"><?= $t('Save') ?></button></p>
   </form>
 </section>
+
+<?php
+$modes = [
+    'after'  => [$t('After a few wrong passwords (recommended)'), $t('Most people never see it. Once someone gets the password wrong a few times from one address or for one account, the login asks for the check too.')],
+    'always' => [$t('Every time'), $t('Every login asks for the check.')],
+    'off'    => [$t('Never'), $t('Only the limits below protect the login.')],
+];
+$providers = [
+    'builtin'   => [$t('Built-in check (recommended)'), $t('Runs in the browser for a moment, nothing to click. No outside service, nothing to set up, and it works with the strict admin security policy.')],
+    'turnstile' => ['Cloudflare Turnstile', $t('Usually nothing to click. Needs free keys from Cloudflare.')],
+    'recaptcha' => ['Google reCAPTCHA v3', $t('Invisible, scores how human the visitor looks. Needs keys from Google, and Google sees who opens the login page.')],
+];
+?>
+<section class="widget settings-section" id="login-protection">
+  <h2><?= $t('Login protection') ?></h2>
+  <p class="muted"><?= $t('Stops people and programs from guessing passwords. After {ip} wrong attempts from one address, or {account} for one account from anywhere, logins from there (or to that account) pause for an hour. Nobody is ever locked out for good.', ['ip' => $login['ip_limit'], 'account' => $login['account_limit']]) ?></p>
+  <p>
+    <?= $t('Last 24 hours: {n} failed login.|Last 24 hours: {n} failed logins.', ['n' => $activity['failed']]) ?>
+    <?php if ($activity['ips'] || $activity['accounts']): ?>
+      <strong><?= $t('Paused right now: addresses {ips}, accounts {accounts}.', ['ips' => $activity['ips'], 'accounts' => $activity['accounts']]) ?></strong>
+    <?php endif ?>
+  </p>
+  <?php if ($activity['ips'] || $activity['accounts']): ?>
+    <form method="post" action="<?= $self ?>?r=security-unblock" class="actions" data-confirm="<?= $t('Lift every login pause now? Anyone who was guessing can start again too.') ?>">
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <button class="btn" type="submit"><?= $t('Lift the pauses') ?></button>
+    </form>
+  <?php endif ?>
+
+  <form method="post" action="<?= $self ?>?r=security-login" class="stack">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <h3><?= $t('Security check on the login page') ?></h3>
+    <?php foreach ($modes as $value => [$label, $hint]): ?>
+      <label class="check check-top"><input type="radio" name="captcha" value="<?= $e($value) ?>"<?= $login['captcha'] === $value ? ' checked' : '' ?>> <span><strong><?= $label ?></strong><br><small class="muted"><?= $hint ?></small></span></label>
+    <?php endforeach ?>
+    <details class="fold"<?= $login['provider'] !== 'builtin' ? ' open' : '' ?>><summary><h3><?= $t('Which check') ?></h3> <small class="muted"><?= $e($providers[$login['provider']][0]) ?></small></summary>
+      <?php foreach ($providers as $value => [$label, $hint]): ?>
+        <label class="check check-top"><input type="radio" name="provider" value="<?= $e($value) ?>"<?= $login['provider'] === $value ? ' checked' : '' ?><?= $value !== 'builtin' && !$keysReady[$value] ? ' disabled' : '' ?>> <span><strong><?= $e($label) ?></strong><br><small class="muted"><?= $hint ?><?php if ($value !== 'builtin' && !$keysReady[$value]): ?> <?= $t('Add its keys on the Spam protection page to use it.') ?><?php endif ?></small></span></label>
+      <?php endforeach ?>
+      <p><a href="<?= $self ?>?r=spam-protection#keys"><?= $t('Spam protection') ?></a></p>
+    </details>
+
+    <label class="check"><input type="hidden" name="notify" value="0"><input type="checkbox" name="notify" value="1"<?= $login['notify'] ? ' checked' : '' ?>> <?= $t('Email the account’s owner when logins to their account are paused') ?></label>
+
+    <details class="fold fold-small"><summary><?= $t('Limits and technical details') ?></summary>
+      <div class="cols">
+        <label><?= $t('Wrong attempts per address, per hour') ?> <input type="number" name="ip_limit" value="<?= (int) $login['ip_limit'] ?>" min="3" max="1000" required></label>
+        <label><?= $t('Wrong attempts per account, per hour') ?> <input type="number" name="account_limit" value="<?= (int) $login['account_limit'] ?>" min="3" max="1000" required></label>
+        <label><?= $t('Ask for the check after this many') ?> <input type="number" name="after" value="<?= (int) $login['after'] ?>" min="1" max="50" required></label>
+      </div>
+      <p class="muted"><?= $t('Wrong passwords and wrong two-step codes both count. The limits count the last hour, so a pause ends by itself. The account limit is higher, so one person guessing can’t easily keep a colleague out; the email tells the owner when it happens. Addresses are stored only as hashes. The “forgot password” form asks for the same check whenever the login page would.') ?></p>
+      <p class="muted"><?= $t('The built-in check is a small proof-of-work puzzle: the browser has to find a number whose SHA-256 hash matches, which takes it a moment, and each puzzle works once. It doesn’t stop a determined attacker who runs a browser, but it makes every guess slow and costly, and stops scripts that don’t run JavaScript. The limits are what really stop guessing.') ?></p>
+      <p class="muted"><?= $t('Stored as <code>protection</code> in <code>var/settings.json</code>, a setting of this server: site files and assistants can’t change it. Locked out? <code>php lou protection unblock</code> lifts every pause, and <code>php lou protection login-captcha off</code> turns the check off.') ?></p>
+    </details>
+    <p><button class="btn btn-primary" type="submit"><?= $t('Save login protection') ?></button></p>
+  </form>
+</section>

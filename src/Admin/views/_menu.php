@@ -15,6 +15,7 @@ return [
     ]],
     ['route' => 'pages', 'label' => $t->plain('Pages'), 'icon' => 'file', 'children' => [
         ['route' => 'pages', 'label' => $t->plain('All pages')],
+        ['route' => 'site-menu', 'label' => $t->plain('Menu')],
         ['route' => 'site-details', 'label' => $t->plain('Site details')],
         ['route' => 'share-links', 'label' => $t->plain('Shared links'), 'role' => 'admin'],
     ]],
@@ -46,6 +47,7 @@ return [
         ['route' => 'redirects', 'label' => $t->plain('Redirects'), 'match' => ['redirects-import']],
         ['route' => 'code', 'label' => $t->plain('Custom code')],
         ['route' => 'security', 'label' => $t->plain('Security')],
+        ['route' => 'spam-protection', 'label' => $t->plain('Spam protection')],
     ]],
     '-',
     ['route' => 'profile', 'label' => $t->plain('Profile'), 'icon' => 'user'],

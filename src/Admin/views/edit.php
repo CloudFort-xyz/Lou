@@ -11,7 +11,15 @@
         <?php endif ?>
       <?php endforeach ?>
     </div>
-    <details class="fold fold-panel" open><summary><h2><?= $t('Page settings') ?></h2></summary>
+    <div class="draft-bar">
+      <div class="row undo-row">
+        <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>" aria-label="<?= $t('Undo') ?>" title="<?= $t('Undo') ?>">↶</button>
+        <button class="btn" type="button" id="redo"<?= $history['redo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['redo'] ?? '') ?>" aria-label="<?= $t('Redo') ?>" title="<?= $t('Redo') ?>">↷</button>
+        <a class="btn btn-primary" href="<?= $self ?>?r=review" title="<?= $t('Review and submit') ?>"><?= $t('Review') ?></a>
+      </div>
+      <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
+    </div>
+    <details class="fold fold-panel"><summary><h2><?= $t('Page settings') ?></h2></summary>
     <form id="meta-form" class="stack">
       <label><?= $t('Title') ?> <input name="title" maxlength="200" value="<?= $e($page->title) ?>"></label>
       <label><?= $t('Menu label') ?> <input name="menu_label" maxlength="80" value="<?= $e($page->data['menu_label'] ?? '') ?>"></label>
@@ -57,14 +65,7 @@
       <p class="muted"><?= $t('Title pattern, share tags and structured data are set under <code>seo</code> in <code>site/config.php</code>.') ?></p>
     </details>
     </details>
-    <h2><?= $t('Your draft') ?></h2>
-    <div class="row undo-row">
-      <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>">↶ <?= $t('Undo') ?></button>
-      <button class="btn" type="button" id="redo"<?= $history['redo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['redo'] ?? '') ?>">↷ <?= $t('Redo') ?></button>
-    </div>
-    <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
-    <p><a class="btn btn-primary" href="<?= $self ?>?r=review"><?= $t('Review and submit') ?></a></p>
-    <details class="fold fold-panel" id="share-box"><summary><h2><?= $t('Show it to someone') ?></h2></summary>
+    <details class="fold fold-panel" id="share-box"><summary><h2><?= $t('Share') ?></h2></summary>
     <p><button class="btn btn-link" type="button" id="share"><?= $t('Create a shareable preview link') ?></button><br>
       <button class="btn btn-link" type="button" id="share-live"><?= $t('Create a live viewer link') ?></button>
       <small class="muted"><?= $t('The client sees your changes appear as you save them. Valid for a day.') ?></small></p>
@@ -77,6 +78,7 @@
     <?php if ($customCode): ?><p class="muted"><?= $t('Previews don\'t include the custom code (analytics, tracking). It only runs on the live site.') ?></p><?php endif ?>
     <details class="fold fold-panel"><summary><h2><?= $t('How to edit') ?></h2></summary>
     <p class="muted"><?= $t('Click any highlighted text in the preview to edit it, then click outside to save. Click an image to replace it or change its description.') ?></p>
+    <p class="muted"><?= $t('Texts and images with a purple outline, such as the logo or the footer, are shared by every page: a change there shows up on all pages. The menu is edited on the {!menu} page.', ['menu' => '<a href="' . $self . '?r=site-menu&amp;lang=' . $e($page->lang) . '">' . $t('Menu') . '</a>']) ?></p>
     <p class="muted"><?= $t('Repeating parts (cards, columns, gallery images…) and paragraphs in longer texts show a small toolbar when you point at them: duplicate, move or delete. Duplicate an image, then click the copy to upload a new file.') ?></p>
     <details class="muted">
       <summary><?= $t('Undo, autosave and keyboard shortcuts') ?></summary>
@@ -91,6 +93,7 @@
 <dialog id="image-dialog">
   <form id="image-form" method="dialog" class="stack">
     <h2><?= $t('Image') ?></h2>
+    <p class="alert" id="image-site-note" hidden><?= $t('This image is on every page. A new file replaces it in every language; the description is for this language.') ?></p>
     <img id="image-current" alt="" class="thumb">
     <label><?= $t('Replace with') ?> <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
     <label><?= $t('Description (alt text)') ?> <input name="alt" maxlength="300"></label>

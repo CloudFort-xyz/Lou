@@ -157,11 +157,15 @@ site/content/pages/about/hu.json
 ### Global content, menu and strings
 
 - `site/content/site/<lang>.json`: company name, address, footer text,
-  social links.
+  social links, and shared images such as the logo (an object with a `src`,
+  like page image fields). Templates print texts with `$v->global('footer')`,
+  mark them for the editor with `$v->editableGlobal('footer')`, and print
+  images with `$v->globalImage('logo')`.
 - `site/menu.json`: the **structure** only, as a list of page ids (nested
   for dropdowns). Labels come from each page's `menu_label` per language,
   so translating never touches the structure, and an LLM restructuring the
-  menu never touches the translations.
+  menu never touches the translations. Editors change the structure on the
+  admin's Menu page; assistants edit the file.
 - `site/content/strings/<lang>.json`: UI strings used by templates and
   forms (`$v->t('form.send')`).
 
@@ -505,7 +509,7 @@ definition up. Unknown ids are rejected.
   'contact' => [
     'fields'  => ['name' => 'required|max:100', 'email' => 'required|email',
                   'message' => 'required|max:5000', 'consent' => 'accepted'],
-    'captcha' => 'turnstile',            // or 'recaptcha', or null
+    'captcha' => 'turnstile',            // or 'recaptcha', 'none'; left out: 'builtin' (Settings → Spam protection wins)
     'actions' => [
       ['store'],                         // always first: saved even if email fails
       ['email', 'to' => ['info@example.com'], 'subject' => '[{site}] New message: {name}'],
@@ -515,7 +519,7 @@ definition up. Unknown ids are rejected.
   ],
   'newsletter' => [
     'fields'  => ['email' => 'required|email', 'consent' => 'accepted'],
-    'captcha' => null,
+    'captcha' => 'none',                // no extra check
     'actions' => [['store'], ['subscribe', 'provider' => 'mailerlite', 'group' => '…']],
   ],
 ],
@@ -532,8 +536,35 @@ definition up. Unknown ids are rejected.
 - **Spam protection** applies to every form: a honeypot field (bots get a
   fake success), a minimum fill time, a per-visitor plus per-form rate limit
   (SQLite, IPs stored only as keyed hashes), an `Origin`/`Referer` check,
-  and **optional captcha** (Cloudflare Turnstile or Google reCAPTCHA v3),
-  verified server-side.
+  and an **optional security check** per form, verified server-side: the
+  built-in proof-of-work check, Cloudflare Turnstile or Google reCAPTCHA v3.
+- **Settings → Spam protection** (admins) sets each form's check and its
+  per-visitor limit, and takes the Turnstile/reCAPTCHA keys. These are server
+  settings (`protection` in `var/settings.json`); once a form is saved there,
+  its `captcha` and `rate_limit` in `site/config.php` no longer count, so an
+  assistant's draft can't turn spam protection off. Without an admin choice the
+  form's `captcha` (left out or null: the built-in check, the default for
+  every form; `'none'` turns it off), its own `rate_limit` or the site-wide
+  `rate_limit` apply.
+  Site keys are settings, secrets go to `var/secrets.json` (`turnstile_secret`,
+  `recaptcha_secret`; `.env.php` still works). A new secret is checked with the
+  service (a made-up answer fails with `invalid-input-secret` only when the
+  secret is wrong) before it is saved. Saving rebuilds the live site.
+- **The built-in check** (`Captcha\ProofOfWork`) needs no outside service and
+  no CSP change. The server sends `{algorithm: SHA-256, challenge, maxnumber,
+  salt, signature}`: `challenge = sha256(salt . n)` for a random `n ≤
+  maxnumber`, signed with an HMAC of a key derived from the app key. The salt
+  holds `expires` (30 minutes) and `for` (`login`, `forgot`, `form:<id>`), so
+  neither can be changed. `captcha.js` tries numbers from 0 with WebCrypto and
+  sends back base64 JSON with `number` in the `pow` field; each solved puzzle
+  works once (its signature is kept in `rate_limits`). The format is ALTCHA's
+  original SHA-256 one. Strength (largest `n`): light 20 000, normal 100 000,
+  strong 500 000 (Spam protection page). Forms get the puzzle with their
+  timestamp token and solve it while the visitor types; `formFields()` adds
+  the hidden field and `scripts()` loads `captcha.js` before `forms.js`. It
+  stops scripts that don't run JavaScript and makes each post cost CPU time;
+  it doesn't stop a real browser driven by a spammer, which is what Turnstile
+  is for.
 - **Minimum fill time:** `forms.js` fetches a signed timestamp token
   (`GET /_lou/submit.php?token=<form>`) when the visitor first touches the
   form. Submissions that arrive too fast, or with a forged or foreign token,
@@ -555,7 +586,8 @@ Three small interfaces, each with a config-selected implementation:
   Composer needed). Later: `SesMailer`, `SendGridMailer`, and others.
 - `NewsletterProvider`: `MailchimpProvider`, `MailerLiteProvider`,
   `WebhookProvider` (generic JSON POST for Integrately, IFTTT, Zapier, Make).
-- `Captcha`: `TurnstileCaptcha`, `RecaptchaCaptcha`, `NullCaptcha`.
+- `Captcha`: `ProofOfWork` (built in), `TurnstileCaptcha`, `RecaptchaCaptcha`;
+  `Captcha\Protection` resolves which one a form or the login uses.
 
 All other HTTP calls use PHP's built-in curl. There's no SDK.
 
@@ -586,7 +618,7 @@ expiry).
   is one list in `src/Admin/views/_menu.php`; items carry the lowest role
   that sees them.
   - Dashboard: Home, Updates (admins; Lou itself, see 6)
-  - Pages: All pages, Site details, Shared links
+  - Pages: All pages, Menu, Site details, Shared links
   - Review (with the number of staged changes)
   - History: Changes, Undo a publish
   - Submissions, Subscribers
@@ -629,7 +661,23 @@ expiry).
   - *Last-admin protection:* the last administrator can't be demoted or
     removed; nobody removes themselves or changes their own role.
   - *Rate limits:* 10 failed logins an hour per IP and 20 per account (any
-    IP), never a permanent lock.
+    IP), never a permanent lock. Both are set on the Security page (Login
+    protection), which also shows failed logins of the last 24 hours and who
+    is paused, with a button to lift the pauses (`php lou protection
+    unblock`). When an account reaches its limit, its owner is emailed once
+    (can be turned off) and the audit log gets `login-paused`.
+  - *Login security check:* never, every time, or (default) after 3 failures
+    from the IP or for the account this hour. Built-in check (default),
+    Turnstile or reCAPTCHA. When it is due and not passed, the password isn't
+    checked and the attempt counts against the IP only, so nobody can lock an
+    account this way. "Forgot password" asks for it when the login page would.
+    Turnstile/reCAPTCHA can only be chosen once their keys are in; if the
+    secret goes missing later, the check is skipped (and logged) rather than
+    locking everyone out. `php lou protection login-captcha off` switches it
+    off from the server. The admin folder's `.htaccess` sends a policy that
+    allows the two services (`AdminApp::CSP_CAPTCHA`); `admin.php` sends its
+    strict `AdminApp::CSP` on every page except a login or forgot page that
+    shows them, and browsers enforce both headers.
   - Every user change, login, invite and reset is in the audit log.
   - *Two-step login (TOTP, RFC 6238)*, optional per user on the Profile page:
     a QR code (drawn as SVG by `Support\QrCode`, no library) or the key to
@@ -667,7 +715,20 @@ expiry).
   (labels and buttons). The page says plainly that these texts appear on
   every page. Only existing text values change (nested one level at most,
   e.g. `social.facebook`), as plain text, into the person's draft; Review and
-  publish work as for page edits, and a publish rebuilds every page.
+  publish work as for page edits, and a publish rebuilds every page. Shared
+  images (objects with a `src`) get an upload and a description field: a new
+  file replaces the image in every language, the description is per language.
+  Texts marked with `$v->editableGlobal()` and images printed with
+  `$v->globalImage()` can also be clicked in the editor (purple outline, with a
+  note that the change shows on every page); those edits have undo like page
+  edits.
+- **Menu** (editors, Pages → Menu): the menu as a list with buttons to move an
+  item up or down, put it under the item above (a submenu, at most two levels
+  unless `menu.json` already nests deeper, three at most), take it out of a
+  submenu, remove it from the menu or add a page back. The same page edits
+  the `menu_label` of each page for one language. Saving writes `menu.json`
+  into the person's draft (pages must exist and appear once; extra keys on
+  items are kept) and goes through Review.
 - **Custom code** (admins only): HTML that live builds put just before
   `</head>` and just before `</body>` on every page, for analytics, tag
   managers, cookie banners and chat widgets. Stored in `site/code.json`
@@ -702,7 +763,9 @@ expiry).
   security headers stay). Saving rebuilds the live site and is audit-logged.
   The admin folder and previews always keep their own strict policy. The same page
   holds the "require two-step login for everyone" switch (moved from Users,
-  which now shows its state and links here).
+  which now shows its state and links here), and Login protection (limits,
+  the login security check and the owner email, see Users above; `protection`
+  in `var/settings.json`, which `site/config.php` can't set).
 - **Repeating items:** elements marked with `$v->item()` show a small
   toolbar on hover or focus: Duplicate, move (↑↓ or ←→, picked from the
   layout), and Delete (with an inline "Delete this?" step, no browser

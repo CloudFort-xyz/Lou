@@ -375,9 +375,13 @@ final class Tools
           sitemap), share_image (/assets/ path of the social share image, otherwise the first image field is used).
           The page id (folder name) is stable; slugs are per language. "home" is the root, "not-found" the 404 page.
           Every page should exist in every language.
-        - content/site/<lang>.json   : global content (company name, address, footer…)
+        - content/site/<lang>.json   : global content (company name, address, footer…). Plain text values, nested one level
+                                       at most, show on the admin's Site details page. An object with "src" (e.g.
+                                       "logo": {"src": "/assets/img/logo.png", "alt": "…", "width": 200, "height": 60}) is a
+                                       shared image that editors can replace there.
         - content/strings/<lang>.json: UI strings used by templates ($v->t('key')) and forms
-        - menu.json                  : menu structure as page ids, e.g. ["home", {"page": "services", "children": ["consulting"]}]
+        - menu.json                  : menu structure as page ids, e.g. ["home", {"page": "services", "children": ["consulting"]}].
+                                       Editors can also change it on the admin's Menu page (order, submenus, which pages are in it).
         - templates/*.php, templates/partials/*.php : plain PHP templates
         - assets/                    : css, js, images, fonts (referenced via $v->asset('css/site.css'))
         - config.php                 : site settings and form definitions (no secrets)
@@ -391,6 +395,8 @@ final class Tools
         $v->text('hero.title'), $v->html('body') (sanitised rich text), $v->field('features', []) (raw value for loops), $v->has('x')
         $v->image('hero.image', class: 'x', lazy: true), $v->editable('path', 'text'|'html') (marks inline-editable elements)
         $v->url('page-id'), $v->asset('path'), $v->t('key', ['name' => 'value']), $v->global('company')
+        $v->editableGlobal('footer') (marks the element that shows a site text, so editors can click it), $v->globalImage('logo', class: 'x')
+        (<img> of a shared image, editable in the editor), $v->hasGlobal('logo'). Mark header and footer texts and images this way.
         $v->menu() (items: label, url, active, children), $v->children() (child pages: id, title, url, description, raw fields; sorted by "order"), $v->alternates() (language switcher), $v->scripts()
         $v->head() (in the layout's <head>: <title>, meta description, canonical, hreflang, robots, Open Graph, JSON-LD)
         $v->lang(), $v->title() (page title, e.g. for an <h1>), $v->metaTitle(), $v->description(), $v->e($string)

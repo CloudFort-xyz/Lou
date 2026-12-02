@@ -384,6 +384,36 @@ try {
             }
             break;
 
+        case 'protection':
+            // login and spam protection (Admin → Security, Settings → Spam protection), for when the admin is out of reach
+            $sub = $pos[1] ?? 'show';
+            $protection = new Lou\Captcha\Protection($app);
+            if ($sub === 'show') {
+                $l = $protection->login();
+                echo "Login: security check {$l['captcha']}" . ($l['captcha'] !== 'off' ? " ({$l['provider']}" . ($l['captcha'] === 'after' ? ", after {$l['after']} failures" : '') . ')' : '')
+                    . ", pause after {$l['ip_limit']} failures per IP / {$l['account_limit']} per account an hour, email owner: " . ($l['notify'] ? 'yes' : 'no') . "\n";
+                foreach (array_keys((array) ($app->config['forms'] ?? [])) as $id) {
+                    $r = $protection->formRateLimit((string) $id);
+                    echo "Form $id: security check " . ($protection->formCaptcha((string) $id) ?? 'none') . ", {$r['max']} per " . intdiv($r['window'], 60) . " min per visitor\n";
+                }
+            } elseif ($sub === 'unblock') {
+                $n = (new Database($app->databaseFile()))->run("DELETE FROM rate_limits WHERE key LIKE 'login|%' OR key LIKE 'login-user|%' OR key LIKE 'forgot|%' OR key LIKE 'forgot-user|%'")->rowCount();
+                echo "Every login pause was lifted ($n entries removed)\n";
+            } elseif ($sub === 'login-captcha' && in_array($pos[2] ?? '', Lou\Captcha\Protection::LOGIN_MODES, true)) {
+                $file = $app->varDir . '/settings.json';
+                $settings = $app->settings();
+                $settings['protection']['login'] = ['captcha' => $pos[2]] + (array) ($settings['protection']['login'] ?? []);
+                if ($pos[2] !== 'off' && isset($opt['provider'])) {
+                    $settings['protection']['login']['provider'] = Lou\Captcha\Protection::validCaptcha((string) $opt['provider']) ?? 'builtin';
+                }
+                Lou\Support\Fs::writeJson($file, $settings);
+                (new Database($app->databaseFile()))->audit('cli', 'settings', "login captcha {$pos[2]}");
+                echo "Login security check: {$pos[2]}\n";
+            } else {
+                throw new LouException('Usage: php lou protection show|unblock|login-captcha off|after|always [--provider=builtin|turnstile|recaptcha]');
+            }
+            break;
+
         case 'version':
             echo 'Lou ' . App::VERSION . "\n";
             break;
@@ -440,6 +470,9 @@ try {
                                               Print the admin's address. --new: a new random secret address,
                                               --set: choose it, --off: back to admin.php (.env.php's admin_slug
                                               wins over all of these)
+              protection show|unblock|login-captcha off|after|always [--provider=builtin|turnstile|recaptcha]
+                                              Login and spam protection: show the settings, lift every login
+                                              pause, or change the login's security check (e.g. when locked out)
               check                           Check PHP version, extensions, folders and config for this install
               deploy [DIR] [--site=DIR] [--no-build] [--pull]
                                               Copy the code from this checkout into an install, seed site/ on the
