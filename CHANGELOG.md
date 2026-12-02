@@ -7,6 +7,22 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### New
 
+- **Login protection** on Settings → Security. The failed-login limits (10 an hour per address, 20 per
+  account) can be changed, the page shows failed logins of the last 24 hours and who is paused right
+  now, with a button to lift the pauses. When an account reaches its limit its owner gets an email
+  (can be turned off). The login and "forgot password" pages can ask for a security check: never,
+  every time, or (the new default) only after 3 wrong attempts from an address or for an account.
+- **Built-in spam check.** A proof-of-work puzzle the browser solves in a fraction of a second, with
+  nothing to click and no outside service (`Captcha\ProofOfWork`, `captcha.js`). It works with the
+  strict admin and site security policies. Cloudflare Turnstile and Google reCAPTCHA v3 can be used
+  instead, on the login too.
+- **Spam protection page** (Settings → Spam protection). Each form (contact, newsletter…) gets its own
+  security check and per-visitor limit. **Every form uses the built-in check by default** (a form's
+  `'captcha' => 'none'` in `site/config.php`, or the admin page, turns it off). Forms need JavaScript
+  to be sent once a check is on, and the Turnstile and reCAPTCHA keys can be entered in the
+  admin. A new secret key is checked with the service before it is saved, and secrets go to
+  `var/secrets.json`.
+- `php lou protection show|unblock|login-captcha off|after|always`, for when you are locked out.
 - **Menu editor.** Pages → Menu lists the menu with buttons to move items up and down, put an item
   under the one above it (a submenu) or take it out again, and remove pages from the menu or add
   them back. The menu labels of one language can be edited on the same page. The menu is saved to
@@ -27,6 +43,12 @@ text of its GitHub release (`php lou release-notes --version=X`).
   and the endpoint responses no longer send PHP's `X-Powered-By` header, so the public site doesn't show
   what it runs on. The endpoint folder's `.htaccess` rewrites the new address; the old `submit.php`
   address keeps working. On nginx, add the rewrite shown in `docs/SPEC.md` (section 7).
+- Login and form protection settings are server settings (`protection` in `var/settings.json`):
+  `site/config.php` can't set them, and a form's choice on the admin page wins over its `captcha` and
+  `rate_limit` in `site/config.php`. Forms may now also set their own `rate_limit`.
+- The admin folder's `.htaccess` policy now also allows the captcha services; `admin.php` keeps sending
+  its strict policy on every page except a login or "forgot password" page that shows Turnstile or
+  reCAPTCHA.
 
 ## 0.3.0
 

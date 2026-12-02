@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Lou;
 
 use Lou\Captcha\Captcha;
+use Lou\Captcha\ProofOfWork;
+use Lou\Captcha\Protection;
 use Lou\Captcha\RecaptchaCaptcha;
 use Lou\Captcha\TurnstileCaptcha;
+use Lou\Db\Database;
 use Lou\Http\CurlHttpClient;
 use Lou\Http\HttpClient;
 use Lou\Http\Webhook;
@@ -80,14 +83,25 @@ final class Integrations
         };
     }
 
-    public function captcha(string $name): Captcha
+    /**
+     * @param string $purpose what a built-in puzzle is for ('login', 'form:contact'): one made for something else fails
+     * @param Database|null $db remembers solved built-in puzzles, so each works once
+     */
+    public function captcha(string $name, string $purpose = '', ?Database $db = null, ?int $now = null): Captcha
     {
+        $protection = new Protection($this->app);
         return match ($name) {
+            'builtin'   => new ProofOfWork($this->powKey(), $db, $protection->powMax(), $purpose, $now),
             'turnstile' => new TurnstileCaptcha($this->http, (string) $this->env->require('turnstile_secret')),
-            'recaptcha' => new RecaptchaCaptcha($this->http, (string) $this->env->require('recaptcha_secret'),
-                (float) $this->config('captcha.recaptcha.min_score', 0.5)),
+            'recaptcha' => new RecaptchaCaptcha($this->http, (string) $this->env->require('recaptcha_secret'), $protection->recaptchaMinScore()),
             default     => throw new LouException("Unknown captcha '$name'"),
         };
+    }
+
+    /** Key that signs built-in puzzles (derived from the app key, so it signs nothing else). */
+    private function powKey(): string
+    {
+        return hash_hmac('sha256', 'captcha-pow', $this->env->appKey());
     }
 
     /** A webhook by name: the URL lives in .env.php under webhooks.<name>. */

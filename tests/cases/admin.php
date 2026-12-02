@@ -372,7 +372,7 @@ test('admin: web server policy for admin.php matches the admin policy, so previe
     (new Builder(new App($root)))->build();
     $htaccess = file_get_contents("$root/public/_lou/.htaccess");
     contains($htaccess, '<Files "admin.php">');
-    contains($htaccess, 'Header always set Content-Security-Policy "' . AdminApp::CSP . '"');
+    contains($htaccess, 'Header always set Content-Security-Policy "' . AdminApp::CSP_CAPTCHA . '"');
     contains(AdminApp::CSP, "frame-src 'self'");
 });
 
