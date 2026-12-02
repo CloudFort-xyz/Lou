@@ -1,6 +1,7 @@
 <?php /** @var Lou\View $v */ ?>
 <header class="site-header">
-  <a class="logo" href="<?= $v->url('home') ?>"><?= $v->global('company') ?></a>
+  <?php // a "logo": {"src": "/assets/…", "alt": "…"} in Site details shows an image; otherwise the company name ?>
+  <a class="logo" href="<?= $v->url('home') ?>"><?php if ($v->hasGlobal('logo')): ?><?= $v->globalImage('logo') ?><?php else: ?><span<?= $v->editableGlobal('company') ?>><?= $v->global('company') ?></span><?php endif ?></a>
   <nav aria-label="<?= $v->t('nav.label') ?>">
     <ul class="menu">
       <?php foreach ($v->menu() as $item): ?>

@@ -8,5 +8,5 @@
     <button class="button" type="submit"><?= $v->t('newsletter.subscribe') ?></button>
     <p data-status role="status" aria-live="polite"></p>
   </form>
-  <p><?= $v->t('copyright', ['year' => date('Y'), 'company' => $v->site->globals($v->lang())['company'] ?? '']) ?> <?= $v->global('footer') ?></p>
+  <p><?= $v->t('copyright', ['year' => date('Y'), 'company' => $v->site->globals($v->lang())['company'] ?? '']) ?> <span<?= $v->editableGlobal('footer') ?>><?= $v->global('footer') ?></span></p>
 </footer>
