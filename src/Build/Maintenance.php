@@ -17,20 +17,22 @@ use Lou\View;
 /**
  * Maintenance mode: takes the public site down for visitors for a while (Admin → top bar, `php lou maintenance`).
  *
- * The pages are static, so the switch lives in the web root's .htaccess. Every live build writes a marked region
- * into it (stubs/.htaccess, `# LOU:MAINTENANCE`). While maintenance mode is on, that region holds a rewrite rule
- * that sends every request outside the endpoint folder, assets/ and .well-known/ to maintenance.php in the
- * endpoint folder. Turning it on or off only rewrites that region of the live file, so it takes effect at once
- * and needs no publish. When it is off, nothing runs per request.
+ * Everything visitors get is static. Every live build writes a marked region into the web root's .htaccess
+ * (stubs/.htaccess, `# LOU:MAINTENANCE`). While maintenance mode is on, that region rewrites every request outside
+ * the endpoint folder, assets/ and .well-known/ to <endpoint>/m/<lang>/, a folder holding the maintenance page and
+ * an .htaccess that answers with status 503 (ErrorDocument = that page) and a Retry-After header. Search engines
+ * keep the pages and come back later, unlike with a 404. Turning it on or off rewrites only that region and the
+ * m/ folder in the live site, so it takes effect at once and needs no publish. No PHP runs for visitors.
  *
- * maintenance.php answers visitors with status 503 and Retry-After (search engines keep the pages and come back
- * later, unlike a 404), and the page rendered here in the site's design: templates/maintenance.php, or
- * templates/error.php, or a plain page. People who are signed in to the admin get a pass (a signed cookie, see
- * pass()) and see the live site as usual. Previews, forms and the admin live in the endpoint folder and keep
- * working.
+ * - The page is rendered in the site's design: templates/maintenance.php, or templates/error.php, or a plain page.
+ * - People signed in to the admin get past it with a cookie holding a random key that the rule names; the key is
+ *   new every time maintenance mode is turned on. maintenance.php hands the cookie out for a signed, short-lived
+ *   link from the admin (see pass()), so it works on a separate admin address too. It is the only PHP involved,
+ *   and only admins open it.
+ * - With an end time the rule also checks %{TIME} (the web server's local time), so it stops matching by itself,
+ *   without cron. The admin, the CLI and the next publish then tidy it away (heal()).
  *
- * State: var/maintenance.json (a server setting: site files and assistants can't change it). With an end time the
- * site comes back by itself: the first request after it turns maintenance mode off again.
+ * State: var/maintenance.json (a server setting: site files and assistants can't change it).
  */
 final class Maintenance
 {
@@ -60,7 +62,7 @@ final class Maintenance
 
     /**
      * What var/maintenance.json says. 'on' is false once the end time has passed (see expired()).
-     * @return array{on: bool, since: int, until: ?int, by: string, messages: array<string, string>}
+     * @return array{on: bool, since: int, until: ?int, by: string, messages: array<string, string>, key: string}
      */
     public function state(): array
     {
@@ -79,6 +81,7 @@ final class Maintenance
             'until'    => $until,
             'by'       => (string) ($d['by'] ?? ''),
             'messages' => $messages,
+            'key'      => is_string($d['key'] ?? null) && preg_match('/^[a-f0-9]{32}$/', $d['key']) ? $d['key'] : '',
         ];
     }
 
@@ -123,9 +126,12 @@ final class Maintenance
             }
         }
         $was = $this->state();
-        Fs::writeJson($this->file(), ['on' => true, 'since' => $was['on'] ? $was['since'] : $this->time(), 'until' => $until,
-            'by' => $was['on'] && $was['by'] !== '' ? $was['by'] : $by, 'messages' => $clean]);
-        $this->writePages(Site::load($this->app));
+        $keep = $was['on'] && $was['key'] !== '';
+        Fs::writeJson($this->file(), ['on' => true, 'since' => $keep ? $was['since'] : $this->time(), 'until' => $until,
+            'by' => $keep && $was['by'] !== '' ? $was['by'] : $by, 'messages' => $clean,
+            // the admins' cookie: a new key each time, so an old cookie never gets past a later maintenance
+            'key' => $keep ? $was['key'] : bin2hex(random_bytes(16))]);
+        $this->writePages(Site::load($this->app), $this->app->outputDir());
         $this->apply();
     }
 
@@ -135,21 +141,56 @@ final class Maintenance
         // keep the messages, so turning it on again offers the same text
         Fs::writeJson($this->file(), ['on' => false, 'messages' => (array) ($was['messages'] ?? [])]);
         $this->apply();
+        Fs::removeDir($this->app->outputDir() . $this->app->endpoint('m'));
     }
 
     // ---------------------------------------------------------------- .htaccess
 
-    /** The marked region for the web root's .htaccess, with the rule while maintenance mode is on. */
+    /** The marked region for the web root's .htaccess, with the rules while maintenance mode is on. */
     public function region(): string
     {
-        $dir = preg_quote((string) $this->app->config['endpoint_dir'], '/');
-        $body = $this->isOn()
-            ? "    # Maintenance mode is on: visitors get the maintenance page (status 503); the endpoint folder, assets and\n"
-                . "    # certificate checks stay reachable. Turned on and off in the admin, which rewrites only this part.\n"
-                . "    RewriteCond %{ENV:REDIRECT_STATUS} ^\$\n"
-                . "    RewriteRule !^($dir/|assets/|\\.well-known/) $dir/maintenance.php [L]\n"
-            : "    # (maintenance mode is off)\n";
-        return self::START . "\n" . $body . '    ' . self::END;
+        $state = $this->state();
+        if (!$state['on'] || $state['key'] === '') {
+            return self::START . "\n    # (maintenance mode is off)\n    " . self::END;
+        }
+        $dir = (string) $this->app->config['endpoint_dir'];
+        $conds = "    RewriteCond %{ENV:REDIRECT_STATUS} ^\$\n"
+            . "    RewriteCond %{HTTP_COOKIE} !(^|;\\s*)" . self::COOKIE . "={$state['key']}(;|\$)\n"
+            . ($state['until'] !== null ? '    RewriteCond %{TIME} <' . $this->serverTime($state['until']) . "\n" : '');
+        $out = "    # Maintenance mode is on: visitors get the maintenance page (status 503), people signed in to the admin\n"
+            . "    # (with the cookie) see the site. Turned on and off in the admin, which rewrites only this part.\n";
+        $default = (string) $this->app->config['default_language'];
+        foreach ((array) $this->app->config['languages'] as $lang) {
+            if ($lang !== $default || $this->app->config['prefix_default']) {
+                $out .= $conds . '    RewriteRule ^' . preg_quote((string) $lang, '/') . "(/|\$) $dir/m/$lang/ [L]\n";
+            }
+        }
+        $out .= $conds . '    RewriteRule !^(' . preg_quote($dir, '/') . "/|assets/|\\.well-known/) $dir/m/$default/ [L]\n";
+        return self::START . "\n" . $out . '    ' . self::END;
+    }
+
+    /**
+     * The admins' cookie. Neutral: it doesn't say which software runs the site. No __Host- prefix: nginx can't name
+     * a cookie with a dash in its $cookie_ variables. It has no Domain, so it stays on this exact host anyway.
+     */
+    public const COOKIE = 'pass';
+
+    /**
+     * $at as %{TIME} shows it: YYYYMMDDHHMMSS in the web server's local time zone. PHP's own default zone can be set
+     * differently in php.ini, so the system zone (TZ, /etc/localtime) is preferred.
+     */
+    public function serverTime(int $at): string
+    {
+        $zone = getenv('TZ') ?: '';
+        if ($zone === '' && is_link('/etc/localtime')) {
+            $zone = (string) preg_replace('#^.*/zoneinfo/#', '', (string) readlink('/etc/localtime'));
+        }
+        try {
+            $tz = new \DateTimeZone($zone !== '' ? ltrim($zone, ':') : date_default_timezone_get());
+        } catch (\Exception) {
+            $tz = new \DateTimeZone(date_default_timezone_get());
+        }
+        return (new \DateTimeImmutable('@' . $at))->setTimezone($tz)->format('YmdHis');
     }
 
     /** $htaccess with its maintenance region replaced, or null when it has none (built by an older Lou). */
@@ -223,40 +264,96 @@ final class Maintenance
             . "<h1>{$e($s['title'])}</h1>\n<p>{$e($s['text'])}</p>\n</main>\n</body>\n</html>\n";
     }
 
-    /** Folder of the rendered pages (outside the web root: only maintenance.php reads them). */
-    public function pagesDir(): string
+    /**
+     * Writes the maintenance page of every language, with the .htaccess that answers 503, into <endpoint>/m/<lang>/
+     * of a web root (the live one, or a build before it is swapped in).
+     */
+    public function writePages(Site $site, string $webRoot): void
     {
-        return $this->app->varDir . '/maintenance';
-    }
-
-    /** Renders the page of every language. Called when turned on, when the message changes and after every live build. */
-    public function writePages(Site $site): void
-    {
+        $base = $webRoot . $this->app->endpoint('m');
+        Fs::write("$base/.htaccess", "Options -Indexes\n");
+        // for nginx and Caddy, which don't read .htaccess: their one-time config only checks that these files exist
+        // (see nginx() and caddy()). The second one's name is the admins' cookie value.
+        Fs::write("$base/on", '');
+        foreach (glob("$base/pass-*") ?: [] as $old) {
+            @unlink($old);
+        }
+        Fs::write("$base/pass-" . $this->state()['key'], '');
         foreach ($site->languages() as $lang) {
-            Fs::write($this->pagesDir() . "/$lang.html", $this->render($site, $lang));
+            $web = $this->app->endpoint("m/$lang/index.html");
+            Fs::write("$base/$lang/index.html", $this->render($site, $lang));
+            Fs::write("$base/$lang/.htaccess", "# Generated by Lou while maintenance mode is on: everything here answers 503 with this page.\n"
+                . "ErrorDocument 503 $web\n"
+                . "<IfModule mod_rewrite.c>\n    RewriteEngine On\n    RewriteCond %{ENV:REDIRECT_STATUS} !=503\n    RewriteRule ^ - [R=503,L]\n</IfModule>\n"
+                . "<IfModule mod_headers.c>\n    Header always set Retry-After \"{$this->retryAfter()}\"\n"
+                . "    # the endpoint folder's noindex must not tell search engines to drop the site's pages\n"
+                . "    Header always unset X-Robots-Tag\n</IfModule>\n");
         }
     }
 
-    /** The rendered page for a request path: the language whose folder it is in, else the default language. */
-    public function pageFor(string $path): string
-    {
-        $languages = (array) $this->app->config['languages'];
-        $lang = (string) $this->app->config['default_language'];
-        if (preg_match('#^/([a-z]{2,3}(?:-[a-z0-9]+)?)(/|$)#i', $path, $m) && in_array($m[1], $languages, true)) {
-            $lang = $m[1];
-        }
-        $file = $this->pagesDir() . "/$lang.html";
-        if (!is_file($file)) {
-            $this->writePages(Site::load($this->app));
-        }
-        return (string) file_get_contents($file);
-    }
-
-    /** Seconds for Retry-After: until the end time, else an hour. */
-    public function retryAfter(): int
+    /** Retry-After: the end time as an HTTP date (so the static file stays right), else an hour in seconds. */
+    public function retryAfter(): string
     {
         $until = $this->state()['until'];
-        return $until === null ? self::RETRY_DEFAULT : max(60, $until - $this->time());
+        return $until === null ? (string) self::RETRY_DEFAULT : gmdate('D, d M Y H:i:s', $until) . ' GMT';
+    }
+
+    // ---------------------------------------------------------------- other web servers
+
+    /** Path prefixes visitors still reach, for the nginx and Caddy snippets. */
+    private function prefixedLanguages(): array
+    {
+        $default = (string) $this->app->config['default_language'];
+        return array_values(array_filter((array) $this->app->config['languages'],
+            fn ($l) => $l !== $default || $this->app->config['prefix_default']));
+    }
+
+    /**
+     * The lines for nginx's server block (once; nginx doesn't read .htaccess). nginx only checks whether
+     * <endpoint>/m/on exists and whether a file is named after the visitor's cookie, so turning maintenance mode on
+     * and off needs no reload. An end time is not checked by nginx: the admin or `php lou maintenance` (e.g. from
+     * cron) turns it off after that time.
+     */
+    public function nginx(): string
+    {
+        $dir = (string) $this->app->config['endpoint_dir'];
+        $out = "# Maintenance mode (Lou admin → Maintenance mode). Inside server { }, before the location blocks.\n"
+            . "set \$maint \"\";\n"
+            . "if (-f \$document_root/$dir/m/on) { set \$maint \"on\"; }\n"
+            . "if (-f \$document_root/$dir/m/pass-\$cookie_" . self::COOKIE . ") { set \$maint \"\"; }\n"
+            . "if (\$uri ~ \"^/($dir|assets|\\.well-known)/\") { set \$maint \"\"; }\n"
+            . "set \$maint_lang {$this->app->config['default_language']};\n";
+        foreach ($this->prefixedLanguages() as $lang) {
+            $out .= "if (\$uri ~ \"^/$lang(/|\$)\") { set \$maint_lang $lang; }\n";
+        }
+        return $out . "if (\$maint = \"on\") { return 503; }\n"
+            . "error_page 503 @maintenance;\n"
+            . "location @maintenance {\n"
+            . "    rewrite ^ /$dir/m/\$maint_lang/index.html break;\n"
+            . "    add_header Retry-After " . self::RETRY_DEFAULT . " always;\n"
+            . "    add_header Cache-Control \"no-store\" always;\n"
+            . "}\n";
+    }
+
+    /** The same for a Caddyfile site block (once). Caddy checks the same two files. */
+    public function caddy(): string
+    {
+        $dir = (string) $this->app->config['endpoint_dir'];
+        $out = "# Maintenance mode (Lou admin → Maintenance mode). Inside the site block, before file_server.\n"
+            . "@maintenance {\n"
+            . "    file /$dir/m/on\n"
+            . "    not file /$dir/m/pass-{http.request.cookie." . self::COOKIE . "}\n"
+            . "    not path /$dir/* /assets/* /.well-known/*\n"
+            . "}\n"
+            . "handle @maintenance {\n"
+            . "    header Retry-After " . self::RETRY_DEFAULT . "\n"
+            . "    header Cache-Control no-store\n";
+        foreach ($this->prefixedLanguages() as $lang) {
+            $out .= "    @maintenance_$lang path /$lang /$lang/*\n    rewrite @maintenance_$lang /$dir/m/$lang/index.html\n";
+        }
+        return $out . "    rewrite * /$dir/m/{$this->app->config['default_language']}/index.html\n"
+            . "    file_server {\n        status 503\n    }\n"
+            . "}\n";
     }
 
     // ---------------------------------------------------------------- passes for signed-in people

@@ -23,12 +23,13 @@ function maint_htaccess(App $app): string
     return (string) file_get_contents($app->outputDir() . '/.htaccess');
 }
 
-test('maintenance: off by default, the live .htaccess has the empty region and nothing rewrites to maintenance.php', function () {
+test('maintenance: off by default, the live .htaccess has the empty region and no maintenance folder', function () {
     $app = maint_setup();
     $ht = maint_htaccess($app);
     contains($ht, Maintenance::START);
     contains($ht, '# (maintenance mode is off)');
-    check(!str_contains($ht, 'maintenance.php'), 'no rule while off');
+    check(!str_contains($ht, '/m/'), 'no rule while off');
+    check(!is_dir($app->outputDir() . '/_lou/m'), 'no maintenance folder');
     check(is_file($app->outputDir() . '/_lou/maintenance.php'), 'the stub is in the endpoint folder');
     contains((string) file_get_contents($app->outputDir() . '/_lou/maintenance.php'), var_export($app->root, true), 'stub points at Lou core');
     check(!(new Maintenance($app))->isOn(), 'off');
@@ -39,16 +40,25 @@ test('maintenance: turning it on rewrites only the region of the live .htaccess,
     $before = maint_htaccess($app);
     $live = Fs::readJson($app->varDir . '/live.json')['build'];
     (new Maintenance($app))->turnOn('bence', null);
+    $key = (new Maintenance($app))->state()['key'];
+    check((bool) preg_match('/^[a-f0-9]{32}$/', $key), 'a random key');
     $ht = maint_htaccess($app);
-    contains($ht, 'RewriteRule !^(_lou/|assets/|\.well-known/) _lou/maintenance.php [L]');
+    contains($ht, "RewriteCond %{HTTP_COOKIE} !(^|;\\s*)pass=$key(;|$)");
+    contains($ht, 'RewriteRule ^en(/|$) _lou/m/en/ [L]');
+    contains($ht, 'RewriteRule !^(_lou/|assets/|\.well-known/) _lou/m/hu/ [L]');
     contains($ht, 'RewriteCond %{ENV:REDIRECT_STATUS} ^$');
+    check(!str_contains($ht, '%{TIME}'), 'no end time');
     check(Fs::readJson($app->varDir . '/live.json')['build'] === $live, 'no rebuild');
-    check(strpos($ht, 'RewriteEngine On') < strpos($ht, '_lou/maintenance.php'), 'inside the rewrite block');
-    // a publish while it is on keeps it on
+    check(strpos($ht, 'RewriteEngine On') < strpos($ht, '_lou/m/hu/'), 'inside the rewrite block');
+    // a publish while it is on keeps it on, with the same key and the page in the new build
     (new Builder(new App($app->root)))->build();
-    contains(maint_htaccess($app), '_lou/maintenance.php [L]', 'rebuild keeps the rule');
+    contains(maint_htaccess($app), "pass=$key(", 'rebuild keeps the rule');
+    check(is_file($app->outputDir() . '/_lou/m/hu/index.html') && is_file($app->outputDir() . "/_lou/m/pass-$key"), 'rebuild keeps the page and files');
     (new Maintenance($app))->turnOff();
     check(maint_htaccess($app) === $before, 'off restores the file exactly');
+    check(!is_dir($app->outputDir() . '/_lou/m'), 'folder removed');
+    (new Maintenance($app))->turnOn('bence', null);
+    check((new Maintenance($app))->state()['key'] !== $key, 'a new key each time it is turned on');
     check(Maintenance::replaceRegion("no region here\n", 'x') === null, 'older builds have no region');
 });
 
@@ -58,84 +68,95 @@ test('maintenance: a site built before it existed is rebuilt once to get the reg
     Fs::write($file, (string) preg_replace('/^.*LOU:MAINTENANCE-START.*?LOU:MAINTENANCE-END\n/ms', '', (string) file_get_contents($file)));
     check(!str_contains(maint_htaccess($app), Maintenance::START), 'region removed');
     (new Maintenance($app))->turnOn('bence', null);
-    contains(maint_htaccess($app), '_lou/maintenance.php [L]');
+    contains(maint_htaccess($app), '_lou/m/hu/ [L]');
 });
 
-test('maintenance: visitors get 503 with Retry-After and the page in the site design, in the language of the address', function () {
+test('maintenance: the static folder answers 503 with Retry-After and the page in the site design, per language', function () {
     $app = maint_setup();
     $now = time();
     (new Maintenance($app, $now))->turnOn('bence', $now + 1800, ['en' => 'Back after the <b>upgrade</b>.']);
-    $ep = new MaintenanceEndpoint($app, $now);
-    $r = $ep->handle('GET', '/rolunk/', [], [], true);
-    check($r->status === 503, 'status ' . $r->status);
-    check($r->headers['Retry-After'] === '1800', 'Retry-After ' . ($r->headers['Retry-After'] ?? ''));
-    contains($r->body, 'Hamarosan visszatérünk', 'default language, the site\'s own text');
-    contains($r->body, 'site.css', 'in the site\'s layout');
-    contains($r->body, 'name="robots" content="noindex"');
-    $en = $ep->handle('GET', '/en/about/', [], [], true);
-    contains($en->body, 'Back after the &lt;b&gt;upgrade&lt;/b&gt;.', 'English message, escaped');
-    check($ep->handle('HEAD', '/', [], [], true)->body === '', 'HEAD has no body');
-    check($ep->handle('GET', '/no-such-page/', [], [], true)->status === 503, 'unknown addresses too');
+    $m = $app->outputDir() . '/_lou/m';
+    $hu = (string) file_get_contents("$m/hu/index.html");
+    contains($hu, 'Hamarosan visszatérünk', 'default language, the site\'s own text');
+    contains($hu, 'site.css', 'in the site\'s layout');
+    contains($hu, 'name="robots" content="noindex"');
+    contains((string) file_get_contents("$m/en/index.html"), 'Back after the &lt;b&gt;upgrade&lt;/b&gt;.', 'English message, escaped');
+    $ht = (string) file_get_contents("$m/en/.htaccess");
+    contains($ht, 'ErrorDocument 503 /_lou/m/en/index.html');
+    contains($ht, "RewriteCond %{ENV:REDIRECT_STATUS} !=503\n    RewriteRule ^ - [R=503,L]");
+    contains($ht, 'Header always set Retry-After "' . gmdate('D, d M Y H:i:s', $now + 1800) . ' GMT"', 'end time as an HTTP date');
+    contains($ht, 'Header always unset X-Robots-Tag');
+    check(is_file("$m/on"), 'flag file for nginx and Caddy');
+    // the end time is part of the Apache rule, in the server's local time
+    contains(maint_htaccess($app), 'RewriteCond %{TIME} <' . (new Maintenance($app))->serverTime($now + 1800));
+    $tz = date_default_timezone_get();
+    putenv('TZ=Europe/Budapest');
+    check((new Maintenance($app))->serverTime(1764709200) === '20251202220000', 'system zone: ' . (new Maintenance($app))->serverTime(1764709200));
+    putenv('TZ');
+    date_default_timezone_set($tz);
     // without an end time search engines are asked to come back in an hour
     (new Maintenance($app, $now))->turnOn('bence', null);
-    check($ep->handle('GET', '/', [], [], true)->headers['Retry-After'] === '3600', 'default Retry-After');
+    contains((string) file_get_contents("$m/hu/.htaccess"), 'Header always set Retry-After "3600"');
 });
 
 test('maintenance: without a maintenance template it falls back to error.php, then to a plain page', function () {
     $app = maint_setup();
     unlink($app->siteDir . '/templates/maintenance.php');
     (new Maintenance($app))->turnOn('bence', null);
-    $plain = (new MaintenanceEndpoint($app))->handle('GET', '/', [], [], true)->body;
+    $plain = (string) file_get_contents($app->outputDir() . '/_lou/m/hu/index.html');
     contains($plain, '/_lou/message.css', 'plain page with the endpoint\'s stylesheet');
     check(!str_contains($plain, 'style=') && !str_contains($plain, '<script'), 'nothing the CSP blocks');
     contains($plain, 'Hamarosan visszatérünk');
     Fs::write($app->siteDir . '/templates/error.php', '<?php /** @var Lou\View $v */ ?><p class="err"><?= $v->text(\'status\') ?> <?= $v->text(\'title\') ?></p>');
     (new Maintenance($app))->turnOn('bence', null);
-    contains((new MaintenanceEndpoint($app))->handle('GET', '/', [], [], true)->body, '<p class="err">503 Hamarosan visszatérünk</p>');
+    contains((string) file_get_contents($app->outputDir() . '/_lou/m/hu/index.html'), '<p class="err">503 Hamarosan visszatérünk</p>');
 });
 
-test('maintenance: a signed pass shows the live site; forged, expired or missing passes do not', function () {
+test('maintenance: the admin\'s signed link sets the cookie the rule lets through; forged or expired links do not', function () {
     $app = maint_setup();
     $now = time();
     $m = new Maintenance($app, $now);
     $m->turnOn('bence', null);
+    $key = $m->state()['key'];
     $ep = new MaintenanceEndpoint($app, $now);
     $pass = $m->pass();
-    // the admin's site link: sets the cookie and goes home
-    $r = $ep->handle('GET', '/_lou/maintenance.php?pass=' . $pass, ['pass' => $pass], [], true);
+    $r = $ep->handle(['pass' => $pass], true);
     check($r->status === 303 && $r->headers['Location'] === '/', 'redirect home');
-    contains($r->headers['Set-Cookie'], "__Host-pass=$pass;");
+    contains($r->headers['Set-Cookie'], "pass=$key; Expires=");
     contains($r->headers['Set-Cookie'], 'HttpOnly; SameSite=Lax; Secure');
-    $cookie = ['__Host-pass' => $pass];
-    $page = $ep->handle('GET', '/rolunk/', [], $cookie, true);
-    check($page->status === 200, 'live page for the admin, got ' . $page->status);
-    check($page->body === file_get_contents($app->outputDir() . '/rolunk/index.html'), 'the built page');
-    check($ep->handle('GET', '/rolunk', [], $cookie, true)->status === 301, 'adds the slash like the web server');
-    check($ep->handle('GET', '/sitemap.xml', [], $cookie, true)->headers['Content-Type'] === 'application/xml; charset=utf-8', 'sitemap type');
-    foreach (['/nope/', '/../var/users.json', '/.htaccess', '/en/.htaccess', "/%2e%2e/var/app.key", '/assets/../../var/app.key'] as $bad) {
-        check($ep->handle('GET', $bad, [], $cookie, true)->status === 404, "404 for $bad");
-    }
-    check($ep->handle('GET', '/_lou/../.htaccess', [], $cookie, true)->status === 303, 'endpoint paths only hand out passes');
-    // forged and stale passes
+    check(!str_contains($ep->handle(['pass' => $pass], false)->headers['Set-Cookie'], 'Secure'), 'no Secure over http');
     [$exp] = explode('.', $pass);
     foreach (["$exp." . str_repeat('a', 64), ($now - 5) . '.' . explode('.', (new Maintenance($app, $now - 43300))->pass())[1], 'junk', ''] as $bad) {
-        check($ep->handle('GET', '/', [], ['__Host-pass' => $bad], true)->status === 503, "refused pass '$bad'");
-        $r = $ep->handle('GET', '/_lou/maintenance.php', ['pass' => $bad], [], true);
-        check(!isset($r->headers['Set-Cookie']), 'no cookie for a bad pass');
+        check(!isset($ep->handle(['pass' => $bad], true)->headers['Set-Cookie']), "no cookie for '$bad'");
     }
-    check((new MaintenanceEndpoint($app, $now + 43300))->handle('GET', '/', [], $cookie, true)->status === 503, 'expires after 12 hours');
-    check($ep->handle('GET', '/', [], ['pass' => $pass], false)->status === 200, 'plain name over http');
-    check($ep->handle('GET', '/_lou/maintenance.php?show', ['show' => ''], $cookie, true)->status === 503, '?show: what visitors see');
+    check(!isset((new MaintenanceEndpoint($app, $now + 43300))->handle(['pass' => $pass], true)->headers['Set-Cookie']), 'link expires after 12 hours');
+    $m->turnOff();
+    check(!isset($ep->handle(['pass' => $pass], true)->headers['Set-Cookie']), 'nothing to hand out while off');
 });
 
-test('maintenance: with an end time the site comes back by itself on the first request after it', function () {
+test('maintenance: nginx and Caddy get one-time snippets that only check files', function () {
+    $app = maint_setup();
+    $m = new Maintenance($app);
+    $n = $m->nginx();
+    contains($n, 'if (-f $document_root/_lou/m/on) { set $maint "on"; }');
+    contains($n, 'if (-f $document_root/_lou/m/pass-$cookie_pass) { set $maint ""; }');
+    contains($n, 'if ($uri ~ "^/en(/|$)") { set $maint_lang en; }');
+    contains($n, 'rewrite ^ /_lou/m/$maint_lang/index.html break;');
+    $c = $m->caddy();
+    contains($c, 'not file /_lou/m/pass-{http.request.cookie.pass}');
+    contains($c, 'rewrite @maintenance_en /_lou/m/en/index.html');
+    contains($c, "file_server {\n        status 503");
+});
+
+test('maintenance: with an end time the Apache rule stops by itself, and the next look tidies it away', function () {
     $app = maint_setup();
     $now = time();
     (new Maintenance($app, $now))->turnOn('bence', $now + 600);
-    check((new MaintenanceEndpoint($app, $now + 599))->handle('GET', '/', [], [], true)->status === 503, 'still down');
-    $r = (new MaintenanceEndpoint($app, $now + 601))->handle('GET', '/', [], [], true);
-    check($r->status === 200, 'back up, got ' . $r->status);
-    check(!str_contains(maint_htaccess($app), '_lou/maintenance.php'), 'rule removed');
+    check((new Maintenance($app, $now + 599))->isOn(), 'still on');
+    check(!(new Maintenance($app, $now + 601))->isOn(), 'off after the end time');
+    check((new Maintenance($app, $now + 601))->heal(), 'healed');
+    check(!str_contains(maint_htaccess($app), '/m/hu/'), 'rule removed');
+    check(!is_dir($app->outputDir() . '/_lou/m'), 'folder removed');
     check(!Fs::readJson($app->varDir . '/maintenance.json')['on'], 'state off');
 });
 
@@ -159,7 +180,7 @@ test('maintenance: admin page turns it on and off, the top bar shows it, and onl
     $until = $state['until'];
     $admin->handle(admin_req('POST', 'maintenance', ['for' => 'keep', 'message' => ['hu' => 'Új szöveg.']], $html));
     check((new Maintenance($app))->state()['until'] === $until, 'end time kept');
-    contains((new MaintenanceEndpoint($app))->handle('GET', '/', [], [], true)->body, 'Új szöveg.', 'new message live at once');
+    contains((string) file_get_contents($app->outputDir() . '/_lou/m/hu/index.html'), 'Új szöveg.', 'new message live at once');
     $admin->handle(admin_req('POST', 'maintenance', ['action' => 'off'], $html));
     check(!(new Maintenance($app))->isOn(), 'off');
     check(count($db->run("SELECT * FROM audit_log WHERE action = 'maintenance'")->fetchAll()) === 3, 'audited');
@@ -172,10 +193,8 @@ test('maintenance: admin page turns it on and off, the top bar shows it, and onl
     check((new Maintenance($app))->isOn(), 'still on');
 });
 
-test('maintenance: site files cannot turn it on or off, and the endpoint folder hides nothing from search engines on the 503', function () {
+test('maintenance: site files cannot turn it on or off', function () {
     $app = maint_setup();
     Fs::write($app->siteDir . '/config.php', "<?php return array_replace(require '" . dirname(__DIR__, 2) . "/site/config.php', ['maintenance' => true]);");
     check(!(new Maintenance(new App($app->root)))->isOn(), 'not a site setting');
-    $ep = (string) file_get_contents($app->outputDir() . '/_lou/.htaccess');
-    contains($ep, "<Files \"maintenance.php\">\n        Header always unset X-Robots-Tag");
 });

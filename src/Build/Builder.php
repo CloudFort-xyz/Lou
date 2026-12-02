@@ -119,6 +119,11 @@ final class Builder
                     // endpoint stubs require Lou core from outside the web root
                     Fs::write($stub, str_replace('__LOU_ROOT__', var_export($this->app->root, true), (string) file_get_contents($stub)));
                 }
+                $maintenance = new Maintenance($this->app);
+                $maintenance->heal();
+                if ($maintenance->isOn()) {
+                    $maintenance->writePages($site, $tmp);   // the maintenance page follows the published design
+                }
                 $this->writeHtaccess($tmp, $site, $rules, $out, $code, $warnings);
                 foreach ($rules as $r) {
                     $target = $tmp . rtrim($r['from'], '/') . '/index.html';
@@ -156,10 +161,6 @@ final class Builder
             Fs::writeJson($this->app->varDir . '/live.json', ['build' => $id, 'site_hash' => self::siteHash($this->app), 'lou' => \Lou\App::VERSION, 'at' => gmdate('c')]);
             if ($old !== null) {
                 $this->archive($old, $id);
-            }
-            $maintenance = new Maintenance($this->app);
-            if ($maintenance->isOn()) {
-                $maintenance->writePages($site);   // the maintenance page follows the published design
             }
             if ($indexNow->enabled()) {
                 $indexNow->queue(IndexNow::changes($site, $prevLastmod, $lastmod, $report));

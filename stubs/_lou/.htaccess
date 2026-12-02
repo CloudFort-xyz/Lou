@@ -11,11 +11,6 @@
 <IfModule mod_headers.c>
     Header always set Cache-Control "no-store"
     Header always set X-Robots-Tag "noindex, nofollow"
-    # maintenance.php answers for the site's pages while maintenance mode is on: its 503 must not tell search
-    # engines to drop them
-    <Files "maintenance.php">
-        Header always unset X-Robots-Tag
-    </Files>
     # The admin frames its previews (p/…), which the site-wide policy forbids. Replace it for the
     # admin only. This one also allows the login captcha services; admin.php sends its own stricter
     # policy on every other page, and browsers enforce both. Keep in sync with

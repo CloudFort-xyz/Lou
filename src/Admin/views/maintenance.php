@@ -53,7 +53,12 @@ $length = static fn (int $min): string => match (true) {
   </form>
 
   <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
-    <p class="muted"><?= $t('Visitors and search engines get status 503 (temporarily unavailable) with a Retry-After header, so search engines keep the pages and come back later. Assets, the admin, previews and form submissions keep working. People signed in to the admin get a pass for this site address (a cookie valid for 12 hours) through the site link in the top bar.') ?></p>
-    <p class="muted"><?= $t('It switches a rewrite rule in the web root’s <code>.htaccess</code> (needs mod_rewrite), so it needs no publish, and nothing runs for visitors while it is off. The state is kept in <code>var/maintenance.json</code>. From the command line: <code>php lou maintenance on</code> and <code>off</code>.') ?></p>
+    <p class="muted"><?= $t('Visitors and search engines get a static page with status 503 (temporarily unavailable) and a Retry-After header, so search engines keep the pages and come back later. No PHP runs for them. Assets, the admin, previews and form submissions keep working. People signed in to the admin get a cookie for this site address through the site link in the top bar, which lets them past it.') ?></p>
+    <p class="muted"><?= $t('On Apache and LiteSpeed it switches a rewrite rule in the web root’s <code>.htaccess</code> (needs mod_rewrite), so it needs no publish. The end time is part of that rule. The state is kept in <code>var/maintenance.json</code>. From the command line: <code>php lou maintenance on</code> and <code>off</code>.') ?></p>
+    <p class="muted"><?= $t('nginx and Caddy don’t read <code>.htaccess</code>. Add these lines to the server’s configuration once; after that the switch works without a reload. They don’t check the end time: the admin or <code>php lou maintenance</code> (for example from cron) turns it off after that time.') ?></p>
+    <h4>nginx</h4>
+    <div class="copy-field"><textarea class="code" id="maint-nginx" rows="8" readonly><?= $e($nginx) ?></textarea><button class="btn" type="button" data-copy="maint-nginx"><?= $t('Copy') ?></button></div>
+    <h4>Caddy</h4>
+    <div class="copy-field"><textarea class="code" id="maint-caddy" rows="8" readonly><?= $e($caddy) ?></textarea><button class="btn" type="button" data-copy="maint-caddy"><?= $t('Copy') ?></button></div>
   </details>
 </section>

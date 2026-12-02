@@ -954,28 +954,37 @@ top bar opens Admin → Maintenance mode; `php lou maintenance on|off` on the
 command line). Options: how long (until turned off, or 30 minutes to a day;
 with a time set it ends by itself) and a message per language. State lives
 in `var/maintenance.json`, a server setting that site files and assistants
-can't change (`Build\Maintenance`).
+can't change (`Build\Maintenance`). Everything visitors get is static: no
+PHP runs for them.
 
-- **How.** Every live build writes a marked region into the web root's
-  `.htaccess` (`# LOU:MAINTENANCE` in `stubs/.htaccess`). Turning it on or
-  off rewrites only that region of the live file (atomically, no build); a
-  site built before the region existed is rebuilt once. While on, every
-  request outside the endpoint folder, `assets/` and `.well-known/` is
-  rewritten to `maintenance.php` in the endpoint folder. While off, nothing
-  runs per request.
-- **Visitors** get status 503 with `Retry-After` (time left, or an hour)
-  and the maintenance page of the address's language, rendered at turn-on
-  and after every live build into `var/maintenance/<lang>.html` from
-  `templates/maintenance.php`, else `templates/error.php`, else a plain page.
-  The endpoint folder's `X-Robots-Tag: noindex` is not sent with it.
+- **The page.** While it is on, the live site (and every live build) holds
+  `<endpoint>/m/<lang>/index.html`, rendered from `templates/maintenance.php`,
+  else `templates/error.php`, else a plain page, with an `.htaccess` there
+  that answers 503 with that page as ErrorDocument and `Retry-After` (the
+  end time as an HTTP date, or 3600 seconds), and drops the endpoint folder's
+  `X-Robots-Tag: noindex`. Search engines keep the pages and come back.
+- **Apache and LiteSpeed.** Every live build writes a marked region into the
+  web root's `.htaccess` (`# LOU:MAINTENANCE` in `stubs/.htaccess`). Turning
+  it on or off rewrites only that region of the live file (atomically, no
+  build; a site built before the region existed is rebuilt once). While on,
+  every request outside the endpoint folder, `assets/` and `.well-known/` is
+  rewritten to `<endpoint>/m/<lang>/` by language prefix, unless the
+  `pass` cookie holds the random key of this maintenance period (new each
+  time it is turned on) or, with an end time, `%{TIME}` (the server's local
+  time, taken from the system zone) has passed it. So it ends without cron.
+- **nginx and Caddy** don't read `.htaccess`. The admin's Technical details
+  show a one-time snippet (`Maintenance::nginx()`, `::caddy()`) that only
+  checks whether `<endpoint>/m/on` exists and whether `<endpoint>/m/pass-<cookie>`
+  does, so switching needs no reload. They ignore the end time: the admin,
+  the next publish or `php lou maintenance` (cron) turns it off afterwards.
 - **Signed-in people** see the live site: while it is on, the admin's site
-  link goes to `maintenance.php?pass=…`, a signed, 12-hour pass (HMAC with
-  the app key) that it stores as an HttpOnly cookie for the site address;
-  `maintenance.php` then serves the built files itself. `?show` shows the
-  visitors' page. Previews, forms and the admin are in the endpoint folder
-  and are not affected.
-- **End time.** The first request (or admin page) after it turns
-  maintenance mode off again.
+  link goes to `maintenance.php?pass=…`, a signed, 12-hour link (HMAC with
+  the app key) that sets the `pass` cookie (HttpOnly, host-only, no
+  `__Host-` prefix because nginx can't name it) and goes home. That stub is
+  the only PHP involved, and only admins open it. Previews, forms and the
+  admin are in the endpoint folder and are not affected.
+- **Tidying up.** Once the end time has passed, the next admin page, CLI
+  call or build turns maintenance mode off for good (`heal()`).
 
 ## 9. LLM bridge
 

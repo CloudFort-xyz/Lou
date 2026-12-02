@@ -2431,7 +2431,9 @@ final class AdminApp
             'state'    => $m->state(),
             'defaults' => $defaults,
             'lengths'  => self::MAINTENANCE_LENGTHS,
-            'showUrl'  => $this->app->siteUrl($this->req) . $this->app->endpoint('maintenance.php') . '?show',
+            'showUrl'  => $this->app->siteUrl($this->req) . $this->app->endpoint('m/' . $site->defaultLanguage() . '/'),
+            'nginx'    => $m->nginx(),
+            'caddy'    => $m->caddy(),
         ]);
     }
 
