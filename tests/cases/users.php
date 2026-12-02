@@ -212,6 +212,9 @@ test('users: emailed links use the saved site address, never the Host header of 
 
 test('users: failed logins are limited per account too, from any IP', function () {
     [, , $app] = admin_setup();
+    // without the spam check, which would otherwise stop these guesses after 3 (see the protection tests)
+    Fs::writeJson($app->varDir . '/settings.json', ['protection' => ['login' => ['captcha' => 'off']]] + $app->settings());
+    $app = new App($app->root);
     [$guest] = users_admin($app, null);
     for ($i = 0; $i < 20; $i++) {
         $ip = "198.51.100.$i";

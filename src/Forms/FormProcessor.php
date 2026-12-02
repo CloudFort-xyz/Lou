@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Lou\Forms;
 
 use Lou\App;
+use Lou\Captcha\ProofOfWork;
+use Lou\Captcha\Protection;
 use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\Http\Response;
@@ -18,7 +20,7 @@ use Lou\Support\Html;
  * Handles every visitor-facing submission (submit.php in the endpoint folder): contact forms, newsletter sign-ups, anything
  * defined under 'forms' in site/config.php.
  *
- * Pipeline: method/size → form lookup → origin → honeypot → token/min time → rate limit → captcha
+ * Pipeline: method/size → form lookup → origin → honeypot → token/min time → rate limit → captcha (Captcha\Protection)
  *           → validation → actions (store first, then email / subscribe / webhook) → response.
  */
 final class FormProcessor
@@ -78,8 +80,9 @@ final class FormProcessor
             return $this->failure($req, 429, $t->get('form.error.rate'), [], $t);
         }
 
-        if (!empty($def['captcha'])) {
-            $captcha = $this->integrations->captcha((string) $def['captcha']);
+        $type = (new Protection($this->app))->formCaptcha($formId);
+        if ($type !== null) {
+            $captcha = $this->integrations->captcha($type, "form:$formId", $this->db, $this->now);
             if (!$captcha->verify($req->input($captcha->field()), $req->ip)) {
                 return $this->failure($req, 422, $t->get('form.error.captcha'), [], $t);
             }
@@ -238,7 +241,13 @@ final class FormProcessor
         if (!isset($this->app->config['forms'][$formId])) {
             return Response::json(404, ['ok' => false]);
         }
-        return Response::json(200, ['token' => (new Token($this->integrations->env->appKey()))->create($formId, $this->time())]);
+        $out = ['token' => (new Token($this->integrations->env->appKey()))->create($formId, $this->time())];
+        if ((new Protection($this->app))->formCaptcha($formId) === 'builtin') {
+            // the built-in spam check's puzzle comes with the token; forms.js solves it while the visitor types
+            $captcha = $this->integrations->captcha('builtin', "form:$formId", null, $this->now);
+            $out['challenge'] = $captcha instanceof ProofOfWork ? $captcha->challenge() : null;
+        }
+        return Response::json(200, $out);
     }
 
     /** Same-origin check via Origin (or Referer). Requests without either are allowed (old browsers, no-JS posts). */
@@ -259,9 +268,7 @@ final class FormProcessor
 
     private function rateLimit(Request $req, string $formId): bool
     {
-        $cfg = (array) ($this->app->config['rate_limit'] ?? []);
-        $max = (int) ($cfg['max'] ?? 5);
-        $window = (int) ($cfg['window'] ?? 600);
+        ['max' => $max, 'window' => $window] = (new Protection($this->app))->formRateLimit($formId);
         $now = $this->time();
         $key = $this->ipHash($req->ip) . '|' . $formId;
 

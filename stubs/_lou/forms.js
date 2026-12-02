@@ -1,13 +1,26 @@
 /* Progressive enhancement for forms marked with data-form. Without JS they still work as plain POSTs. */
 (function () {
   'use strict';
+  // forms whose token (and built-in spam check, when the form has a "pow" field) is being fetched or solved
+  var pending = new WeakMap();
+
   function fetchToken(form) {
-    if (form.dataset.token) return;
+    if (form.dataset.token) return pending.get(form) || Promise.resolve();
     form.dataset.token = 'pending';
-    fetch(form.action + '?token=' + encodeURIComponent(form.elements.form.value), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+    var job = fetch(form.action + '?token=' + encodeURIComponent(form.elements.form.value), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && d.token) { form.elements._token.value = d.token; form.dataset.token = 'ok'; } })
+      .then(function (d) {
+        if (!d || !d.token) throw new Error('no token');
+        form.elements._token.value = d.token;
+        form.dataset.token = 'ok';
+        // the built-in spam check: solve the puzzle while the visitor is still typing
+        if (d.challenge && form.elements.pow && window.powSolve) {
+          return window.powSolve(d.challenge).then(function (answer) { form.elements.pow.value = answer; }, function () {});
+        }
+      })
       .catch(function () { delete form.dataset.token; });
+    pending.set(form, job);
+    return job;
   }
 
   function clearErrors(form) {
@@ -64,18 +77,23 @@
     var button = form.querySelector('[type=submit]');
     if (button) button.disabled = true;
     clearErrors(form);
-    recaptchaToken(form).then(function () {
+    // a token and a solved puzzle work once: wait for them if still coming, otherwise this starts them
+    (form.elements.pow ? fetchToken(form) : Promise.resolve()).then(function () {
+      return recaptchaToken(form);
+    }).then(function () {
       return fetch(form.action, { method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' }, credentials: 'same-origin' });
     }).then(function (r) {
       return r.json().catch(function () { return { ok: false }; });
     }).then(function (d) {
       if (d.ok) {
         form.reset();
-        delete form.dataset.token;
         if (window.turnstile) window.turnstile.reset();
       } else {
         showErrors(form, d.errors);
       }
+      // fetch a fresh token (and puzzle) for the next submission
+      delete form.dataset.token;
+      if (form.elements.pow) { form.elements.pow.value = ''; fetchToken(form); }
       status(form, d.message || '', !!d.ok);
     }).catch(function () {
       status(form, form.dataset.offline || 'Network error', false);

@@ -20,7 +20,8 @@ use Lou\Support\Fs;
  *     'webhook_secret'   => '…',   // optional: signs outgoing webhooks (X-Lou-Signature)
  *   ];
  *
- * SMTP can also be set in Admin → Settings. That is stored in var/secrets.json (mode 0600) and wins over .env.php.
+ * SMTP and the captcha secrets can also be set in the admin (Settings → Email, Settings → Spam protection). That is stored
+ * in var/secrets.json (mode 0600) and wins over .env.php.
  */
 final class Env
 {
@@ -30,7 +31,7 @@ final class Env
     }
 
     /** Keys the admin may store in var/secrets.json. */
-    public const ADMIN_KEYS = ['smtp'];
+    public const ADMIN_KEYS = ['smtp', 'turnstile_secret', 'recaptcha_secret'];
 
     public static function load(App $app): self
     {
@@ -50,13 +51,16 @@ final class Env
         return is_array($data) ? array_intersect_key($data, array_flip(self::ADMIN_KEYS)) : [];
     }
 
-    /** Save one admin secret. The file is created owner-only (0600) before anything is written to it. */
-    public static function storeAdminSecret(App $app, string $key, array $value): void
+    /** Save one admin secret (null removes it). The file is created owner-only (0600) before anything is written to it. */
+    public static function storeAdminSecret(App $app, string $key, array|string|null $value): void
     {
         if (!in_array($key, self::ADMIN_KEYS, true)) {
             throw new LouException("'$key' cannot be set from the admin");
         }
         $data = [$key => $value] + self::adminSecrets($app);
+        if ($value === null) {
+            unset($data[$key]);
+        }
         $file = $app->secretsFile();
         Fs::ensureDir(dirname($file));
         $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
