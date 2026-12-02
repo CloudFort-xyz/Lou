@@ -282,7 +282,7 @@ ins{background:var(--ok-bg);color:#05603a;text-decoration:none;box-shadow:inset 
 .undo-row .btn:disabled{opacity:.45;cursor:default}
 /* Undo, redo and Review stay in view while the editor panel scrolls. */
 .draft-bar{position:sticky;top:-1rem;z-index:1;margin:.8rem -1rem 0;padding:.7rem 1rem .1rem;background:var(--card);border-block:1px solid var(--line)}
-.draft-bar .undo-row{flex-wrap:wrap;gap:.4rem}.draft-bar .btn-primary{flex:1 0 100%;justify-content:center;text-align:center}
+.draft-bar .undo-row{flex-wrap:nowrap;gap:.4rem}.draft-bar #undo,.draft-bar #redo{font-size:1.15rem;line-height:1;padding-inline:.8rem}.draft-bar .btn-primary{flex:1;justify-content:center;text-align:center}
 .draft-bar #status{margin:.5rem 0;font-size:.85rem}
 .preview-pages{flex-basis:100%;margin:0;font-size:13px}
 .lang-switch,.tabs{display:flex;gap:.25rem;margin:0 0 1rem;flex-wrap:wrap}.lang-switch a,.tabs a{padding:.3rem .8rem;border:1px solid var(--line);border-radius:999px;text-decoration:none;font-weight:600;font-size:.85rem}.lang-switch a[aria-current],.tabs a[aria-current]{background:var(--accent,#2563eb);border-color:transparent;color:#fff}

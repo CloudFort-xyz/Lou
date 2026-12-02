@@ -602,6 +602,9 @@ test('admin: undo, redo and Review sit in a bar at the top of the editor panel',
         $at = strpos($edit, $needle);
         check($at > $bar && $at < strpos($edit, 'Page settings'), "$needle is in the draft bar");
     }
+    contains($edit, 'aria-label="Undo" title="Undo">↶</button>', 'undo is an icon button with an accessible name');
+    contains($edit, 'aria-label="Redo" title="Redo">↷</button>');
+    contains($edit, 'title="Review and submit">Review</a>', 'short Review label, full text on hover');
 });
 
 test('admin: backups can be deleted (admins only, only real backup files)', function () {

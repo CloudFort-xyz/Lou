@@ -13,9 +13,9 @@
     </div>
     <div class="draft-bar">
       <div class="row undo-row">
-        <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>">↶ <?= $t('Undo') ?></button>
-        <button class="btn" type="button" id="redo"<?= $history['redo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['redo'] ?? '') ?>">↷ <?= $t('Redo') ?></button>
-        <a class="btn btn-primary" href="<?= $self ?>?r=review"><?= $t('Review and submit') ?></a>
+        <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>" aria-label="<?= $t('Undo') ?>" title="<?= $t('Undo') ?>">↶</button>
+        <button class="btn" type="button" id="redo"<?= $history['redo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['redo'] ?? '') ?>" aria-label="<?= $t('Redo') ?>" title="<?= $t('Redo') ?>">↷</button>
+        <a class="btn btn-primary" href="<?= $self ?>?r=review" title="<?= $t('Review and submit') ?>"><?= $t('Review') ?></a>
       </div>
       <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
     </div>
