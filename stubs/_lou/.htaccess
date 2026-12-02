@@ -11,5 +11,15 @@
         Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
     </Files>
 </IfModule>
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # The folder itself shows the site's 404 page, not the web server's "Forbidden"
+    RewriteRule ^$ - [R=404,L]
+    # The admin's secret address. Any name of that shape goes to admin.php, which answers with the site's 404 page
+    # unless it is the right one (the name is checked in PHP, so changing it needs no rebuild).
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^[a-z0-9][a-z0-9_-]{11,63}/?$ admin.php [L]
+</IfModule>
 # PHP-FPM/CGI setups drop the Authorization header unless it is passed on (needed by mcp.php).
 SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1

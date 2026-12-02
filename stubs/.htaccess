@@ -3,13 +3,14 @@
 Options -Indexes -MultiViews
 DirectoryIndex index.html
 AddDefaultCharset utf-8
-ErrorDocument 404 /404.html
+# LOU:ERROR-PAGES
 
 # --- No PHP anywhere (the endpoint folder's .htaccess re-allows its stubs) 
 <FilesMatch "\.(php|phtml|phar|php\d)$">
     Require all denied
 </FilesMatch>
-<FilesMatch "^\.">
+# (.well-known stays reachable: the OAuth discovery rewrite below needs it)
+<FilesMatch "^\.(?!well-known$)">
     Require all denied
 </FilesMatch>
 

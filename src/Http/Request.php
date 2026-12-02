@@ -22,6 +22,8 @@ final class Request
         public readonly array $files = [],
         public readonly string $body = '',
         public readonly bool $https = false,
+        /** the path the browser asked for (REQUEST_URI without the query), e.g. /_app/k3j… even when .htaccess rewrote it */
+        public readonly string $path = '',
     ) {
     }
 
@@ -49,6 +51,7 @@ final class Request
             https: in_array(strtolower((string) ($_SERVER['HTTPS'] ?? '')), ['on', '1'], true)
                 || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443'
                 || strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https',
+            path: explode('?', (string) ($_SERVER['REQUEST_URI'] ?? ''), 2)[0],
         );
     }
 

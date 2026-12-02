@@ -11,6 +11,60 @@ $options = [
 ?>
 <div class="page-head"><h1><?= $t('Security') ?></h1></div>
 
+<section class="widget settings-section" id="admin-address">
+  <h2><?= $t('Admin address') ?></h2>
+  <?php if ($adminSlug !== null): ?>
+    <p><?= $t('The admin has a secret address. Only people who know it can reach the login page; every other address shows the site’s “page not found” page.') ?></p>
+    <div class="copy-field">
+      <input class="code" id="admin-url" readonly value="<?= $e($adminUrl) ?>" aria-label="<?= $t('Admin address') ?>" data-select>
+      <button class="btn btn-primary" type="button" data-copy="admin-url"><?= $t('Copy') ?></button>
+    </div>
+    <p class="muted"><?= $t('Bookmark it, and share it only with the people who use the admin. Invites and password links already point to it.') ?></p>
+  <?php else: ?>
+    <div class="alert"><strong><?= $t('The admin is at an address anyone can guess.') ?></strong> <?= $t('Anyone can open the login page and try passwords. A secret address hides it.') ?></div>
+    <div class="copy-field">
+      <input class="code" id="admin-url" readonly value="<?= $e($adminUrl) ?>" aria-label="<?= $t('Admin address') ?>" data-select>
+    </div>
+  <?php endif ?>
+
+  <?php if ($adminFromEnv): ?>
+    <p class="muted"><?= $t('This address is set in <code>.env.php</code> on the server, so it can only be changed there.') ?></p>
+  <?php else: ?>
+    <form method="post" action="<?= $self ?>?r=admin-url" class="actions">
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <input type="hidden" name="action" value="new">
+      <?php if ($adminSlug !== null): ?>
+        <button class="btn" type="submit" data-confirm="<?= $t('The current address stops working at once, for everyone. Make a new one?') ?>"><?= $t('Make a new secret address') ?></button>
+      <?php else: ?>
+        <button class="btn btn-primary" type="submit" data-confirm="<?= $t('The admin moves to a new secret address straight away, and the old address stops working. You are taken there, so you can bookmark it. Continue?') ?>"><?= $t('Use a secret address') ?></button>
+      <?php endif ?>
+    </form>
+  <?php endif ?>
+
+  <details class="fold fold-small"><summary><?= $t('Choose the address yourself, turn it off, or recover a lost one') ?></summary>
+    <?php if (!$adminFromEnv): ?>
+      <form method="post" action="<?= $self ?>?r=admin-url" class="stack">
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <input type="hidden" name="action" value="custom">
+        <label><?= $t('Your own secret part of the address') ?>
+          <span class="input-prefix"><span class="muted"><?= $e($endpointUrl) ?></span><input name="admin_slug" class="code" value="<?= $e($adminSlug ?? '') ?>" minlength="12" maxlength="64" pattern="[a-z0-9][a-z0-9_\-]{11,63}" required autocomplete="off" spellcheck="false"></span></label>
+        <p class="muted"><?= $t('12 to 64 lowercase letters, digits, _ or -. Make it long and hard to guess, not a word or a name.') ?></p>
+        <p><button class="btn" type="submit" data-confirm="<?= $t('The current address stops working at once, for everyone. Continue?') ?>"><?= $t('Save this address') ?></button></p>
+      </form>
+      <?php if ($adminSlug !== null): ?>
+        <form method="post" action="<?= $self ?>?r=admin-url" class="stack">
+          <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+          <input type="hidden" name="action" value="off">
+          <p class="muted"><?= $t('Without a secret address the admin is at {url}. Only turn it off if the server can’t serve the secret address (it needs Apache’s or LiteSpeed’s rewrite module).', ['url' => $oldAdminUrl]) ?></p>
+          <p><button class="btn" type="submit" data-confirm="<?= $t('Anyone will be able to find the login page again. Turn the secret address off?') ?>"><?= $t('Turn the secret address off') ?></button></p>
+        </form>
+      <?php endif ?>
+    <?php endif ?>
+    <p class="muted"><?= $t('Lost the address? Someone with access to the server’s files (FTP or the hosting panel’s file manager) can find it as <code>admin_slug</code> in <code>var/settings.json</code>, or run <code>php lou admin-url</code>. To set or replace it there, add <code>\'admin_slug\' => \'your-secret-address\'</code> to <code>.env.php</code>; <code>\'admin_slug\' => false</code> brings back the old address. <code>.env.php</code> wins over this page.') ?></p>
+    <p class="muted"><?= $t('AI assistants are not affected: the MCP address and their sign-in stay the same, and their sign-in page never shows the admin’s address. Changing the address needs no rebuild.') ?></p>
+  </details>
+</section>
+
 <section class="widget settings-section" id="csp">
   <h2><?= $t('Security policy for the live site') ?></h2>
   <?php if ($cspMode === CustomCode::CSP_OFF): ?>

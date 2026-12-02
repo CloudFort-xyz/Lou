@@ -3,6 +3,11 @@
   <h1><?= $t('Dashboard') ?></h1>
 </div>
 
+<?php if (!empty($adminUrlHint)): ?>
+  <div class="notice notice-warn"><strong><?= $t('Hide the admin login.') ?></strong> <?= $t('The admin is at an address anyone can guess, so anyone can try passwords on it. Give it a secret address in a click.') ?>
+    <a href="<?= $self ?>?r=security#admin-address"><?= $t('Security settings') ?></a></div>
+<?php endif ?>
+
 <div class="widgets">
   <section class="widget">
     <h2><?= $t('At a glance') ?></h2>

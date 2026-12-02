@@ -5,24 +5,29 @@ declare(strict_types=1);
 namespace Lou\Admin;
 
 use Lou\App;
+use Lou\Build\ErrorPages;
 use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\Http\Response;
 
-/** Entry point used by public/<endpoint_dir>/admin.php. */
+/** Entry point used by public/<endpoint_dir>/admin.php (and by oauth.php for an assistant's sign-in). */
 final class Endpoint
 {
-    public static function run(string $root): void
+    /** @param bool $oauthFlow true when oauth.php shows the sign-in and consent screens (see AdminApp) */
+    public static function run(string $root, bool $oauthFlow = false): void
     {
+        $app = null;
         try {
             $app = new App($root);
             $https = ($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off';
             $session = new NativeSession($app->varDir . '/sessions', $https);
-            $admin = new AdminApp($app, new Database($app->databaseFile()), $session);
+            $admin = new AdminApp($app, new Database($app->databaseFile()), $session, null, $oauthFlow);
             $admin->handle(Request::fromGlobals())->send();
         } catch (\Throwable $e) {
             @file_put_contents($root . '/var/error.log', gmdate('c') . ' admin.php: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
-            Response::html(500, '<!doctype html><title>Error</title><p>Something went wrong. Details are in var/error.log.</p>')->send();
+            // the site's 500 page (details stay in var/error.log)
+            ($app !== null ? ErrorPages::response($app, 500)
+                : Response::html(500, '<!doctype html><title>Error</title><p>Something went wrong. Please try again in a few minutes.</p>'))->send();
         }
     }
 }
