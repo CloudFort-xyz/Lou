@@ -7,6 +7,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### New
 
+- **Admin address.** Settings → Security can give the admin an address of its own, such as
+  `admin.example.com` (a cPanel subdomain or alias on the same web folder). The admin then answers
+  only there and is a plain 404 on the site address. Optionally, every admin request must carry a valid
+  Cloudflare Access token, checked against the team's public keys, so Access can't be bypassed by
+  sending requests straight to the server. Forms, previews, share links and the assistants' connection
+  stay on the site address. Both can only be saved from a request that already meets them, and
+  `.env.php` (`admin_host`, `cloudflare_access`) turns them off at once after a lock-out.
 - **Login protection** on Settings → Security. The failed-login limits (10 an hour per address, 20 per
   account) can be changed, the page shows failed logins of the last 24 hours and who is paused right
   now, with a button to lift the pauses. When an account reaches its limit its owner gets an email

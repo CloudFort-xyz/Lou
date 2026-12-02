@@ -46,6 +46,54 @@ $options = [
   </form>
 </section>
 
+<section class="widget settings-section" id="admin-address">
+  <h2><?= $t('Admin address') ?></h2>
+  <?php if ($adminHost !== ''): ?>
+    <div class="alert alert-ok"><?= $t('The admin opens only at <strong>{host}</strong>. On the site address it acts as if it did not exist.', ['host' => $adminHost]) ?></div>
+  <?php endif ?>
+  <?php if ($cloudflare !== null): ?>
+    <div class="alert alert-ok"><?= $t('Every admin page must come through Cloudflare Access (team <strong>{team}</strong>).', ['team' => $cloudflare['team']]) ?></div>
+  <?php endif ?>
+  <p class="muted"><?= $t('For extra protection, the admin can open only on an address of its own, such as admin.example.com, with a sign-in service like Cloudflare Access in front of it. The site, its forms, share links and the AI assistants\' connection keep using the site address.') ?></p>
+  <form method="post" action="<?= $self ?>?r=admin-access" class="stack">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <label><?= $t('Admin address') ?>
+      <input type="text" name="admin_host" value="<?= $e($adminHost) ?>" placeholder="admin.<?= $e($siteHost !== '' ? preg_replace('/^www\./', '', $siteHost) : 'example.com') ?>" autocomplete="off" spellcheck="false"<?= $adminHostEnv ? ' disabled' : '' ?>>
+    </label>
+    <?php if ($adminHostEnv): ?>
+      <p class="muted"><?= $t('Set in <code>.env.php</code> (<code>admin_host</code>). Change it there.') ?></p>
+    <?php else: ?>
+      <p class="muted"><?= $t('Leave it empty to use the site address. To set it, first add the address in your hosting panel, open the admin there, and save it from that page: that proves the address works.') ?> <?= $t('You are on <strong>{host}</strong> now.', ['host' => $requestHost]) ?></p>
+    <?php endif ?>
+
+    <h3><?= $t('Cloudflare Access (optional)') ?></h3>
+    <p class="muted"><?= $t('Turn this on when Cloudflare Access protects the admin address. Lou then refuses every admin request that did not pass Access, even one sent past Cloudflare straight to the server.') ?></p>
+    <?php if ($hasAccessToken): ?>
+      <p class="muted"><?= $t('This page came to you through Cloudflare Access.') ?></p>
+    <?php endif ?>
+    <label><?= $t('Team domain') ?>
+      <input type="text" name="cf_team" value="<?= $e($cloudflare['team'] ?? '') ?>" placeholder="acme.cloudflareaccess.com" autocomplete="off" spellcheck="false"<?= $cloudflareEnv ? ' disabled' : '' ?>>
+    </label>
+    <label><?= $t('Application audience (AUD) tag') ?>
+      <input type="text" name="cf_aud" value="<?= $e($cloudflare['aud'] ?? '') ?>" autocomplete="off" spellcheck="false"<?= $cloudflareEnv ? ' disabled' : '' ?>>
+    </label>
+    <?php if ($cloudflareEnv): ?>
+      <p class="muted"><?= $t('Set in <code>.env.php</code> (<code>cloudflare_access</code>). Change it there.') ?></p>
+    <?php else: ?>
+      <p class="muted"><?= $t('Leave both empty to turn the check off. It can only be turned on from a page that came through that Access application.') ?></p>
+    <?php endif ?>
+
+    <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
+      <p class="muted"><?= $t('<strong>Hosting:</strong> in cPanel, add the address as a subdomain (or as an alias, for another domain) whose document root is the site\'s own web folder, the same one the site address uses. Previews and the inline editor need the admin and the site\'s files on the same address, so a separate folder does not work.') ?></p>
+      <p class="muted"><?= $t('<strong>Cloudflare:</strong> point the address at the server with the orange cloud (proxied) on, and create a self-hosted Access application for it in Zero Trust. The AUD tag is on the application\'s overview page; the team domain is in the Zero Trust settings (team name and domain). If the host\'s automatic certificate (AutoSSL) cannot renew behind Access, use a Cloudflare origin certificate.') ?></p>
+      <p class="muted"><?= $t('<strong>Why the check:</strong> the address a browser asks for is just a header that anyone can write, so a separate address on its own only hides the admin. Cloudflare signs a token for every request it lets through (<code>Cf-Access-Jwt-Assertion</code>); Lou checks its signature against the team\'s public keys, its application and its expiry. Verified requests also give Lou the visitor\'s real IP address (<code>CF-Connecting-IP</code>) for the login limits.') ?></p>
+      <p class="muted"><?= $t('<strong>What stays on the site address:</strong> the public pages, forms, share and live links, and the assistants\' connection (<code>mcp.php</code>, <code>oauth.php</code>): assistants cannot pass Access. When an assistant asks to connect, the person approving is sent to the admin address. On the admin address, only the admin folder is served.') ?></p>
+      <p class="muted"><?= $t('<strong>Locked out?</strong> Add <code>\'admin_host\' => \'\'</code> or <code>\'cloudflare_access\' => false</code> to <code>.env.php</code> above the web folder (the hosting panel\'s file manager is enough). It takes effect at once. Refused Access tokens are noted in <code>var/error.log</code>. Stored as <code>admin_host</code> and <code>cloudflare_access</code> in <code>var/settings.json</code>, a setting of this server: site files and assistants can\'t change it.') ?></p>
+    </details>
+    <p><button class="btn btn-primary" type="submit"><?= $t('Save admin address') ?></button></p>
+  </form>
+</section>
+
 <?php
 $modes = [
     'after'  => [$t('After a few wrong passwords (recommended)'), $t('Most people never see it. Once someone gets the password wrong a few times from one address or for one account, the login asks for the check too.')],
