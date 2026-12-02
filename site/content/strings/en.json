@@ -25,5 +25,7 @@
     "form.back": "Back",
     "newsletter.title": "Newsletter",
     "newsletter.subscribe": "Subscribe",
-    "newsletter.success": "Thanks for subscribing!"
+    "newsletter.success": "Thanks for subscribing!",
+    "maintenance.title": "We’ll be back soon",
+    "maintenance.text": "The site is down for maintenance for a short while. Please come back a little later."
 }

@@ -947,6 +947,36 @@ There's a **single-file backup and restore** of everything that makes up the sit
 - Builds (`public/`) are not backed up, because they're always regenerated
   from the backup.
 
+### 8.3 Maintenance mode
+
+Admins can take the site down for visitors for a while (the switch in the
+top bar opens Admin → Maintenance mode; `php lou maintenance on|off` on the
+command line). Options: how long (until turned off, or 30 minutes to a day;
+with a time set it ends by itself) and a message per language. State lives
+in `var/maintenance.json`, a server setting that site files and assistants
+can't change (`Build\Maintenance`).
+
+- **How.** Every live build writes a marked region into the web root's
+  `.htaccess` (`# LOU:MAINTENANCE` in `stubs/.htaccess`). Turning it on or
+  off rewrites only that region of the live file (atomically, no build); a
+  site built before the region existed is rebuilt once. While on, every
+  request outside the endpoint folder, `assets/` and `.well-known/` is
+  rewritten to `maintenance.php` in the endpoint folder. While off, nothing
+  runs per request.
+- **Visitors** get status 503 with `Retry-After` (time left, or an hour)
+  and the maintenance page of the address's language, rendered at turn-on
+  and after every live build into `var/maintenance/<lang>.html` from
+  `templates/maintenance.php`, else `templates/error.php`, else a plain page.
+  The endpoint folder's `X-Robots-Tag: noindex` is not sent with it.
+- **Signed-in people** see the live site: while it is on, the admin's site
+  link goes to `maintenance.php?pass=…`, a signed, 12-hour pass (HMAC with
+  the app key) that it stores as an HttpOnly cookie for the site address;
+  `maintenance.php` then serves the built files itself. `?show` shows the
+  visitors' page. Previews, forms and the admin are in the endpoint folder
+  and are not affected.
+- **End time.** The first request (or admin page) after it turns
+  maintenance mode off again.
+
 ## 9. LLM bridge
 
 Goal: **any** assistant can restructure the site, and nothing goes live

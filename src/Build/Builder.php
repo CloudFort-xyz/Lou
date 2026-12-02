@@ -111,7 +111,8 @@ final class Builder
             if ($live) {
                 // stubs/.htaccess goes to the web root, stubs/_lou/ to the endpoint folder (setting endpoint_dir)
                 $endpoints = $tmp . $this->app->endpoint();
-                Fs::write($tmp . '/.htaccess', str_replace(['# LOU:ADMIN_HOST', '__ENDPOINT_DIR__'], [$this->adminHostRule(), (string) $this->app->config['endpoint_dir']],
+                Fs::write($tmp . '/.htaccess', str_replace(['# LOU:ADMIN_HOST', '# LOU:MAINTENANCE', '__ENDPOINT_DIR__'],
+                    [$this->adminHostRule(), (new Maintenance($this->app))->region(), (string) $this->app->config['endpoint_dir']],
                     (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
                 Fs::copyDir($this->app->stubsDir . '/_lou', $endpoints);
                 foreach (glob($endpoints . '/*.php') ?: [] as $stub) {
@@ -155,6 +156,10 @@ final class Builder
             Fs::writeJson($this->app->varDir . '/live.json', ['build' => $id, 'site_hash' => self::siteHash($this->app), 'lou' => \Lou\App::VERSION, 'at' => gmdate('c')]);
             if ($old !== null) {
                 $this->archive($old, $id);
+            }
+            $maintenance = new Maintenance($this->app);
+            if ($maintenance->isOn()) {
+                $maintenance->writePages($site);   // the maintenance page follows the published design
             }
             if ($indexNow->enabled()) {
                 $indexNow->queue(IndexNow::changes($site, $prevLastmod, $lastmod, $report));

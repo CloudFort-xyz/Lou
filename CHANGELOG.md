@@ -7,6 +7,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### New
 
+- **Maintenance mode.** A switch in the admin's top bar takes the site down for visitors for a while,
+  until it is turned off or for a set time (it then comes back by itself). Visitors and search engines
+  get status 503 with Retry-After and a short, editable message in the site's design
+  (`templates/maintenance.php`, texts `maintenance.title` and `maintenance.text`). People signed in to
+  the admin still see the live site through the site link in the top bar; previews, forms and the
+  admin keep working. It switches a rewrite rule in the web root's `.htaccess`, so it needs no publish
+  and costs nothing while it is off. Also `php lou maintenance on|off [--minutes=N]`.
 - **Admin address.** Settings → Security can give the admin an address of its own, such as
   `admin.example.com` (a cPanel subdomain or alias on the same web folder). The admin then answers
   only there and is a plain 404 on the site address. Optionally, every admin request must carry a valid

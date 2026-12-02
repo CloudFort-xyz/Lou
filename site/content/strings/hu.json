@@ -25,5 +25,7 @@
     "form.back": "Vissza",
     "newsletter.title": "Hírlevél",
     "newsletter.subscribe": "Feliratkozom",
-    "newsletter.success": "Köszönjük a feliratkozást!"
+    "newsletter.success": "Köszönjük a feliratkozást!",
+    "maintenance.title": "Hamarosan visszatérünk",
+    "maintenance.text": "Az oldalt rövid ideig karbantartjuk. Kérjük, nézzen vissza egy kicsit később."
 }

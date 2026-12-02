@@ -12,6 +12,8 @@ final class Page
     /** Reserved ids. */
     public const HOME = 'home';
     public const NOT_FOUND = 'not-found';
+    /** The page visitors see in maintenance mode (Build\Maintenance). Page ids can't start with _, so it never clashes. */
+    public const MAINTENANCE = '_maintenance';
 
     /**
      * @param array<string, mixed> $fields
@@ -34,6 +36,6 @@ final class Page
     /** Pages that are built but not listed in the sitemap or used as redirect sources. */
     public function isSpecial(): bool
     {
-        return $this->id === self::NOT_FOUND;
+        return $this->id === self::NOT_FOUND || $this->id === self::MAINTENANCE;
     }
 }

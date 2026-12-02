@@ -414,6 +414,29 @@ try {
             }
             break;
 
+        case 'maintenance':
+            // maintenance mode (Admin → top bar): the site shows visitors a 503 page; signed-in admins still see it
+            $sub = $pos[1] ?? 'show';
+            $maintenance = new Lou\Build\Maintenance($app);
+            if ($sub === 'on') {
+                $minutes = (int) ($opt['minutes'] ?? 0);
+                $message = is_string($opt['message'] ?? null) ? $opt['message'] : '';
+                $maintenance->turnOn('cli', $minutes > 0 ? time() + $minutes * 60 : null,
+                    $message !== '' ? array_fill_keys((array) $app->config['languages'], $message) : []);
+                (new Database($app->databaseFile()))->audit('cli', 'maintenance', 'on' . ($minutes > 0 ? " for $minutes min" : ''));
+            } elseif ($sub === 'off') {
+                $maintenance->turnOff();
+                (new Database($app->databaseFile()))->audit('cli', 'maintenance', 'off');
+            } elseif ($sub !== 'show') {
+                throw new LouException('Usage: php lou maintenance show|on|off [--minutes=N] [--message=TEXT]');
+            }
+            $maintenance->heal();
+            $state = $maintenance->state();
+            echo $state['on'] ? 'Maintenance mode is on: visitors get the maintenance page (503)'
+                . ($state['until'] ? ' until ' . date('Y-m-d H:i T', $state['until']) : ' until it is turned off') . "\n"
+                : "Maintenance mode is off\n";
+            break;
+
         case 'version':
             echo 'Lou ' . App::VERSION . "\n";
             break;
@@ -446,6 +469,9 @@ try {
               protection show|unblock|login-captcha off|after|always [--provider=builtin|turnstile|recaptcha]
                                               Login and spam protection: show the settings, lift every login
                                               pause, or change the login's security check (e.g. when locked out)
+              maintenance show|on|off [--minutes=N] [--message=TEXT]
+                                              Maintenance mode: visitors get a 503 page, signed-in admins still
+                                              see the site. --minutes: it ends by itself after that long
               check                           Check PHP version, extensions, folders and config for this install
               deploy [DIR] [--site=DIR] [--no-build] [--pull]
                                               Copy the code from this checkout into an install, seed site/ on the

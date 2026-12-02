@@ -21,6 +21,7 @@ use Lou\Captcha\TurnstileCaptcha;
 use Lou\Build\Builder;
 use Lou\Build\CustomCode;
 use Lou\Build\IndexNow;
+use Lou\Build\Maintenance;
 use Lou\Build\Output;
 use Lou\Content\ChangeList;
 use Lou\Content\ContentStore;
@@ -173,6 +174,8 @@ final class AdminApp
         'POST update-upload'  => 'admin',
         'POST update-unsigned' => 'admin',
         'POST rebuild'        => 'admin',
+        'GET maintenance'     => 'admin',
+        'POST maintenance'    => 'admin',
         'GET theme'           => 'admin',
         'POST design-upload'  => 'admin',
         'POST theme-preview'  => 'admin',
@@ -2406,6 +2409,64 @@ final class AdminApp
         return $this->page($this->tr('Theme'), 'design-import', $r);
     }
 
+    /** Maintenance mode lengths offered in the admin, in minutes (0 = until someone turns it off). */
+    public const MAINTENANCE_LENGTHS = [0, 30, 60, 120, 240, 480, 1440];
+
+    private function maintenance(): Maintenance
+    {
+        return new Maintenance($this->app, $this->now);
+    }
+
+    /** Maintenance mode: take the site down for visitors for a while (the top bar shows its state on every page). */
+    private function rGetMaintenance(): Response
+    {
+        $m = $this->maintenance();
+        $m->heal();
+        $site = Site::load($this->app);
+        $defaults = [];
+        foreach ($site->languages() as $lang) {
+            $defaults[$lang] = $m->defaults($site, $lang)['text'];
+        }
+        return $this->page($this->tr('Maintenance mode'), 'maintenance', [
+            'state'    => $m->state(),
+            'defaults' => $defaults,
+            'lengths'  => self::MAINTENANCE_LENGTHS,
+            'showUrl'  => $this->app->siteUrl($this->req) . $this->app->endpoint('maintenance.php') . '?show',
+        ]);
+    }
+
+    private function rPostMaintenance(): Response
+    {
+        $m = $this->maintenance();
+        if ($this->req->input('action') === 'off') {
+            $m->turnOff();
+            $this->db->audit('admin', 'maintenance', 'off', $this->user());
+            return $this->done('maintenance', $this->tr('Maintenance mode is off. Visitors see the site again.'));
+        }
+        $was = $m->state();
+        $for = $this->req->input('for');
+        if ($for === 'keep' && $was['on']) {
+            $until = $was['until'];
+        } elseif (ctype_digit($for) && in_array((int) $for, self::MAINTENANCE_LENGTHS, true)) {
+            $until = (int) $for === 0 ? null : $this->time() + (int) $for * 60;
+        } else {
+            throw new LouException($this->tr('Choose how long maintenance mode should last.'));
+        }
+        $site = Site::load($this->app);
+        $posted = is_array($this->req->post['message'] ?? null) ? $this->req->post['message'] : [];
+        $messages = [];
+        foreach ($site->languages() as $lang) {
+            $text = is_string($posted[$lang] ?? null) ? trim($posted[$lang]) : '';
+            // the site's own text stays the site's: only a changed message is stored
+            if ($text !== '' && $text !== $m->defaults($site, $lang)['text']) {
+                $messages[$lang] = $text;
+            }
+        }
+        $m->turnOn((string) $this->user(), $until, $messages);
+        $this->db->audit('admin', 'maintenance', $was['on'] ? 'changed' : 'on' . ($until !== null ? ' until ' . gmdate('c', $until) : ''), $this->user());
+        return $this->done('maintenance', $was['on'] ? $this->tr('Saved.') : $this->tr('Maintenance mode is on. Visitors now see the maintenance page.'));
+    }
+
     /** Rebuild the live site and previews with the code on disk (after an update). */
     private function rPostRebuild(): Response
     {
@@ -3186,6 +3247,22 @@ final class AdminApp
         return is_string($flash) ? $flash : null;
     }
 
+    /**
+     * For the top bar: null while the site is up, else when it comes back and a link that shows the live site to
+     * the person signed in (it hands out a pass, see Maintenance::pass()). An expired end time is cleaned up here.
+     * @return array{until: ?int, siteUrl: string}|null
+     */
+    private function maintenanceBar(): ?array
+    {
+        $m = $this->maintenance();
+        $m->heal();
+        $state = $m->state();
+        if (!$state['on']) {
+            return null;
+        }
+        return ['until' => $state['until'], 'siteUrl' => $this->app->siteUrl($this->req) . $this->app->endpoint('maintenance.php') . '?pass=' . $m->pass()];
+    }
+
     private function page(string $title, string $view, array $vars, int $status = 200, string $layout = 'layout'): Response
     {
         $e = static fn (mixed $s): string => Html::escape((string) $s);
@@ -3212,6 +3289,7 @@ final class AdminApp
             'updateAvailable' => $this->role() === 'admin' && $this->updater()->available(),
             'updateCheckDue'  => $this->role() === 'admin' && $this->updater()->autoCheckDue($this->time()),
             'flash'       => $this->takeFlash(),
+            'maintenance' => $this->session->get('user') ? $this->maintenanceBar() : null,
             'customCode'  => $this->session->get('user') && in_array($view, ['edit', 'review'], true) && $this->customCodeInUse(),
         ];
         $t = $this->i18n();

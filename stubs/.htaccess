@@ -18,6 +18,7 @@ ErrorDocument 404 /404.html
     RewriteEngine On
     RewriteRule ^\.well-known/(oauth-authorization-server|oauth-protected-resource|openid-configuration)(/.*)?$ __ENDPOINT_DIR__/oauth.php?well-known=$1 [L,QSA]
     # LOU:ADMIN_HOST
+    # LOU:MAINTENANCE
 </IfModule>
 
 # --- Security headers -------------------------------------------------------
