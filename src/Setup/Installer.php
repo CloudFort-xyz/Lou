@@ -173,6 +173,8 @@ final class Installer
             $settings['base_url'] = $baseUrl;
             $settings['mail'] = $mail['mail'];
             $settings['endpoint_dir'] ??= App::NEUTRAL_ENDPOINT_DIR;
+            // the admin's login page gets a secret address (Settings → Security → Admin address)
+            $settings['admin_slug'] ??= App::newAdminSlug();
             if ($this->buildsIntoDocroot($docroot)) {
                 $settings['output_dir'] = (string) realpath($docroot);
                 $settings['output_swap'] = Output::CONTENTS;
@@ -204,6 +206,6 @@ final class Installer
         (new Users($this->root . '/var/users.json'))->add($user, $get('admin_password'), 'admin');
         @unlink($this->keyFile());
         Fs::writeJson($this->root . '/var/installed.json', ['lou' => App::VERSION, 'at' => gmdate('c'), 'by' => strtolower($user)]);
-        return ['warnings' => $build['warnings'], 'output' => $build['output'], 'site' => $baseUrl, 'endpoint' => $app->endpoint()];
+        return ['warnings' => $build['warnings'], 'output' => $build['output'], 'site' => $baseUrl, 'endpoint' => $app->endpoint(), 'admin' => $app->adminPath()];
     }
 }

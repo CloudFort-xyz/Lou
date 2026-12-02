@@ -329,6 +329,8 @@ ins{background:var(--ok-bg);color:#05603a;text-decoration:none;box-shadow:inset 
 .import-options{display:flex;flex-wrap:wrap;gap:1rem 2.5rem;align-items:flex-end;margin:1.2rem 0;padding:.8rem 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .import-options fieldset.plain{display:grid;gap:.25rem}
 .text-error{color:var(--err)}
+.input-prefix{display:flex;align-items:center;gap:.25rem;flex-wrap:wrap;max-width:44rem;margin-top:.25rem}.input-prefix input{flex:1;min-width:12rem}
+.admin-url{word-break:break-all;font-size:1.05rem}
 /* Spam protection: one box per form; the login's note about its security check */
 .stack-wide{max-width:none}
 fieldset.form-protection{border:1px solid var(--line);padding:.75rem 1rem;margin:0;display:grid;gap:.5rem;min-width:0}

@@ -87,6 +87,8 @@ test('oauth: an MCP request without a token points to the sign-in metadata, whic
     $out = $app->root . '/public';
     check(is_file("$out/_lou/oauth.php"), 'oauth.php is in the endpoint folder');
     contains((string) file_get_contents("$out/.htaccess"), 'RewriteRule ^\.well-known/(oauth-authorization-server|oauth-protected-resource|openid-configuration)(/.*)?$ _lou/oauth.php?well-known=$1');
+    // dot files stay denied, but not .well-known: Apache checks access before the rewrite runs
+    contains((string) file_get_contents("$out/.htaccess"), '<FilesMatch "^\.(?!well-known$)">');
     // a token that is wrong (not missing) still counts as a failed attempt and says so
     $r = (new McpServer($app, $db))->handle(new Request('POST', [], [], ['authorization' => 'Bearer louat_' . str_repeat('0', 64)], '198.51.100.7', 2, [], '{}'));
     check($r->status === 401 && str_contains($r->headers['WWW-Authenticate'], 'error="invalid_token"'), 'invalid token');
@@ -99,9 +101,9 @@ test('oauth: register, sign in on the admin login, approve, get tokens, use the 
     [$verifier, $challenge] = pkce();
     $q = ['client_id' => $c['client_id'], 'redirect_uri' => 'https://claude.ai/api/mcp/auth_callback', 'response_type' => 'code', 'state' => 's1',
         'code_challenge' => $challenge, 'code_challenge_method' => 'S256'];
-    // oauth.php forwards to the admin's consent screen, even when the client glued its query on with a second "?"
+    // oauth.php forwards to its own consent screen (the admin's, shown at oauth.php), even when the client glued its query on with a second "?"
     $r = $s->handle(new Request('GET', ['authorize?client_id' => $c['client_id']] + array_diff_key($q, ['client_id' => 1])));
-    check($r->status === 302 && str_starts_with($r->headers['Location'], '/_lou/admin.php?r=authorize&') && str_contains($r->headers['Location'], 'client_id=' . $c['client_id']), $r->headers['Location'] ?? '');
+    check($r->status === 302 && str_starts_with($r->headers['Location'], '/_lou/oauth.php?r=authorize&') && str_contains($r->headers['Location'], 'client_id=' . $c['client_id']), $r->headers['Location'] ?? '');
     // not signed in: log in first, then come back to the consent screen
     [$anon, $session] = oauth_admin($app, $db, null);
     $r = $anon->handle(new Request('GET', ['r' => 'authorize'] + $q, [], ['host' => 'example.com']));

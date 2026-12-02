@@ -50,7 +50,8 @@ final class InstallerApp
         }
         if ($this->installer->installed()) {
             $this->removeScript();
-            return $this->page(404, 'done', ['already' => true, 'warnings' => [], 'site' => '', 'endpoint' => (new \Lou\App($this->root))->endpoint()]);
+            // public: says nothing about where the admin is
+            return $this->page(404, 'done', ['already' => true, 'warnings' => [], 'site' => '', 'admin' => '', 'endpoint' => (new \Lou\App($this->root))->endpoint()]);
         }
         if ($req->method === 'POST') {
             return $this->post($req);
@@ -86,7 +87,7 @@ final class InstallerApp
             return $this->form($req, $e->getMessage(), $req->post, 422);
         }
         $this->removeScript();
-        return $this->page(200, 'done', ['already' => false, 'warnings' => $r['warnings'], 'site' => $r['site'], 'endpoint' => $r['endpoint']]);
+        return $this->page(200, 'done', ['already' => false, 'warnings' => $r['warnings'], 'site' => $r['site'], 'endpoint' => $r['endpoint'], 'admin' => $r['admin']]);
     }
 
     /** @param array<string, mixed> $old values to show again (never passwords or the key) */

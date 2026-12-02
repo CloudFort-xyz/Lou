@@ -254,6 +254,15 @@ test('mcp: the consent screen explains that MCP is off instead of connecting', f
     contains($r->body, 'Ask an administrator to turn it on.');
     $r = mcp_admin($app, $db)->handle(mcp_req('POST', 'authorize', ['client_id' => 'x', 'decision' => 'approve']));
     contains($r->body, 'Turn it on under Settings → MCP');
+    // oauth.php's own sign-in and consent screens don't exist while it is off
+    $flow = new AdminApp($app, $db, new ArraySession(['after_login' => ['query' => [], 'at' => time()]]), null, true);
+    foreach (['login', 'authorize'] as $route) {
+        $r = $flow->handle(new Request('GET', ['r' => $route, 'client_id' => 'x'], [], ['host' => 'example.com'], '203.0.113.5'));
+        check($r->status === 404, "oauth.php?r=$route: $r->status");
+    }
+    (new McpSwitch($app, $db))->enable(0, 'bence');
+    $r = $flow->handle(new Request('GET', ['r' => 'login'], [], ['host' => 'example.com'], '203.0.113.5'));
+    check($r->status === 200, 'the sign-in screen is back: ' . $r->status);
 });
 
 test('mcp: php lou mcp shows, turns on for a while, and turns off', function () {

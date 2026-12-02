@@ -45,7 +45,7 @@ final class App
         if (!is_array($site)) {
             throw new LouException("site/config.php must return an array");
         }
-        unset($site['endpoint_dir'], $site['require_2fa'], $site['csp'], $site['protection'], $site['admin_host'], $site['cloudflare_access'], $site['mcp']);   // server settings only: site content (or an assistant's draft) can't move the admin, turn off 2FA, the CSP or login protection, or open the assistant bridge
+        unset($site['endpoint_dir'], $site['admin_slug'], $site['require_2fa'], $site['csp'], $site['protection'], $site['admin_host'], $site['cloudflare_access'], $site['mcp']);   // server settings only: site content (or an assistant's draft) can't move the admin, turn off 2FA, the CSP or login protection, or open the assistant bridge
         $settings = $this->settings();
         $config = array_replace(self::DEFAULTS, $site, $settings);
         if (isset($settings['mail'])) {
@@ -65,7 +65,7 @@ final class App
      * Install settings (var/settings.json), changed in the admin or written by the installer.
      * They belong to this server, not to the site, so they override site/config.php.
      */
-    public const SETTINGS = ['base_url', 'mail', 'output_dir', 'output_swap', 'admin_language', 'endpoint_dir', 'require_2fa', 'csp', 'indexnow', 'protection', 'admin_host', 'cloudflare_access', 'mcp'];
+    public const SETTINGS = ['base_url', 'mail', 'output_dir', 'output_swap', 'admin_language', 'endpoint_dir', 'admin_slug', 'require_2fa', 'csp', 'indexnow', 'protection', 'admin_host', 'cloudflare_access', 'mcp'];
 
     /** The mail keys the admin may set (mail.transport, mail.from, mail.from_name). */
     public const MAIL_SETTINGS = ['transport', 'from', 'from_name'];
@@ -130,6 +130,72 @@ final class App
     public function endpoint(string $file = ''): string
     {
         return '/' . $this->config['endpoint_dir'] . ($file === '' ? '' : '/' . ltrim($file, '/'));
+    }
+
+    /** A secret admin address segment: lowercase letters, digits, _ and -, 12 to 64 characters, so it can't be guessed. */
+    public static function validAdminSlug(string $slug): bool
+    {
+        return (bool) preg_match('/^[a-z0-9][a-z0-9_-]{11,63}$/', $slug);
+    }
+
+    /** A fresh random admin address segment: 20 characters of a-z and 0-9 (about 100 bits). */
+    public static function newAdminSlug(): string
+    {
+        $chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+        $slug = '';
+        foreach (str_split(random_bytes(20)) as $byte) {
+            $slug .= $chars[ord($byte) % 36];
+        }
+        return $slug;
+    }
+
+    /**
+     * The secret admin address segment, or null when the admin is at the old address (admin.php).
+     * 'admin_slug' in .env.php wins over var/settings.json (Settings → Security), so a lost address can always be
+     * recovered or changed over FTP; 'admin_slug' => false there turns the secret address off.
+     */
+    public function adminSlug(): ?string
+    {
+        $env = $this->envAdminSlug();
+        $slug = $env ?? ($this->config['admin_slug'] ?? null);
+        if ($slug === false || $slug === null || $slug === '') {
+            return null;
+        }
+        if (!is_string($slug) || !self::validAdminSlug($slug)) {
+            throw new LouException('admin_slug must be 12-64 lowercase letters, digits, _ or -');
+        }
+        return $slug;
+    }
+
+    /** True when .env.php sets admin_slug, so the admin page can't change it. */
+    public function adminSlugFromEnv(): bool
+    {
+        return $this->envAdminSlug() !== null;
+    }
+
+    /** admin_slug from .env.php: a string, false (off), or null when the file doesn't set it. */
+    private function envAdminSlug(): string|false|null
+    {
+        if ($this->envSlug === []) {
+            $file = $this->envFile();
+            $values = is_file($file) ? require $file : [];
+            $v = is_array($values) && array_key_exists('admin_slug', $values) ? $values['admin_slug'] : null;
+            if ($v !== null && $v !== false && !is_string($v)) {
+                throw new LouException("admin_slug in .env.php must be a string, or false for the old admin address");
+            }
+            $this->envSlug = [$v];
+        }
+        return $this->envSlug[0];
+    }
+
+    /** @var array{0?: string|false|null} cache of envAdminSlug() */
+    private array $envSlug = [];
+
+    /** Web path of the admin: /_app/<secret> when it has a secret address, else /_app/admin.php. */
+    public function adminPath(): string
+    {
+        $slug = $this->adminSlug();
+        return $this->endpoint($slug ?? 'admin.php');
     }
 
     public function outputDir(): string

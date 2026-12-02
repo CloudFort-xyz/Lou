@@ -21,6 +21,7 @@ use Lou\Captcha\RecaptchaCaptcha;
 use Lou\Captcha\TurnstileCaptcha;
 use Lou\Build\Builder;
 use Lou\Build\CustomCode;
+use Lou\Build\ErrorPages;
 use Lou\Build\IndexNow;
 use Lou\Build\Output;
 use Lou\Content\ChangeList;
@@ -48,8 +49,12 @@ use Lou\Support\QrCode;
 use Lou\Support\Xlsx;
 
 /**
- * The admin at /<endpoint_dir>/admin.php. Routes by ?r=…; GET renders pages, POST changes things
- * (always with a CSRF token and a same-origin check).
+ * The admin at /<endpoint_dir>/<secret> (App::adminPath(); /<endpoint_dir>/admin.php on installs without a secret
+ * address). Routes by ?r=…; GET renders pages, POST changes things (always with a CSRF token and a same-origin check).
+ *
+ * With a secret address, admin.php and every other address answer with the site's 404 page, so nobody can tell
+ * an admin is there. Assistants still sign in: oauth.php runs the login and consent screens itself (the "OAuth
+ * flow" mode below), only for a valid sign-in request, so the secret address never shows up for them.
  */
 final class AdminApp
 {
@@ -188,6 +193,7 @@ final class AdminApp
         'POST user-remove'    => 'admin',
         'POST user-2fa-reset' => 'admin',
         'POST security-2fa'   => 'admin',
+        'POST admin-url'      => 'admin',
         'POST admin-access'   => 'admin',
         'POST security-login' => 'admin',
         'POST security-unblock' => 'admin',
@@ -213,13 +219,48 @@ final class AdminApp
         private Database $db,
         private readonly SessionStore $session,
         private readonly ?int $now = null,
+        /** true when oauth.php runs the admin for an assistant's sign-in: only FLOW_ROUTES, at oauth.php */
+        private readonly bool $oauthFlow = false,
     ) {
     }
 
-    /** The admin's own URL path, e.g. /_app/admin.php. */
+    /** What oauth.php may show: logging in (with two-step login) and the consent screen. */
+    private const FLOW_ROUTES = ['GET login', 'POST login', 'POST login-code', 'GET authorize', 'POST authorize'];
+
+    /** The admin's own URL path, e.g. /_app/k3j…, or oauth.php during an assistant's sign-in. */
     private function self(): string
     {
-        return $this->app->endpoint('admin.php');
+        return $this->oauthFlow ? $this->app->endpoint('oauth.php') : $this->app->adminPath();
+    }
+
+    /**
+     * With a secret admin address, anything but that address gets the site's 404 page (admin.php included);
+     * the address with a trailing slash is sent to the address without one, so relative links keep working.
+     * In the OAuth flow only the sign-in and consent screens exist, and logging in only after a valid request.
+     */
+    private function hidden(Request $req, string $key): ?Response
+    {
+        if ($this->oauthFlow) {
+            // oauth.php doesn't exist while MCP or signing in is off (Settings → MCP), its screens included
+            $mcp = $this->mcp()->state();
+            if (!$mcp['enabled'] || !$mcp['oauth']) {
+                return ErrorPages::response($this->app, 404);
+            }
+            $signingIn = in_array($key, ['GET login', 'POST login', 'POST login-code'], true);
+            if (!in_array($key, self::FLOW_ROUTES, true) || ($signingIn && !is_array($this->session->get('after_login')))) {
+                return ErrorPages::response($this->app, 404);
+            }
+            return null;
+        }
+        $slug = $this->app->adminSlug();
+        if ($slug === null) {
+            return null;
+        }
+        $want = $this->app->endpoint($slug);
+        if ($req->path === $want . '/' && $req->method === 'GET') {
+            return Response::redirect($want . ($req->query ? '?' . http_build_query($req->query, '', '&', PHP_QUERY_RFC3986) : ''));
+        }
+        return $req->path === $want ? null : ErrorPages::response($this->app, 404);
     }
 
     /** Tests pass one with a fake HTTP client (for Cloudflare's keys). */
@@ -240,14 +281,17 @@ final class AdminApp
         $admitted = $this->access()->admit($req);
         if ($admitted === null) {
             $this->logRefusal();
-            return Response::html(404, 'Not found');
+            return ErrorPages::response($this->app, 404);
         }
         $req = $admitted;
         $this->req = $req;
         $this->i18n = null;
         $this->prefs = null;
-        $route = (string) ($req->query['r'] ?? 'dashboard');
+        $route = (string) ($req->query['r'] ?? ($this->oauthFlow ? '' : 'dashboard'));
         $key = "{$req->method} $route";
+        if (($hide = $this->hidden($req, $key)) !== null) {
+            return $hide;
+        }
         if (!array_key_exists($key, self::ROUTES)) {
             return Response::html(404, 'Not found');
         }
@@ -256,8 +300,16 @@ final class AdminApp
         if ($need !== null) {
             if (!$this->user()) {
                 if ($key === 'GET authorize') {
-                    // an assistant sent the person here to sign in: come back to the consent screen after login
-                    $this->session->set('after_login', ['query' => array_diff_key($req->query, ['r' => 1]), 'at' => $this->time()]);
+                    // an assistant sent the person here to sign in: check the request first (so the login form only
+                    // shows for a real one), then come back to the consent screen after login
+                    $q = array_diff_key($req->query, ['r' => 1]);
+                    $urls = OAuthServer::urls($this->app, $req);
+                    try {
+                        $this->oauth()->checkRequest($q, $urls['mcp']);
+                    } catch (OAuthError $e) {
+                        return $this->consentError($e, $urls['issuer']);
+                    }
+                    $this->session->set('after_login', ['query' => $q, 'at' => $this->time()]);
                 }
                 return $req->wantsJson() ? Response::json(401, ['ok' => false, 'message' => $this->tr('Please log in again')])
                     : Response::redirect($this->self() . '?r=login');
@@ -268,7 +320,7 @@ final class AdminApp
             // when the site requires two-step login, people without it can only set it up (or log out)
             if ($this->mustSetUpTotp() && !in_array($key, ['GET profile', 'POST totp-start', 'POST totp-enable', 'POST logout'], true)) {
                 return $req->wantsJson() ? Response::json(403, ['ok' => false, 'message' => $this->tr('Set up two-step login on your Profile page first.')])
-                    : Response::redirect($this->self() . '?r=profile');
+                    : Response::redirect($this->app->adminPath() . '?r=profile');
             }
         }
         if ($req->method === 'POST') {
@@ -437,6 +489,11 @@ final class AdminApp
                 $this->session->set('flash', $flash);
             }
             return Response::redirect($this->self() . '?' . http_build_query(['r' => 'authorize'] + (array) $after['query'], '', '&', PHP_QUERY_RFC3986));
+        }
+        if ($this->oauthFlow) {
+            // signed in, but the assistant's request expired or the site requires two-step login first: the admin
+            // address is fine to hand out now
+            return Response::redirect($this->app->adminPath() . ($this->mustSetUpTotp() ? '?r=profile' : ''));
         }
         if ($flash !== null) {
             return $this->done('dashboard', $flash);
@@ -884,6 +941,8 @@ final class AdminApp
             'stagingSubs' => $staging->exists() ? count($staging->meta()['submissions']) : 0,
             'history'     => array_slice((new History($this->app))->all(), 0, 5),
             'live'        => $live,
+            // installs from before 0.4 keep the old admin address until an admin gives it a secret one
+            'adminUrlHint' => $this->role() === 'admin' && $this->app->adminSlug() === null && !$this->app->adminSlugFromEnv(),
         ]);
     }
 
@@ -1128,9 +1187,15 @@ final class AdminApp
     private function rGetSecurity(): Response
     {
         $access = $this->access();
+        $base = $access->origin() ?: $this->app->siteUrl($this->req);   // the admin's own address (below), when it has one
         return $this->page($this->tr('Security'), 'security', [
             'cspMode'    => CustomCode::validMode($this->app->config['csp'] ?? null),
             'require2fa' => !empty($this->app->settings()['require_2fa']),
+            'adminSlug'  => $this->app->adminSlug(),
+            'adminUrl'   => $base . $this->app->adminPath(),
+            'oldAdminUrl' => $base . $this->app->endpoint('admin.php'),
+            'adminFromEnv' => $this->app->adminSlugFromEnv(),
+            'endpointUrl' => $base . $this->app->endpoint() . '/',
             'login'      => (new Protection($this->app))->login(),
             'keysReady'  => $this->captchaKeysReady(),
             'activity'   => $this->loginActivity(),
@@ -1425,6 +1490,42 @@ final class AdminApp
         $this->db->audit('admin', 'settings', "captcha keys $type " . ($remove ? 'removed' : 'saved'), $this->user());
         return $this->done('spam-protection#keys', $remove ? $this->tr('The {service} keys were removed.', ['service' => $this->captchaName($type)])
             : $this->tr('The {service} keys were checked and saved.', ['service' => $this->captchaName($type)]));
+    }
+
+    /**
+     * Security → Admin address: a new random secret address, one the admin typed, or none (admin.php). Stored as
+     * admin_slug in var/settings.json; .env.php wins over it. Takes effect at once (admin.php checks it on every
+     * request, no rebuild), so the response goes straight to the new address, where the session still works.
+     */
+    private function rPostAdminUrl(): Response
+    {
+        if ($this->app->adminSlugFromEnv()) {
+            throw new LouException($this->tr('The admin address is set in .env.php on the server. Change it there.'));
+        }
+        $slug = match ($this->req->input('action')) {
+            'new'    => App::newAdminSlug(),
+            'custom' => strtolower(trim($this->req->input('admin_slug'))),
+            'off'    => null,
+            default  => throw new LouException($this->tr('Unknown setting')),
+        };
+        if ($slug !== null && !App::validAdminSlug($slug)) {
+            throw new LouException($this->tr('The address may use lowercase letters, digits, _ and -, 12 to 64 characters, and must start with a letter or digit.'));
+        }
+        $settings = $this->app->settings();
+        if ($slug === null) {
+            unset($settings['admin_slug']);
+        } else {
+            $settings['admin_slug'] = $slug;
+        }
+        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        // the address itself stays out of the audit log
+        $this->db->audit('admin', 'settings', 'admin_slug ' . ($slug === null ? 'off' : 'changed'), $this->user());
+        $app = new App($this->app->root);
+        $url = ($this->access()->origin() ?: $app->siteUrl($this->req)) . $app->adminPath();
+        $this->session->set('flash', $slug === null
+            ? $this->tr('The secret admin address is off. The admin is at {url} again.', ['url' => $url])
+            : $this->tr('The admin has a new address: {url}. Bookmark it now and tell the other people who use the admin. Every other address shows “page not found” from now on.', ['url' => $url]));
+        return Response::redirect($app->adminPath() . '?r=security#admin-url');
     }
 
     private function rPostSecurity(): Response
@@ -2084,7 +2185,7 @@ final class AdminApp
         }
         $this->db->audit('admin', 'settings', "endpoint_dir $dir", $this->user());
         (new Previews($app))->rebuild();
-        return Response::redirect($app->endpoint('admin.php') . '?r=settings&endpoint-saved=1#endpoint-dir');
+        return Response::redirect($app->adminPath() . '?r=settings&endpoint-saved=1#endpoint-dir');
     }
 
     /** Settings → Search engines: the sitemap address, webmaster tool links and IndexNow. */
@@ -3313,6 +3414,8 @@ final class AdminApp
             'canPublish'  => Users::atLeast($this->role(), 'editor'),
             'csrf'        => $this->csrf(),
             'self'        => $this->self(),
+            // oauth.php's sign-in screens: no admin menu, no links into the admin
+            'flow'        => $this->oauthFlow,
             'endpoint'    => $this->app->endpoint(),
             'route'       => (string) ($this->req->query['r'] ?? 'dashboard'),
             'requestQuery' => $this->req->query,

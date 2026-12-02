@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lou\Bridge;
 
 use Lou\App;
+use Lou\Build\ErrorPages;
 use Lou\Db\Database;
 use Lou\Env;
 use Lou\Http\Response;
@@ -187,10 +188,7 @@ final class McpSwitch
      */
     public static function notFound(App $app): Response
     {
-        $prefix = !empty($app->config['prefix_default']) ? '/' . $app->config['default_language'] : '';
-        $file = $app->outputDir() . $prefix . '/404.html';
-        $html = is_file($file) ? (string) file_get_contents($file) : '';
-        return Response::html(404, $html !== '' ? $html : "<!doctype html>\n<title>Not found</title>\n<h1>Not found</h1>\n");
+        return ErrorPages::response($app, 404);
     }
 
     // ---------------------------------------------------------------- storage

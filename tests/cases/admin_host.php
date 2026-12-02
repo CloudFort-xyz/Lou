@@ -7,6 +7,7 @@ use Lou\Admin\AdminApp;
 use Lou\Admin\ArraySession;
 use Lou\Admin\Users;
 use Lou\App;
+use Lou\Build\ErrorPages;
 use Lou\Bridge\OAuthServer;
 use Lou\Build\Builder;
 use Lou\Db\Database;
@@ -103,7 +104,7 @@ test('admin host: with the setting the admin is a plain 404 everywhere else, als
     $admin = ah_admin($app, $db);
     foreach (['www.acme.test', 'acme.test', 'admin.acme.test.evil.example', ''] as $host) {
         $r = $admin->handle(ah_req('GET', 'dashboard', $host));
-        check($r->status === 404 && $r->body === 'Not found', "refused on '$host'");
+        check($r->status === 404 && $r->body === ErrorPages::response($app, 404)->body, "refused on '$host'");
     }
     check(ah_admin($app, $db, null, false)->handle(ah_req('GET', 'login', 'www.acme.test'))->status === 404, 'login page hidden too');
     check(ah_admin($app, $db, null, false)->handle(ah_req('POST', 'login', 'www.acme.test', ['user' => 'bence', 'password' => 'correct horse battery']))->status === 404, 'login post refused');
@@ -147,12 +148,12 @@ test('admin host: emailed links and the assistants\' sign-in go to the admin add
     // oauth.php (on the site address) forwards the person to the consent screen on the admin address
     (new \Lou\Bridge\McpSwitch($app, $db))->enable(0, 'test');
     $r = (new OAuthServer($app, $db))->handle(new Request('GET', ['authorize' => '', 'client_id' => 'x'], [], ['host' => 'www.acme.test'], '', 0, [], '', true));
-    check($r->status === 302 && str_starts_with($r->headers['Location'], 'https://admin.acme.test/_lou/admin.php?r=authorize&'), $r->headers['Location'] ?? '');
+    check($r->status === 302 && str_starts_with($r->headers['Location'], 'https://admin.acme.test/_lou/oauth.php?r=authorize&'), $r->headers['Location'] ?? '');
     // without the setting it stays a relative link on the same address
     [$app2, $db2] = ah_setup();
     (new \Lou\Bridge\McpSwitch($app2, $db2))->enable(0, 'test');
     $r = (new OAuthServer($app2, $db2))->handle(new Request('GET', ['authorize' => '', 'client_id' => 'x'], [], ['host' => 'www.acme.test'], '', 0, [], '', true));
-    check(str_starts_with($r->headers['Location'], '/_lou/admin.php?r=authorize&'), 'relative without it');
+    check(str_starts_with($r->headers['Location'], '/_lou/oauth.php?r=authorize&'), 'relative without it');
 });
 
 test('admin host: the Security page only saves an address you are already using, and never the site address', function () {
