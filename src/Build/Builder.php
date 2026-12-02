@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lou\Build;
 
+use Lou\Admin\AdminAccess;
 use Lou\App;
 use Lou\Content\Page;
 use Lou\Content\Seo;
@@ -110,7 +111,8 @@ final class Builder
             if ($live) {
                 // stubs/.htaccess goes to the web root, stubs/_lou/ to the endpoint folder (setting endpoint_dir)
                 $endpoints = $tmp . $this->app->endpoint();
-                Fs::write($tmp . '/.htaccess', str_replace('__ENDPOINT_DIR__', (string) $this->app->config['endpoint_dir'], (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
+                Fs::write($tmp . '/.htaccess', str_replace(['# LOU:ADMIN_HOST', '__ENDPOINT_DIR__'], [$this->adminHostRule(), (string) $this->app->config['endpoint_dir']],
+                    (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
                 Fs::copyDir($this->app->stubsDir . '/_lou', $endpoints);
                 foreach (glob($endpoints . '/*.php') ?: [] as $stub) {
                     // endpoint stubs require Lou core from outside the web root
@@ -199,6 +201,26 @@ final class Builder
             hash_update($h, $rel . "\0" . hash_file('sha256', $app->siteDir . '/' . $rel) . "\0");
         }
         return hash_final($h);
+    }
+
+    /**
+     * With its own admin address (Admin → Security), that address serves only the endpoint folder, so search engines
+     * never find a copy of the site there. /.well-known/ stays open for the host's certificate checks (AutoSSL).
+     * Refusing the admin on the site address is done by admin.php itself, not here: .env.php can then turn the
+     * setting off without a rebuild.
+     */
+    private function adminHostRule(): string
+    {
+        $host = (new AdminAccess($this->app))->host();
+        if ($host === '') {
+            return '# (the admin answers on the site address; Admin → Security can give it its own)';
+        }
+        $re = preg_quote($host, '/') . (str_contains($host, ':') ? '' : '(:\d+)?');
+        $dir = preg_quote((string) $this->app->config['endpoint_dir'], '/');
+        return "# The admin's own address (Admin → Security) serves only the admin folder\n"
+            . "    RewriteCond %{HTTP_HOST} ^$re\$ [NC]\n"
+            . "    RewriteCond %{ENV:REDIRECT_STATUS} ^\$\n"
+            . "    RewriteRule !^($dir/|\\.well-known/) - [R=404,L]";
     }
 
     private function writeHtaccess(string $dir, Site $site, array $rules, string $out, CustomCode $code, array &$warnings): void

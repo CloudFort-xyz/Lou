@@ -5,7 +5,7 @@
 
 <?php if (!empty($adminUrlHint)): ?>
   <div class="notice notice-warn"><strong><?= $t('Hide the admin login.') ?></strong> <?= $t('The admin is at an address anyone can guess, so anyone can try passwords on it. Give it a secret address in a click.') ?>
-    <a href="<?= $self ?>?r=security#admin-address"><?= $t('Security settings') ?></a></div>
+    <a href="<?= $self ?>?r=security#admin-url"><?= $t('Security settings') ?></a></div>
 <?php endif ?>
 
 <div class="widgets">

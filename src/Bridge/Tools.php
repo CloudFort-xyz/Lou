@@ -315,7 +315,7 @@ final class Tools
         $base = $this->siteUrl ?: $this->app->siteUrl();
         $p = $previews->staging($base, $this->caller);   // the reviewer finds the preview ready
         $previews->rebuild(null, $p ? [$p['token']] : []);
-        return ['ok' => true, 'submitted' => $files, 'review_url' => $base . $this->app->adminPath() . '?r=review',
+        return ['ok' => true, 'submitted' => $files, 'review_url' => ((new \Lou\Admin\AdminAccess($this->app))->origin() ?: $base) . $this->app->adminPath() . '?r=review',
             'preview_url' => $p ? rtrim($base, '/') . Previews::urlPrefix($this->app, $p['token']) . '/' : null,
             'note' => 'Your changes are on staging. Ask the user to open the review page, check the preview and publish.'
                 . ($blocked ? ' Your changes to ' . implode(', ', $blocked) . ' were left out: assistants may not change custom code.' : '')];

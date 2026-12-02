@@ -134,7 +134,7 @@ test('admin url: Security makes, sets and turns off the address, admins only, an
     $r = $admin->handle(admin_req('POST', 'admin-url', ['action' => 'new'], ['headers' => ['accept' => 'text/html']]));
     $slug = (string) (Fs::readJson($app->varDir . '/settings.json')['admin_slug'] ?? '');
     check(App::validAdminSlug($slug) && strlen($slug) === 20, "random address: $slug");
-    check($r->status === 303 && $r->headers['Location'] === "/_lou/$slug?r=security#admin-address", 'taken straight to the new address');
+    check($r->status === 303 && $r->headers['Location'] === "/_lou/$slug?r=security#admin-url", 'taken straight to the new address');
     contains((string) $session->get('flash'), "https://example.com/_lou/$slug", 'the new address is shown once more');
     check(!str_contains(json_encode($db->run('SELECT * FROM audit_log')->fetchAll()), $slug), 'not in the audit log');
 
@@ -146,10 +146,10 @@ test('admin url: Security makes, sets and turns off the address, admins only, an
     $r = $fresh->handle(path_req('POST', "/_lou/$slug", ['r' => 'admin-url'], ['action' => 'custom', 'admin_slug' => 'short'], 'application/json'));
     check($r->status === 422, 'too short');
     $r = $fresh->handle(path_req('POST', "/_lou/$slug", ['r' => 'admin-url'], ['action' => 'custom', 'admin_slug' => 'Our-Own-Secret-2026']));
-    check($r->status === 303 && $r->headers['Location'] === '/_lou/our-own-secret-2026?r=security#admin-address', 'own address, lowercased');
+    check($r->status === 303 && $r->headers['Location'] === '/_lou/our-own-secret-2026?r=security#admin-url', 'own address, lowercased');
     $fresh = new AdminApp(new App($app->root), $db, $session);
     $r = $fresh->handle(path_req('POST', '/_lou/our-own-secret-2026', ['r' => 'admin-url'], ['action' => 'off']));
-    check($r->status === 303 && $r->headers['Location'] === '/_lou/admin.php?r=security#admin-address' && !isset(Fs::readJson($app->varDir . '/settings.json')['admin_slug']), 'off again');
+    check($r->status === 303 && $r->headers['Location'] === '/_lou/admin.php?r=security#admin-url' && !isset(Fs::readJson($app->varDir . '/settings.json')['admin_slug']), 'off again');
 
     [$editor] = admin_setup('editor');
     check($editor->handle(admin_req('POST', 'admin-url', ['action' => 'new']))->status === 403, 'admin-only');

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lou\Bridge;
 
+use Lou\Admin\AdminAccess;
 use Lou\Admin\Users;
 use Lou\App;
 use Lou\Db\Database;
@@ -92,7 +93,9 @@ final class OAuthServer
         }
         if ($req->method === 'GET' && array_key_exists('authorize', $q)) {
             unset($q['authorize'], $q['r']);
-            return new Response(302, '', ['Location' => $this->app->endpoint('oauth.php') . '?' . http_build_query(['r' => 'authorize'] + $q, '', '&', PHP_QUERY_RFC3986)]);
+            // oauth.php shows the admin's login and consent screens itself (the admin's secret address stays secret), on the
+            // admin's own address when it has one (Admin → Security)
+            return new Response(302, '', ['Location' => (new AdminAccess($this->app))->origin() . $this->app->endpoint('oauth.php') . '?' . http_build_query(['r' => 'authorize'] + $q, '', '&', PHP_QUERY_RFC3986)]);
         }
         if ($req->method !== 'POST') {
             return $this->cors(Response::json(405, ['error' => 'invalid_request', 'error_description' => 'Use POST']));

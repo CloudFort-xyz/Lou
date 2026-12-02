@@ -30,4 +30,9 @@ return [
     // 'update_channel' => 'main',            // follow pre-release builds of the main branch instead of releases
                                               // (Admin → Updates, php lou update). Signed like releases, less tested.
                                               // Remove it to go back: the next release then shows up as the update.
+
+    // The admin's own address and Cloudflare Access (normally set in Admin → Security). A key here wins over that page,
+    // which is also the way back in after a lock-out: it takes effect at once, no rebuild needed.
+    // 'admin_host'        => '',              // '' = the admin answers on the site address again; or 'admin.example.com'
+    // 'cloudflare_access' => false,           // false = no Access token check; or ['team' => 'acme.cloudflareaccess.com', 'aud' => '…64 hex…']
 ];

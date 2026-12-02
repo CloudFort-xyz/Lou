@@ -438,7 +438,7 @@ try {
                 $app = new App($root);
                 echo $slug === null ? "The secret admin address is off. The admin is at:\n" : "The admin has a new address. The old one shows the site's 404 page from now on:\n";
             }
-            echo $app->siteUrl() . $app->adminPath() . "\n";
+            echo ((new Lou\Admin\AdminAccess($app))->origin() ?: $app->siteUrl()) . $app->adminPath() . "\n";
             break;
 
         default:

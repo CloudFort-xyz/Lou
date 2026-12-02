@@ -55,6 +55,12 @@ final class Request
         );
     }
 
+    /** The same request from another client IP (the visitor's real one, once a trusted proxy vouched for it). */
+    public function withIp(string $ip): self
+    {
+        return new self($this->method, $this->query, $this->post, $this->headers, $ip, $this->contentLength, $this->files, $this->body, $this->https, $this->path);
+    }
+
     /** scheme://host[:port] this request was made to, or '' when the Host header is missing or malformed. */
     public function origin(): string
     {

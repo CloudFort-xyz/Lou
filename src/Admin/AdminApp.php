@@ -32,6 +32,7 @@ use Lou\Content\Seo;
 use Lou\Content\Site;
 use Lou\Content\Workspace;
 use Lou\Db\Database;
+use Lou\Http\CloudflareAccess;
 use Lou\Http\Request;
 use Lou\Http\Response;
 use Lou\LouException;
@@ -192,6 +193,7 @@ final class AdminApp
         'POST user-2fa-reset' => 'admin',
         'POST security-2fa'   => 'admin',
         'POST admin-url'      => 'admin',
+        'POST admin-access'   => 'admin',
         'POST security-login' => 'admin',
         'POST security-unblock' => 'admin',
         'GET spam-protection' => 'admin',
@@ -204,6 +206,7 @@ final class AdminApp
     private ?Updater $updater = null;
     private ?I18n $i18n = null;
     private ?Prefs $prefs = null;
+    private ?AdminAccess $access = null;
     /** Set when the page shows Turnstile or reCAPTCHA, so it gets CSP_CAPTCHA. */
     private bool $externalCaptcha = false;
 
@@ -251,8 +254,27 @@ final class AdminApp
         return $req->path === $want ? null : ErrorPages::response($this->app, 404);
     }
 
+    /** Tests pass one with a fake HTTP client (for Cloudflare's keys). */
+    public function useAccess(AdminAccess $access): void
+    {
+        $this->access = $access;
+    }
+
+    private function access(): AdminAccess
+    {
+        return $this->access ??= new AdminAccess($this->app, null, $this->now);
+    }
+
     public function handle(Request $req): Response
     {
+        // the admin's own address and Cloudflare Access (Admin → Security): refused requests get the same 404 as
+        // any unknown page, so nobody learns that an admin lives here
+        $admitted = $this->access()->admit($req);
+        if ($admitted === null) {
+            $this->logRefusal();
+            return ErrorPages::response($this->app, 404);
+        }
+        $req = $admitted;
         $this->req = $req;
         $this->i18n = null;
         $this->prefs = null;
@@ -637,6 +659,9 @@ final class AdminApp
      */
     private function linkUrl(string $token, bool $forEmail = false): ?string
     {
+        if ($this->access()->origin() !== '') {
+            return $this->access()->origin() . $this->self() . '?r=welcome&t=' . $token;   // the admin's own address (Security), never the request's
+        }
         if ($forEmail && !$this->app->baseUrlConfigured()) {
             return null;
         }
@@ -1152,7 +1177,8 @@ final class AdminApp
     /** Security: the live site's Content-Security-Policy (strict, report-only or off). A server setting, so it rebuilds at once. */
     private function rGetSecurity(): Response
     {
-        $base = $this->app->siteUrl($this->req);
+        $access = $this->access();
+        $base = $access->origin() ?: $this->app->siteUrl($this->req);   // the admin's own address (below), when it has one
         return $this->page($this->tr('Security'), 'security', [
             'cspMode'    => CustomCode::validMode($this->app->config['csp'] ?? null),
             'require2fa' => !empty($this->app->settings()['require_2fa']),
@@ -1164,7 +1190,103 @@ final class AdminApp
             'login'      => (new Protection($this->app))->login(),
             'keysReady'  => $this->captchaKeysReady(),
             'activity'   => $this->loginActivity(),
+            'adminHost'  => $access->host(),
+            'adminHostEnv' => $access->fromEnv('admin_host'),
+            'cloudflare' => $access->cloudflare(),
+            'cloudflareEnv' => $access->fromEnv('cloudflare_access'),
+            'requestHost' => strtolower($this->req->header('host')),
+            'siteHost'   => (string) parse_url((string) $this->app->config['base_url'], PHP_URL_HOST),
+            'hasAccessToken' => $this->req->header(CloudflareAccess::HEADER) !== '',
         ]);
+    }
+
+    /**
+     * Saves the admin's own address and the Cloudflare Access check. Both are only accepted from a request that
+     * already meets them: the admin must be open on the new address, and that request must carry a valid Access
+     * token for the team and AUD tag typed. So a typo, a missing DNS record or an Access policy that leaves you out
+     * can't be saved, and nobody locks themselves out from this page. (.env.php is the way back in regardless.)
+     */
+    private function rPostAdminAccess(): Response
+    {
+        $access = $this->access();
+        $before = $this->app->settings();
+        $settings = $before;
+        $log = [];
+
+        if (!$access->fromEnv('admin_host')) {
+            $host = trim($this->req->input('admin_host'));
+            if ($host === '') {
+                unset($settings['admin_host']);
+                $log[] = 'admin_host off';
+            } else {
+                $host = AdminAccess::normalizeHost($host);
+                if (!$this->app->baseUrlConfigured()) {
+                    throw new LouException($this->tr('Set the site address on the Settings page first. Previews, share links and the assistants\' connection keep using it.'));
+                }
+                $siteHost = strtolower((string) parse_url((string) $this->app->config['base_url'], PHP_URL_HOST));
+                if ((string) preg_replace('/:\d+$/', '', $host) === $siteHost) {
+                    throw new LouException($this->tr('The admin address must be different from the site address.'));
+                }
+                if (!AdminAccess::sameHost($host, $this->req->header('host'))) {
+                    throw new LouException($this->tr('Open the admin at {url} and save this setting there. That proves the address works, so nobody gets locked out.', ['url' => $this->originFor($host) . $this->self() . '?r=security']));
+                }
+                $settings['admin_host'] = $host;
+                $log[] = "admin_host $host";
+            }
+        }
+
+        if (!$access->fromEnv('cloudflare_access')) {
+            $team = trim($this->req->input('cf_team'));
+            $aud = trim($this->req->input('cf_aud'));
+            if ($team === '' && $aud === '') {
+                unset($settings['cloudflare_access']);
+                $log[] = 'cloudflare_access off';
+            } else {
+                $team = CloudflareAccess::normalizeTeam($team);
+                $aud = CloudflareAccess::normalizeAud($aud);
+                $verifier = new CloudflareAccess($team, $aud, $this->app->varDir . '/cloudflare-access.json', $access->http(), $this->time());
+                if ($verifier->verify($this->req->header(CloudflareAccess::HEADER)) === null) {
+                    throw new LouException($this->tr('This page was not opened through Cloudflare Access with that team and application, so the check would lock everyone out. Reason: {reason}', ['reason' => $verifier->failure()]));
+                }
+                $settings['cloudflare_access'] = ['team' => $team, 'aud' => $aud];
+                $log[] = "cloudflare_access $team";
+            }
+        }
+
+        if ($settings == $before) {
+            return $this->done('security#admin-address', $this->tr('Nothing changed.'));
+        }
+        $file = $this->app->varDir . '/settings.json';
+        Fs::writeJson($file, $settings);
+        try {
+            // the web root's .htaccess limits the admin address to the admin folder
+            (new Builder(new App($this->app->root)))->build();
+        } catch (\Throwable $e) {
+            Fs::writeJson($file, $before);
+            throw $e;
+        }
+        $this->db->audit('admin', 'settings', implode(', ', $log), $this->user());
+        return $this->done('security#admin-address', $this->tr('Saved. The live site was rebuilt.'));
+    }
+
+    private function originFor(string $host): string
+    {
+        return (parse_url((string) $this->app->config['base_url'], PHP_URL_SCHEME) === 'http' ? 'http' : 'https') . '://' . $host;
+    }
+
+    /** Refusals that someone may need to fix (a Cloudflare Access mismatch) go to var/error.log, at most once a minute. */
+    private function logRefusal(): void
+    {
+        $why = $this->access()->failure();
+        if (!str_starts_with($why, 'Cloudflare')) {
+            return;   // the wrong address: scanners and old bookmarks, nothing to fix
+        }
+        $mark = $this->app->varDir . '/cloudflare-access.logged';
+        if (is_file($mark) && time() - (int) filemtime($mark) < 60) {
+            return;
+        }
+        @touch($mark);
+        @file_put_contents($this->app->varDir . '/error.log', gmdate('c') . " admin.php refused: $why. To turn the check off, put 'cloudflare_access' => false in .env.php\n", FILE_APPEND | LOCK_EX);
     }
 
     /** @return array{turnstile: bool, recaptcha: bool} whether each outside captcha has both its keys */
@@ -1390,11 +1512,11 @@ final class AdminApp
         // the address itself stays out of the audit log
         $this->db->audit('admin', 'settings', 'admin_slug ' . ($slug === null ? 'off' : 'changed'), $this->user());
         $app = new App($this->app->root);
-        $url = $app->siteUrl($this->req) . $app->adminPath();
+        $url = ($this->access()->origin() ?: $app->siteUrl($this->req)) . $app->adminPath();
         $this->session->set('flash', $slug === null
             ? $this->tr('The secret admin address is off. The admin is at {url} again.', ['url' => $url])
             : $this->tr('The admin has a new address: {url}. Bookmark it now and tell the other people who use the admin. Every other address shows “page not found” from now on.', ['url' => $url]));
-        return Response::redirect($app->adminPath() . '?r=security#admin-address');
+        return Response::redirect($app->adminPath() . '?r=security#admin-url');
     }
 
     private function rPostSecurity(): Response
@@ -1934,7 +2056,7 @@ final class AdminApp
             'neutralEndpointDir' => App::NEUTRAL_ENDPOINT_DIR,
             'current'    => (string) $this->app->config['base_url'],
             'configured' => $this->app->baseUrlConfigured(),
-            'suggested'  => $this->req->origin(),
+            'suggested'  => $this->access()->origin() === '' ? $this->req->origin() : '',   // on the admin's own address, the request's address is not the site's
             'saved'      => isset($this->req->query['saved']),
         ]);
     }

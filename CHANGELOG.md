@@ -20,6 +20,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   assistants keep their MCP address and now sign in on `oauth.php`, which never shows the admin's
   address.
 
+- **Admin address.** Settings → Security can give the admin an address of its own, such as
+  `admin.example.com` (a cPanel subdomain or alias on the same web folder). The admin then answers
+  only there and is a plain 404 on the site address. Optionally, every admin request must carry a valid
+  Cloudflare Access token, checked against the team's public keys, so Access can't be bypassed by
+  sending requests straight to the server. Forms, previews, share links and the assistants' connection
+  stay on the site address. Both can only be saved from a request that already meets them, and
+  `.env.php` (`admin_host`, `cloudflare_access`) turns them off at once after a lock-out.
 - **Login protection** on Settings → Security. The failed-login limits (10 an hour per address, 20 per
   account) can be changed, the page shows failed logins of the last 24 hours and who is paused right
   now, with a button to lift the pauses. When an account reaches its limit its owner gets an email
@@ -64,6 +71,10 @@ text of its GitHub release (`php lou release-notes --version=X`).
   403, 500 and 503 pages; without them the plain pages are used.
 ### Changed
 
+- **Form addresses without `.php`.** Forms and newsletter sign-ups now post to `/<endpoint folder>/submit`,
+  and the endpoint responses no longer send PHP's `X-Powered-By` header, so the public site doesn't show
+  what it runs on. The endpoint folder's `.htaccess` rewrites the new address; the old `submit.php`
+  address keeps working. On nginx, add the rewrite shown in `docs/SPEC.md` (section 7).
 - Login and form protection settings are server settings (`protection` in `var/settings.json`):
   `site/config.php` can't set them, and a form's choice on the admin page wins over its `captcha` and
   `rate_limit` in `site/config.php`. Forms may now also set their own `rate_limit`.

@@ -442,7 +442,7 @@ the language's folder, e.g. `/en/500.html`).
   same built pages when they fail (500) or hide the admin (404), so the
   web server's bare default pages never show.
 
-## 7. Runtime endpoint for the site (`public/_lou/submit.php`)
+## 7. Runtime endpoint for the site (`/_lou/submit`)
 
 **The endpoint folder.** `_lou/` in this document stands for the endpoint
 folder, set by `endpoint_dir` in `var/settings.json` (a server setting only;
@@ -482,7 +482,13 @@ assistants log in on `oauth.php?r=…` (9), which never shows the admin's
 address.
 
 All visitor-facing interaction goes through **one endpoint**,
-`/_lou/submit.php`. The admin (`/_lou/admin.php`), the LLM bridge
+`/_lou/submit`. The address has no `.php`: the endpoint folder's
+`.htaccess` rewrites it to `submit.php` (internally, so a POST stays a
+POST), and `submit.php` itself keeps answering for pages or templates
+that still name it. On nginx, add the equivalent
+`location = /_lou/submit { rewrite ^ /_lou/submit.php last; }`. Responses
+don't carry PHP's `X-Powered-By` header either: every stub removes it, and
+the web root's `.htaccess` unsets it as well. The admin (`/_lou/admin.php`), the LLM bridge
 (`/_lou/mcp.php`) and its sign-in server (`/_lou/oauth.php`) stay separate,
 because they have different auth and very different risk profiles.
 Previews are static files under `/_lou/p/`, so they need no endpoint.
@@ -566,7 +572,7 @@ definition up. Unknown ids are rejected.
   it doesn't stop a real browser driven by a spammer, which is what Turnstile
   is for.
 - **Minimum fill time:** `forms.js` fetches a signed timestamp token
-  (`GET /_lou/submit.php?token=<form>`) when the visitor first touches the
+  (`GET /_lou/submit?token=<form>`) when the visitor first touches the
   form. Submissions that arrive too fast, or with a forged or foreign token,
   get a fake success. Visitors without JS send no token and are still
   accepted, unless the form sets `'require_token' => true`.
@@ -699,6 +705,38 @@ expiry).
   SameSite=Lax (Strict would sign people out when they open an admin link
   from another site), a 2 h idle and 12 h absolute timeout, CSRF tokens on every
   POST, a same-origin check, and login rate limiting.
+- **Admin address (optional, Settings → Security).** `admin_host` makes the
+  admin answer only on its own address, such as `admin.example.com`: a cPanel
+  subdomain or alias whose document root is the site's own web folder (not a
+  separate one: the editing preview must be same-origin with the admin,
+  because the editor talks to it with postMessage). On any other address
+  `admin.php` is the same plain 404 as an unknown page, never a redirect, so
+  the site doesn't say where its admin is. The web root's `.htaccess` makes
+  the admin address serve only the endpoint folder and `/.well-known/`
+  (AutoSSL), so it never shows a copy of the site. The public pages, forms,
+  share and live links and the assistants' connection (`mcp.php`,
+  `oauth.php`) stay on the site address; `oauth.php?authorize` sends the
+  approving person to the consent screen on the admin address, and emailed
+  invite and reset links use it too. The session cookie is host-only
+  (`__Host-`), so the public site never receives it, and scripts on the live
+  site (custom code, third-party tags) are cross-origin to the admin.
+- **Cloudflare Access (optional).** A Host header is written by the client,
+  so the address alone only hides the admin. With `cloudflare_access`
+  (team domain + application AUD tag) every admin request must carry a
+  valid `Cf-Access-Jwt-Assertion` token: RS256 signature against the team's
+  public keys (cached in `var/cloudflare-access.json`, fetched again after
+  6 h or for an unknown key id, at most every 5 minutes, cached keys used
+  when Cloudflare can't be reached), issuer, audience and expiry. Refused
+  requests get the 404, and Access failures are noted in `var/error.log`
+  (at most once a minute). Verified requests take the visitor's IP from
+  `CF-Connecting-IP` for the login limits; without a verified token that
+  header is ignored.
+- Both settings can only be saved from a request that already meets them
+  (the admin open on the new address, with a valid token for the typed team
+  and AUD), so the Security page can't lock anyone out. Both live in
+  `var/settings.json`; the same keys in `.env.php` win, which is the way back
+  in: `'admin_host' => ''` or `'cloudflare_access' => false` take effect at
+  once, without a rebuild.
 - **Previews are static builds at secret URLs** (`/_lou/p/<128-bit token>/`)
   inside the web root, so they need no PHP to view and work on any host.
   They're never indexed, survive publishing, and expire. The admin's editing
@@ -1118,12 +1156,14 @@ without approval.
 - Updates are verified against `release.json` and its Ed25519 signature
   before any file is replaced (6).
 - Settings that would weaken security (`csp`, `require_2fa`, `endpoint_dir`, `admin_slug`,
-  unsigned updates, the update channel) live in `var/settings.json` or
+  `admin_host`, `cloudflare_access`, unsigned updates, the update channel) live in `var/settings.json` or
   `.env.php`, never in `site/`, so an assistant's draft can't change them.
 - Every write path (editor, bridge, forms) is authenticated or
   rate-limited, validated and logged.
 - Preview tokens are 128-bit random, expire, can be revoked, and are sent
   with `X-Robots-Tag: noindex`.
+- The admin can be limited to its own address, behind Cloudflare Access
+  with a verified token (8).
 
 ## 11. Requirements
 
