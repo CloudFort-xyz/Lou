@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="<?= $e($uiLang) ?>">
+<html lang="<?= $e($uiLang) ?>"<?php if (!empty($theme)): ?> data-theme="<?= $e($theme) ?>"<?php endif ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="<?= $e(!empty($theme) ? $theme : 'light dark') ?>">
 <title><?= $e($title) ?> · Lou</title>
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
 </head>

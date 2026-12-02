@@ -1347,6 +1347,11 @@ return [
     'Texts and images with a purple outline, such as the logo or the footer, are shared by every page: a change there shows up on all pages. The menu is edited on the {!menu} page.' => 'A lila keretes szövegek és képek (például a logó vagy a lábléc) minden oldalon közösek: a módosításuk minden oldalon megjelenik. A menüt a {!menu} oldalon lehet szerkeszteni.',
     'Text on every page' => 'Közös szöveg (minden oldal)',
     'Image on every page' => 'Közös kép (minden oldal)',
+    'Appearance' => 'Megjelenés',
+    'Same as this device' => 'Az eszköz beállítása szerint',
+    'Light' => 'Világos',
+    'Dark' => 'Sötét',
+    'With the device setting, the admin turns dark when your computer or phone is in dark mode. The site preview in the editor keeps the site\'s own colours.' => 'Az eszköz beállítása szerint az admin sötét lesz, ha a számítógépe vagy telefonja sötét módban van. A szerkesztőben az oldal előnézete megtartja az oldal saját színeit.',
 
     // ------------------------------------------------------------------ Settings → MCP
     '1 hour' => '1 órára',

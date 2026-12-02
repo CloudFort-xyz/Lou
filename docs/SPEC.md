@@ -844,8 +844,17 @@ expiry).
   name in the top bar) with their own preferences, stored with the user in
   `var/users.json` under `prefs`: admin language (English or Hungarian),
   time zone (the browser's, or a fixed IANA zone), date and time format,
-  the content language the editor opens in, the page shown after login, and
-  a password change. The admin's language is the user's choice, else
+  the content language the editor opens in, the page shown after login, the
+  appearance (the device's light or dark setting, or always Light or Dark),
+  and a password change. Dark mode is a second palette of the CSS custom
+  properties in `admin.css`: it applies under `prefers-color-scheme: dark`
+  unless `<html data-theme="light">`, and always under `data-theme="dark"`.
+  The server writes `data-theme` and a matching `<meta name="color-scheme">`
+  for a user's explicit choice, so the page is drawn in it from the first
+  paint without a script. Login, installer and other signed-out pages follow
+  the device. The editor's site preview keeps the site's own colours. Both
+  palettes keep every text colour at WCAG AAA (7:1) against the backgrounds
+  it is used on; a test checks the pairs. The admin's language is the user's choice, else
   `admin_language` (Settings, or `site/config.php`), else the browser's
   `Accept-Language`, else English; the login page uses the last three.
   Translations are plain PHP arrays in `src/Admin/lang/<code>.php`, keyed by

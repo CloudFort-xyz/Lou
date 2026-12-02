@@ -807,7 +807,7 @@ final class AdminApp
     {
         $in = fn (string $k): string => $this->req->input($k);
         $prefs = Prefs::fromArray(['lang' => $in('lang'), 'timezone' => $in('timezone'), 'date_format' => $in('date_format'),
-            'edit_lang' => $in('edit_lang'), 'start_page' => $in('start_page')]);
+            'edit_lang' => $in('edit_lang'), 'start_page' => $in('start_page'), 'theme' => $in('theme')]);
         if ($in('timezone') !== '' && $prefs->timezone === '') {
             throw new LouException($this->tr('Unknown time zone: {tz}', ['tz' => $in('timezone')]));
         }
@@ -3441,6 +3441,8 @@ final class AdminApp
             't'           => $t,
             'uiLang'      => $t->lang,
             'datePatterns' => $prefs->patterns($t->lang),
+            // light or dark, set on <html> so the page is drawn in it from the first paint; empty follows the device
+            'theme'       => $prefs->theme,
             'time'        => static fn (string|int|null $at, bool $dateOnly = false): string => $prefs->stamp($at, $dateOnly, $t->lang),
             'roleName'    => static fn (string $r): string => match ($r) {
                 'admin' => $t->plain('Administrator'), 'editor' => $t->plain('Editor'), 'contributor' => $t->plain('Contributor'), default => $r,
