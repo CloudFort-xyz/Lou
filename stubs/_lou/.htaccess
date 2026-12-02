@@ -15,9 +15,9 @@
     </FilesMatch>
 </IfModule>
 <IfModule mod_rewrite.c>
-    RewriteEngine On
     # Forms post to <folder>/submit, without .php, so built pages don't show what runs the site.
     # submit.php keeps answering too, for pages and templates that still name it.
+    RewriteEngine On
     RewriteRule ^submit$ submit.php [L,QSA]
     # The folder itself shows the site's 404 page, not the web server's "Forbidden"
     RewriteRule ^$ - [R=404,L]
