@@ -95,6 +95,14 @@ final class Database
             );
             CREATE INDEX oauth_tokens_grant ON oauth_tokens (grant_id);
             SQL,
+        // read/unread for the admin's Submissions inbox, shared by everyone who can see it (like a team mailbox).
+        // Submissions from before this were already in the list, so they start out read: no surprise badge of 200.
+        3 => <<<SQL
+            ALTER TABLE submissions ADD COLUMN read_at TEXT;   -- NULL: unread
+            ALTER TABLE submissions ADD COLUMN read_by TEXT;   -- the admin user who opened it or marked it read
+            UPDATE submissions SET read_at = created_at;
+            CREATE INDEX submissions_unread ON submissions (id) WHERE read_at IS NULL;
+            SQL,
     ];
 
     public readonly \PDO $pdo;

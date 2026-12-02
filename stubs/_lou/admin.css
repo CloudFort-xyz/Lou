@@ -105,6 +105,8 @@ tr:hover .row-actions,tr:focus-within .row-actions{visibility:visible}
 .muted{color:var(--muted)}
 .badge{display:inline-block;font-size:12px;padding:0 .5rem;border-radius:1rem;background:var(--ok-bg);color:var(--ok);font-weight:500;line-height:1.6}
 .badge-warn{background:var(--warn-bg);color:var(--warn)}.badge-muted{background:#eceef2;color:var(--muted)}
+/* Submissions: unread rows stand out like in a mailbox */
+tr.unread td{font-weight:600}.badge-new{background:var(--accent);color:#fff;font-weight:600}
 .alert,.notice{margin:0 0 1rem;padding:.6rem .85rem;background:var(--card);border:1px solid var(--line);border-left:4px solid #8a93a3;box-shadow:0 1px 1px rgba(0,0,0,.03)}
 .alert-error,.notice-error{border-left-color:var(--err)}.alert-error strong,.notice-error strong{color:var(--err)}
 .alert-ok,.notice-ok{border-left-color:var(--ok)}.notice-warn{border-left-color:#f79009}

@@ -6,6 +6,7 @@
  * @var Lou\Admin\I18n $t
  * @var int $staged
  * @var bool $updateAvailable
+ * @var int $unreadSubmissions
  */
 return [
     // like WordPress: Updates sits under Dashboard, and both show a badge when a new version is out
@@ -26,7 +27,7 @@ return [
         ['route' => 'builds', 'label' => $t->plain('Undo a publish'), 'role' => 'admin'],
     ]],
     '-',
-    ['route' => 'submissions', 'label' => $t->plain('Submissions'), 'icon' => 'inbox', 'role' => 'editor', 'match' => ['submission']],
+    ['route' => 'submissions', 'label' => $t->plain('Submissions'), 'icon' => 'inbox', 'role' => 'editor', 'match' => ['submission'], 'count' => (int) ($unreadSubmissions ?? 0), 'title' => $t->plain('{n} unread', ['n' => (int) ($unreadSubmissions ?? 0)])],
     ['route' => 'subscribers', 'label' => $t->plain('Subscribers'), 'icon' => 'mail', 'role' => 'editor'],
     '-',
     // assistants are listed under Users: they are the site's other editors
