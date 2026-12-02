@@ -2,6 +2,8 @@
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
 /** @var callable $captchaName */
+use Lou\Admin\FoldCard;
+
 $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
 $options = [
     'builtin'   => $t('Built-in check (default, no outside service)'),
@@ -13,11 +15,16 @@ $services = [
     'turnstile' => ['Cloudflare Turnstile', 'https://dash.cloudflare.com/?to=/:account/turnstile', $t('In the Cloudflare dashboard, open Turnstile, add a widget for the site\'s domain and copy its site key and secret key. It is free, and the site doesn\'t have to use Cloudflare otherwise.')],
     'recaptcha' => ['Google reCAPTCHA v3', 'https://www.google.com/recaptcha/admin/create', $t('In the reCAPTCHA admin console, register the site with reCAPTCHA v3 (score based) and the site\'s domain, then copy the site key and secret key.')],
 ];
+$short = ['builtin' => $t('Built-in check'), 'none' => $t('No extra check'), 'turnstile' => 'Cloudflare Turnstile', 'recaptcha' => 'Google reCAPTCHA v3'];
+$formSummary = [];
+foreach ($forms as $id => $f) {
+    $formSummary[] = $e($id) . ': ' . ($short[$f['captcha']] ?? $e($f['captcha']));
+}
 ?>
-<div class="page-head"><h1><?= $t('Spam protection') ?></h1></div>
+<div class="page-head"><h1><?= $t('Spam protection') ?></h1><?php require __DIR__ . '/_fold-all.php' ?></div>
 
-<section class="widget settings-section" id="forms">
-  <h2><?= $t('Forms and sign-ups') ?></h2>
+<div class="fold-cards">
+<?= FoldCard::open('forms', $t('Forms and sign-ups'), $formSummary ? implode(' · ', $formSummary) : $t('The site has no forms.')) ?>
   <p class="muted"><?= $t('Every form on the site is always protected by a hidden trap field that only programs fill in, a minimum time to fill it in, a check that it was sent from this site, and a limit on how often one visitor can send it. When spam still gets through, add a security check to that form here.') ?></p>
   <form method="post" action="<?= $self ?>?r=spam-protection" class="stack stack-wide">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -64,10 +71,11 @@ $services = [
     <p class="muted"><?= $t('Saving rebuilds the live site straight away.') ?></p>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save spam protection') ?></button></p>
   </form>
-</section>
+<?= FoldCard::close() ?>
 
-<section class="widget settings-section" id="keys">
-  <h2><?= $t('Captcha services') ?></h2>
+<?= FoldCard::open('keys', $t('Captcha services'), implode(' · ', array_map(
+    static fn (string $type, array $s): string => $e($s[0]) . ': ' . ($keysReady[$type] ? $t('Ready') : $t('Not set up')),
+    array_keys($services), $services))) ?>
   <p class="muted"><?= $t('Only needed for Cloudflare Turnstile or Google reCAPTCHA. The built-in check needs no keys.') ?></p>
   <?php foreach ($services as $type => [$name, $url, $how]): $k = $keys[$type]; ?>
     <details class="fold"<?= $k['siteKey'] !== '' && !$k['hasSecret'] ? ' open' : '' ?>><summary><h3><?= $e($name) ?></h3> <small class="muted"><?= $keysReady[$type] ? $t('Ready') : $t('Not set up') ?><?= $loginProvider === $type ? ' · ' . $t('used by the login') : '' ?></small></summary>
@@ -90,4 +98,5 @@ $services = [
       </form>
     </details>
   <?php endforeach ?>
-</section>
+<?= FoldCard::close() ?>
+</div>

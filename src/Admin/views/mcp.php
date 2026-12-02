@@ -2,6 +2,8 @@
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
 /** @var array $mcp Lou\Bridge\McpSwitch::state() */
+use Lou\Admin\FoldCard;
+
 $on = $mcp['enabled'];
 $options = [
     $t('What assistants can do') => [
@@ -15,12 +17,24 @@ $options = [
         'rest'      => [$t('Plain HTTP endpoints'), $t('For tools without MCP, such as some automation services (REST with an OpenAPI description).')],
     ],
 ];
+$allowed = [];
+foreach ($options as $group) {
+    foreach ($group as $key => [$label]) {
+        if ($mcp[$key]) {
+            $allowed[] = $label;
+        }
+    }
+}
 ?>
-<div class="page-head"><h1><?= $t('MCP') ?></h1></div>
+<div class="page-head"><h1><?= $t('MCP') ?></h1><?php require __DIR__ . '/_fold-all.php' ?></div>
 <p class="lead"><?= $t('MCP is how AI assistants such as Claude, ChatGPT or Copilot connect to this site to change it. Keep it off while nobody works on the site with an assistant: the connection then looks as if it did not exist.') ?></p>
 
-<section class="widget settings-section" id="status">
-  <h2><?= $t('Status') ?></h2>
+<div class="fold-cards">
+<?= FoldCard::open('status', $t('Status'), match (true) {
+    $on && (bool) $mcp['until'] => $t('Assistants can connect. It turns itself off at {!time}.', ['time' => $time($mcp['until'])]),
+    $on                         => $t('Assistants can connect, until you turn it off.'),
+    default                     => $t('Assistants can’t connect. Their address answers like a page that doesn’t exist.'),
+}, $on ? [$t('On'), 'ok'] : [$t('Off'), 'muted'], open: true) ?>
   <?php if ($mcpLocked): ?>
     <div class="alert alert-error"><?= $t('MCP is switched off in <code>.env.php</code> (<code>\'mcp\' => false</code>). Remove that line to turn it on here.') ?></div>
   <?php elseif ($on && $mcp['kept_on']): ?>
@@ -62,10 +76,9 @@ $options = [
   <?php else: ?>
     <p><a href="<?= $self ?>?r=assistants"><?= $t('Connected assistants') ?></a></p>
   <?php endif ?>
-</section>
+<?= FoldCard::close() ?>
 
-<section class="widget settings-section" id="options">
-  <h2><?= $t('What assistants may use') ?></h2>
+<?= FoldCard::open('options', $t('What assistants may use'), $allowed ? implode(' · ', $allowed) : $t('Read only, and no way to connect')) ?>
   <p class="muted"><?= $t('These apply while MCP is on. Everything assistants change still waits for a person on the Review page.') ?></p>
   <form method="post" action="<?= $self ?>?r=mcp-settings" class="stack">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -84,4 +97,5 @@ $options = [
     </details>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save') ?></button></p>
   </form>
-</section>
+<?= FoldCard::close() ?>
+</div>

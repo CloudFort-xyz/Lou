@@ -1269,7 +1269,7 @@ final class AdminApp
         }
 
         if ($settings == $before) {
-            return $this->done('security#admin-address', $this->tr('Nothing changed.'));
+            return $this->done('security#admin-host', $this->tr('Nothing changed.'));
         }
         $file = $this->app->varDir . '/settings.json';
         Fs::writeJson($file, $settings);
@@ -1281,7 +1281,7 @@ final class AdminApp
             throw $e;
         }
         $this->db->audit('admin', 'settings', implode(', ', $log), $this->user());
-        return $this->done('security#admin-address', $this->tr('Saved. The live site was rebuilt.'));
+        return $this->done('security#admin-host', $this->tr('Saved. The live site was rebuilt.'));
     }
 
     private function originFor(string $host): string
@@ -1531,7 +1531,7 @@ final class AdminApp
         $this->session->set('flash', $slug === null
             ? $this->tr('The secret admin address is off. The admin is at {url} again.', ['url' => $url])
             : $this->tr('The admin has a new address: {url}. Bookmark it now and tell the other people who use the admin. Every other address shows “page not found” from now on.', ['url' => $url]));
-        return Response::redirect($app->adminPath() . '?r=security#admin-url');
+        return Response::redirect($app->adminPath() . '?r=security#admin-address');
     }
 
     private function rPostSecurity(): Response

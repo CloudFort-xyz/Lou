@@ -102,6 +102,14 @@ text of its GitHub release (`php lou release-notes --version=X`).
   403, 500 and 503 pages; without them the plain pages are used.
 ### Changed
 
+- **Folding settings sections.** Security, MCP, Spam protection and General settings show each section as a
+  card with its title, a status badge (such as On, Optional, Strict or Easy to guess) and a one-line
+  summary; a click opens it. "Expand all" opens every section, a #link opens its section, and each
+  browser remembers which sections were left open. They are native `<details>`, so they work without
+  JavaScript.
+- **One Admin address section.** Security's "Secret login address" and "Admin address" are one section:
+  the admin's current address with a copy button, the secret address, then (folded) an address of its
+  own with Cloudflare Access. `.env.php` overrides and the lock-out checks work as before.
 - **MCP is off by default.** On a new site, `mcp.php`, `oauth.php` and `/.well-known/oauth-*` answer
   with the site's own 404 page until an admin turns MCP on, so nobody can tell an assistant bridge is
   there. **Updated sites that already have assistants** (a token, a signed-in app or app credentials)

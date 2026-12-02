@@ -1,6 +1,7 @@
 <?php
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
+use Lou\Admin\FoldCard;
 use Lou\Build\CustomCode;
 
 $options = [
@@ -8,25 +9,58 @@ $options = [
     CustomCode::CSP_REPORT => [$t('Report only (for testing)'), $t('Nothing is blocked, but browsers list in their developer console everything the strict policy would block. Useful to find which addresses a tool needs, then switch back to strict.')],
     CustomCode::CSP_OFF    => [$t('Off'), $t('No policy is sent. Any script the site loads can load anything else. Use this only if a tool can\'t work with the policy at all.')],
 ];
-?>
-<div class="page-head"><h1><?= $t('Security') ?></h1></div>
+$modes = [
+    'after'  => [$t('After a few wrong passwords (recommended)'), $t('Most people never see it. Once someone gets the password wrong a few times from one address or for one account, the login asks for the check too.')],
+    'always' => [$t('Every time'), $t('Every login asks for the check.')],
+    'off'    => [$t('Never'), $t('Only the limits below protect the login.')],
+];
+$providers = [
+    'builtin'   => [$t('Built-in check (recommended)'), $t('Runs in the browser for a moment, nothing to click. No outside service, nothing to set up, and it works with the strict admin security policy.')],
+    'turnstile' => ['Cloudflare Turnstile', $t('Usually nothing to click. Needs free keys from Cloudflare.')],
+    'recaptcha' => ['Google reCAPTCHA v3', $t('Invisible, scores how human the visitor looks. Needs keys from Google, and Google sees who opens the login page.')],
+];
 
-<section class="widget settings-section" id="admin-url">
-  <h2><?= $t('Secret login address') ?></h2>
-  <?php if ($adminSlug !== null): ?>
-    <p><?= $t('The admin has a secret address. Only people who know it can reach the login page; every other address shows the site’s “page not found” page.') ?></p>
-    <div class="copy-field">
-      <input class="code" id="admin-url" readonly value="<?= $e($adminUrl) ?>" aria-label="<?= $t('Secret login address') ?>" data-select>
-      <button class="btn btn-primary" type="button" data-copy="admin-url"><?= $t('Copy') ?></button>
-    </div>
-    <p class="muted"><?= $t('Bookmark it, and share it only with the people who use the admin. Invites and password links already point to it.') ?></p>
-  <?php else: ?>
+// what each folded section shows while it is closed
+$addressParts = array_filter([
+    $adminSlug !== null ? $t('Secret address') : '',
+    $adminHost !== '' ? $t('Only on {host}', ['host' => $adminHost]) : '',
+    $cloudflare !== null ? $t('Behind Cloudflare Access') : '',
+]);
+$paused = $activity['ips'] || $activity['accounts'];
+$checkSummary = match ($login['captcha']) {
+    'always' => $t('Security check at every login'),
+    'off'    => $t('No security check, only the limits'),
+    default  => $t('Security check after a few wrong passwords'),
+};
+$cspBadge = match ($cspMode) {
+    CustomCode::CSP_OFF    => [$t('Off'), 'err'],
+    CustomCode::CSP_REPORT => [$t('Report only'), 'warn'],
+    default                => [$t('Strict'), 'ok'],
+};
+?>
+<div class="page-head"><h1><?= $t('Security') ?></h1><?php require __DIR__ . '/_fold-all.php' ?></div>
+
+<div class="fold-cards">
+<?= FoldCard::open('admin-address', $t('Admin address'),
+    $addressParts ? implode(' · ', $addressParts) : $t('Anyone can find the login page.'),
+    $addressParts ? [$t('Protected'), 'ok'] : [$t('Easy to guess'), 'warn']) ?>
+  <p class="muted"><?= $t('Where people open the admin. A secret address hides the login page; an address of its own can put a sign-in service such as Cloudflare Access in front of it. The site, its forms, share links and the AI assistants\' connection are not affected.') ?></p>
+  <?php if (!$addressParts): ?>
     <div class="alert"><strong><?= $t('The admin is at an address anyone can guess.') ?></strong> <?= $t('Anyone can open the login page and try passwords. A secret address hides it.') ?></div>
-    <div class="copy-field">
-      <input class="code" id="admin-url" readonly value="<?= $e($adminUrl) ?>" aria-label="<?= $t('Secret login address') ?>" data-select>
-    </div>
+  <?php endif ?>
+  <label for="admin-url"><strong><?= $t('The admin’s address') ?></strong></label>
+  <div class="copy-field">
+    <input class="code" id="admin-url" readonly value="<?= $e($adminUrl) ?>" data-select>
+    <button class="btn" type="button" data-copy="admin-url"><?= $t('Copy') ?></button>
+  </div>
+  <?php if ($addressParts): ?>
+    <p class="muted"><?= $t('Bookmark it, and share it only with the people who use the admin. Invites and password links already point to it.') ?></p>
   <?php endif ?>
 
+  <h3><?= $t('Secret address') ?></h3>
+  <?php if ($adminSlug !== null): ?>
+    <p class="muted"><?= $t('The admin has a secret address. Only people who know it can reach the login page; every other address shows the site’s “page not found” page.') ?></p>
+  <?php endif ?>
   <?php if ($adminFromEnv): ?>
     <p class="muted"><?= $t('This address is set in <code>.env.php</code> on the server, so it can only be changed there.') ?></p>
   <?php else: ?>
@@ -39,10 +73,7 @@ $options = [
         <button class="btn btn-primary" type="submit" data-confirm="<?= $t('The admin moves to a new secret address straight away, and the old address stops working. You are taken there, so you can bookmark it. Continue?') ?>"><?= $t('Use a secret address') ?></button>
       <?php endif ?>
     </form>
-  <?php endif ?>
-
-  <details class="fold fold-small"><summary><?= $t('Choose the address yourself, turn it off, or recover a lost one') ?></summary>
-    <?php if (!$adminFromEnv): ?>
+    <details class="fold fold-small"><summary><?= $t('Choose the secret address yourself, or turn it off') ?></summary>
       <form method="post" action="<?= $self ?>?r=admin-url" class="stack">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <input type="hidden" name="action" value="custom">
@@ -59,117 +90,70 @@ $options = [
           <p><button class="btn" type="submit" data-confirm="<?= $t('Anyone will be able to find the login page again. Turn the secret address off?') ?>"><?= $t('Turn the secret address off') ?></button></p>
         </form>
       <?php endif ?>
+    </details>
+  <?php endif ?>
+
+  <details class="fold" id="admin-host"<?= $adminHost !== '' || $cloudflare !== null ? ' open' : '' ?>><summary><h3><?= $t('An address of its own, with Cloudflare Access (optional)') ?></h3> <small class="muted"><?= $adminHost !== '' ? $e($adminHost) . ($cloudflare !== null ? ' · Cloudflare Access' : '') : $t('Not used') ?></small></summary>
+    <?php if ($adminHost !== ''): ?>
+      <div class="alert alert-ok"><?= $t('The admin opens only at <strong>{host}</strong>. On the site address it acts as if it did not exist.', ['host' => $adminHost]) ?></div>
     <?php endif ?>
-    <p class="muted"><?= $t('Lost the address? Someone with access to the server’s files (FTP or the hosting panel’s file manager) can find it as <code>admin_slug</code> in <code>var/settings.json</code>, or run <code>php lou admin-url</code>. To set or replace it there, add <code>\'admin_slug\' => \'your-secret-address\'</code> to <code>.env.php</code>; <code>\'admin_slug\' => false</code> brings back the old address. <code>.env.php</code> wins over this page.') ?></p>
-    <p class="muted"><?= $t('AI assistants are not affected: the MCP address and their sign-in stay the same, and their sign-in page never shows the admin’s address. Changing the address needs no rebuild.') ?></p>
+    <?php if ($cloudflare !== null): ?>
+      <div class="alert alert-ok"><?= $t('Every admin page must come through Cloudflare Access (team <strong>{team}</strong>).', ['team' => $cloudflare['team']]) ?></div>
+    <?php endif ?>
+    <p class="muted"><?= $t('For extra protection, the admin can open only on an address of its own, such as admin.example.com, with a sign-in service like Cloudflare Access in front of it. The site, its forms, share links and the AI assistants\' connection keep using the site address.') ?> <?= $t('It works together with the secret address.') ?></p>
+    <form method="post" action="<?= $self ?>?r=admin-access" class="stack">
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <label><?= $t('Address of its own') ?>
+        <input type="text" name="admin_host" value="<?= $e($adminHost) ?>" placeholder="admin.<?= $e($siteHost !== '' ? preg_replace('/^www\./', '', $siteHost) : 'example.com') ?>" autocomplete="off" spellcheck="false"<?= $adminHostEnv ? ' disabled' : '' ?>>
+      </label>
+      <?php if ($adminHostEnv): ?>
+        <p class="muted"><?= $t('Set in <code>.env.php</code> (<code>admin_host</code>). Change it there.') ?></p>
+      <?php else: ?>
+        <p class="muted"><?= $t('Leave it empty to use the site address. To set it, first add the address in your hosting panel, open the admin there, and save it from that page: that proves the address works.') ?> <?= $t('You are on <strong>{host}</strong> now.', ['host' => $requestHost]) ?></p>
+      <?php endif ?>
+
+      <h3><?= $t('Cloudflare Access (optional)') ?></h3>
+      <p class="muted"><?= $t('Turn this on when Cloudflare Access protects the admin address. Lou then refuses every admin request that did not pass Access, even one sent past Cloudflare straight to the server.') ?></p>
+      <?php if ($hasAccessToken): ?>
+        <p class="muted"><?= $t('This page came to you through Cloudflare Access.') ?></p>
+      <?php endif ?>
+      <label><?= $t('Team domain') ?>
+        <input type="text" name="cf_team" value="<?= $e($cloudflare['team'] ?? '') ?>" placeholder="acme.cloudflareaccess.com" autocomplete="off" spellcheck="false"<?= $cloudflareEnv ? ' disabled' : '' ?>>
+      </label>
+      <label><?= $t('Application audience (AUD) tag') ?>
+        <input type="text" name="cf_aud" value="<?= $e($cloudflare['aud'] ?? '') ?>" autocomplete="off" spellcheck="false"<?= $cloudflareEnv ? ' disabled' : '' ?>>
+      </label>
+      <?php if ($cloudflareEnv): ?>
+        <p class="muted"><?= $t('Set in <code>.env.php</code> (<code>cloudflare_access</code>). Change it there.') ?></p>
+      <?php else: ?>
+        <p class="muted"><?= $t('Leave both empty to turn the check off. It can only be turned on from a page that came through that Access application.') ?></p>
+      <?php endif ?>
+      <p><button class="btn btn-primary" type="submit"><?= $t('Save admin address') ?></button></p>
+    </form>
   </details>
-</section>
 
-<section class="widget settings-section" id="csp">
-  <h2><?= $t('Security policy for the live site') ?></h2>
-  <?php if ($cspMode === CustomCode::CSP_OFF): ?>
-    <div class="alert alert-error"><strong><?= $t('The security policy is off.') ?></strong> <?= $t('Visitors\' browsers don\'t block anything the site did not mean to load.') ?></div>
-  <?php elseif ($cspMode === CustomCode::CSP_REPORT): ?>
-    <div class="alert"><strong><?= $t('The security policy only reports.') ?></strong> <?= $t('Nothing is blocked until it is set back to strict.') ?></div>
-  <?php endif ?>
-  <p class="muted"><?= $t('Browsers use this policy to decide what the site\'s pages may load and run. The strict policy stops most attacks that slip code into a page, and it is why tracking codes from other sites need to be allowed one by one.') ?></p>
-  <form method="post" action="<?= $self ?>?r=security" class="stack">
-    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <?php foreach ($options as $value => [$label, $hint]): ?>
-      <label class="check check-top"><input type="radio" name="csp" value="<?= $e($value) ?>"<?= $cspMode === $value ? ' checked' : '' ?>> <span><strong><?= $label ?></strong><br><small class="muted"><?= $hint ?></small></span></label>
-    <?php endforeach ?>
-    <p class="muted"><?= $t('Saving rebuilds the live site straight away. The admin and the previews always keep their own strict policy.') ?></p>
-    <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
-      <p class="muted"><?= $t('The policy is the <code>Content-Security-Policy</code> header in the <code>.htaccess</code> that every build writes to the web root. “Report only” sends it as <code>Content-Security-Policy-Report-Only</code>; “Off” leaves the header out. Addresses for the custom code are added on the Custom code page. Stored as <code>csp</code> in <code>var/settings.json</code>, a setting of this server: site files and assistants can\'t change it.') ?></p>
-      <p><a href="<?= $self ?>?r=code"><?= $t('Custom code') ?></a></p>
-    </details>
-    <p><button class="btn btn-primary" type="submit"><?= $t('Save security settings') ?></button></p>
-  </form>
-</section>
+  <details class="fold fold-small"><summary><?= $t('Technical details, and what to do when you are locked out') ?></summary>
+    <p class="muted"><?= $t('<strong>Secret address:</strong> it needs Apache’s or LiteSpeed’s rewrite module, and takes effect at once, without a rebuild. Stored as <code>admin_slug</code> in <code>var/settings.json</code>.') ?></p>
+    <p class="muted"><?= $t('<strong>Hosting:</strong> in cPanel, add the address as a subdomain (or as an alias, for another domain) whose document root is the site\'s own web folder, the same one the site address uses. Previews and the inline editor need the admin and the site\'s files on the same address, so a separate folder does not work.') ?></p>
+    <p class="muted"><?= $t('<strong>Cloudflare:</strong> point the address at the server with the orange cloud (proxied) on, and create a self-hosted Access application for it in Zero Trust. The AUD tag is on the application\'s overview page; the team domain is in the Zero Trust settings (team name and domain). If the host\'s automatic certificate (AutoSSL) cannot renew behind Access, use a Cloudflare origin certificate.') ?></p>
+    <p class="muted"><?= $t('<strong>Why the check:</strong> the address a browser asks for is just a header that anyone can write, so a separate address on its own only hides the admin. Cloudflare signs a token for every request it lets through (<code>Cf-Access-Jwt-Assertion</code>); Lou checks its signature against the team\'s public keys, its application and its expiry. Verified requests also give Lou the visitor\'s real IP address (<code>CF-Connecting-IP</code>) for the login limits.') ?></p>
+    <p class="muted"><?= $t('<strong>What stays on the site address:</strong> the public pages, forms, share and live links, and the assistants\' connection (<code>mcp.php</code>, <code>oauth.php</code>): assistants cannot pass Access. When an assistant asks to connect, the person approving is sent to the admin address. On the admin address, only the admin folder is served.') ?> <?= $t('AI assistants are not affected: the MCP address and their sign-in stay the same, and their sign-in page never shows the admin’s address. Changing the address needs no rebuild.') ?></p>
+    <p class="muted"><?= $t('<strong>Lost the secret address?</strong> Someone with access to the server’s files (FTP or the hosting panel’s file manager) can find it as <code>admin_slug</code> in <code>var/settings.json</code>, or run <code>php lou admin-url</code>.') ?></p>
+    <p class="muted"><?= $t('<strong>Locked out?</strong> <code>.env.php</code>, above the web folder, wins over this page and takes effect at once: <code>\'admin_slug\' => \'your-secret-address\'</code> sets the secret address and <code>\'admin_slug\' => false</code> brings back the old one; <code>\'admin_host\' => \'\'</code> opens the admin on the site address again; <code>\'cloudflare_access\' => false</code> turns the Access check off. Refused Access tokens are noted in <code>var/error.log</code>. All of these are settings of this server, stored in <code>var/settings.json</code>: site files and assistants can\'t change them.') ?></p>
+  </details>
+<?= FoldCard::close() ?>
 
-<section class="widget settings-section" id="two-step-policy">
-  <h2><?= $t('Two-step login') ?></h2>
-  <p class="muted"><?= $t('With two-step login, people type a code from an app on their phone after their password. It is optional unless you require it here.') ?></p>
-  <form method="post" action="<?= $self ?>?r=security-2fa" class="stack">
-    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <input type="hidden" name="require_2fa" value="0">
-    <label class="check"><input type="checkbox" name="require_2fa" value="1"<?= $require2fa ? ' checked' : '' ?>> <?= $t('Require two-step login for everyone') ?></label>
-    <p class="muted"><?= $t('People who haven’t set it up are asked to do so the next time they open the admin, and can’t do anything else until they have. Turn it on for yourself first, on your Profile page.') ?></p>
-    <p class="muted"><?= $t('Who has it turned on, and resetting it for a lost phone, are on the Users page.') ?> <a href="<?= $self ?>?r=users"><?= $t('Users') ?></a></p>
-    <p><button class="btn" type="submit"><?= $t('Save') ?></button></p>
-  </form>
-</section>
-
-<section class="widget settings-section" id="admin-address">
-  <h2><?= $t('Admin address') ?></h2>
-  <?php if ($adminHost !== ''): ?>
-    <div class="alert alert-ok"><?= $t('The admin opens only at <strong>{host}</strong>. On the site address it acts as if it did not exist.', ['host' => $adminHost]) ?></div>
-  <?php endif ?>
-  <?php if ($cloudflare !== null): ?>
-    <div class="alert alert-ok"><?= $t('Every admin page must come through Cloudflare Access (team <strong>{team}</strong>).', ['team' => $cloudflare['team']]) ?></div>
-  <?php endif ?>
-  <p class="muted"><?= $t('For extra protection, the admin can open only on an address of its own, such as admin.example.com, with a sign-in service like Cloudflare Access in front of it. The site, its forms, share links and the AI assistants\' connection keep using the site address.') ?></p>
-  <form method="post" action="<?= $self ?>?r=admin-access" class="stack">
-    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <label><?= $t('Admin address') ?>
-      <input type="text" name="admin_host" value="<?= $e($adminHost) ?>" placeholder="admin.<?= $e($siteHost !== '' ? preg_replace('/^www\./', '', $siteHost) : 'example.com') ?>" autocomplete="off" spellcheck="false"<?= $adminHostEnv ? ' disabled' : '' ?>>
-    </label>
-    <?php if ($adminHostEnv): ?>
-      <p class="muted"><?= $t('Set in <code>.env.php</code> (<code>admin_host</code>). Change it there.') ?></p>
-    <?php else: ?>
-      <p class="muted"><?= $t('Leave it empty to use the site address. To set it, first add the address in your hosting panel, open the admin there, and save it from that page: that proves the address works.') ?> <?= $t('You are on <strong>{host}</strong> now.', ['host' => $requestHost]) ?></p>
-    <?php endif ?>
-
-    <h3><?= $t('Cloudflare Access (optional)') ?></h3>
-    <p class="muted"><?= $t('Turn this on when Cloudflare Access protects the admin address. Lou then refuses every admin request that did not pass Access, even one sent past Cloudflare straight to the server.') ?></p>
-    <?php if ($hasAccessToken): ?>
-      <p class="muted"><?= $t('This page came to you through Cloudflare Access.') ?></p>
-    <?php endif ?>
-    <label><?= $t('Team domain') ?>
-      <input type="text" name="cf_team" value="<?= $e($cloudflare['team'] ?? '') ?>" placeholder="acme.cloudflareaccess.com" autocomplete="off" spellcheck="false"<?= $cloudflareEnv ? ' disabled' : '' ?>>
-    </label>
-    <label><?= $t('Application audience (AUD) tag') ?>
-      <input type="text" name="cf_aud" value="<?= $e($cloudflare['aud'] ?? '') ?>" autocomplete="off" spellcheck="false"<?= $cloudflareEnv ? ' disabled' : '' ?>>
-    </label>
-    <?php if ($cloudflareEnv): ?>
-      <p class="muted"><?= $t('Set in <code>.env.php</code> (<code>cloudflare_access</code>). Change it there.') ?></p>
-    <?php else: ?>
-      <p class="muted"><?= $t('Leave both empty to turn the check off. It can only be turned on from a page that came through that Access application.') ?></p>
-    <?php endif ?>
-
-    <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
-      <p class="muted"><?= $t('<strong>Hosting:</strong> in cPanel, add the address as a subdomain (or as an alias, for another domain) whose document root is the site\'s own web folder, the same one the site address uses. Previews and the inline editor need the admin and the site\'s files on the same address, so a separate folder does not work.') ?></p>
-      <p class="muted"><?= $t('<strong>Cloudflare:</strong> point the address at the server with the orange cloud (proxied) on, and create a self-hosted Access application for it in Zero Trust. The AUD tag is on the application\'s overview page; the team domain is in the Zero Trust settings (team name and domain). If the host\'s automatic certificate (AutoSSL) cannot renew behind Access, use a Cloudflare origin certificate.') ?></p>
-      <p class="muted"><?= $t('<strong>Why the check:</strong> the address a browser asks for is just a header that anyone can write, so a separate address on its own only hides the admin. Cloudflare signs a token for every request it lets through (<code>Cf-Access-Jwt-Assertion</code>); Lou checks its signature against the team\'s public keys, its application and its expiry. Verified requests also give Lou the visitor\'s real IP address (<code>CF-Connecting-IP</code>) for the login limits.') ?></p>
-      <p class="muted"><?= $t('<strong>What stays on the site address:</strong> the public pages, forms, share and live links, and the assistants\' connection (<code>mcp.php</code>, <code>oauth.php</code>): assistants cannot pass Access. When an assistant asks to connect, the person approving is sent to the admin address. On the admin address, only the admin folder is served.') ?></p>
-      <p class="muted"><?= $t('<strong>Locked out?</strong> Add <code>\'admin_host\' => \'\'</code> or <code>\'cloudflare_access\' => false</code> to <code>.env.php</code> above the web folder (the hosting panel\'s file manager is enough). It takes effect at once. Refused Access tokens are noted in <code>var/error.log</code>. Stored as <code>admin_host</code> and <code>cloudflare_access</code> in <code>var/settings.json</code>, a setting of this server: site files and assistants can\'t change it.') ?></p>
-    </details>
-    <p><button class="btn btn-primary" type="submit"><?= $t('Save admin address') ?></button></p>
-  </form>
-</section>
-
-<?php
-$modes = [
-    'after'  => [$t('After a few wrong passwords (recommended)'), $t('Most people never see it. Once someone gets the password wrong a few times from one address or for one account, the login asks for the check too.')],
-    'always' => [$t('Every time'), $t('Every login asks for the check.')],
-    'off'    => [$t('Never'), $t('Only the limits below protect the login.')],
-];
-$providers = [
-    'builtin'   => [$t('Built-in check (recommended)'), $t('Runs in the browser for a moment, nothing to click. No outside service, nothing to set up, and it works with the strict admin security policy.')],
-    'turnstile' => ['Cloudflare Turnstile', $t('Usually nothing to click. Needs free keys from Cloudflare.')],
-    'recaptcha' => ['Google reCAPTCHA v3', $t('Invisible, scores how human the visitor looks. Needs keys from Google, and Google sees who opens the login page.')],
-];
-?>
-<section class="widget settings-section" id="login-protection">
-  <h2><?= $t('Login protection') ?></h2>
+<?= FoldCard::open('login-protection', $t('Login protection'),
+    $checkSummary . ' · ' . $t('Last 24 hours: {n} failed login.|Last 24 hours: {n} failed logins.', ['n' => $activity['failed']]),
+    $paused ? [$t('Paused right now'), 'warn'] : [$t('On'), 'ok']) ?>
   <p class="muted"><?= $t('Stops people and programs from guessing passwords. After {ip} wrong attempts from one address, or {account} for one account from anywhere, logins from there (or to that account) pause for an hour. Nobody is ever locked out for good.', ['ip' => $login['ip_limit'], 'account' => $login['account_limit']]) ?></p>
   <p>
     <?= $t('Last 24 hours: {n} failed login.|Last 24 hours: {n} failed logins.', ['n' => $activity['failed']]) ?>
-    <?php if ($activity['ips'] || $activity['accounts']): ?>
+    <?php if ($paused): ?>
       <strong><?= $t('Paused right now: addresses {ips}, accounts {accounts}.', ['ips' => $activity['ips'], 'accounts' => $activity['accounts']]) ?></strong>
     <?php endif ?>
   </p>
-  <?php if ($activity['ips'] || $activity['accounts']): ?>
+  <?php if ($paused): ?>
     <form method="post" action="<?= $self ?>?r=security-unblock" class="actions" data-confirm="<?= $t('Lift every login pause now? Anyone who was guessing can start again too.') ?>">
       <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
       <button class="btn" type="submit"><?= $t('Lift the pauses') ?></button>
@@ -203,4 +187,41 @@ $providers = [
     </details>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save login protection') ?></button></p>
   </form>
-</section>
+<?= FoldCard::close() ?>
+
+<?= FoldCard::open('two-step-policy', $t('Two-step login'),
+    $require2fa ? $t('Everyone must type a code from their phone after their password.') : $t('Each person can turn it on for themselves on their Profile page.'),
+    $require2fa ? [$t('Required'), 'ok'] : [$t('Optional'), 'muted']) ?>
+  <p class="muted"><?= $t('With two-step login, people type a code from an app on their phone after their password. It is optional unless you require it here.') ?></p>
+  <form method="post" action="<?= $self ?>?r=security-2fa" class="stack">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <input type="hidden" name="require_2fa" value="0">
+    <label class="check"><input type="checkbox" name="require_2fa" value="1"<?= $require2fa ? ' checked' : '' ?>> <?= $t('Require two-step login for everyone') ?></label>
+    <p class="muted"><?= $t('People who haven’t set it up are asked to do so the next time they open the admin, and can’t do anything else until they have. Turn it on for yourself first, on your Profile page.') ?></p>
+    <p class="muted"><?= $t('Who has it turned on, and resetting it for a lost phone, are on the Users page.') ?> <a href="<?= $self ?>?r=users"><?= $t('Users') ?></a></p>
+    <p><button class="btn" type="submit"><?= $t('Save') ?></button></p>
+  </form>
+<?= FoldCard::close() ?>
+
+<?= FoldCard::open('csp', $t('Security policy for the live site'),
+    $t('What the site’s pages may load and run in visitors’ browsers.'), $cspBadge) ?>
+  <?php if ($cspMode === CustomCode::CSP_OFF): ?>
+    <div class="alert alert-error"><strong><?= $t('The security policy is off.') ?></strong> <?= $t('Visitors\' browsers don\'t block anything the site did not mean to load.') ?></div>
+  <?php elseif ($cspMode === CustomCode::CSP_REPORT): ?>
+    <div class="alert"><strong><?= $t('The security policy only reports.') ?></strong> <?= $t('Nothing is blocked until it is set back to strict.') ?></div>
+  <?php endif ?>
+  <p class="muted"><?= $t('Browsers use this policy to decide what the site\'s pages may load and run. The strict policy stops most attacks that slip code into a page, and it is why tracking codes from other sites need to be allowed one by one.') ?></p>
+  <form method="post" action="<?= $self ?>?r=security" class="stack">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <?php foreach ($options as $value => [$label, $hint]): ?>
+      <label class="check check-top"><input type="radio" name="csp" value="<?= $e($value) ?>"<?= $cspMode === $value ? ' checked' : '' ?>> <span><strong><?= $label ?></strong><br><small class="muted"><?= $hint ?></small></span></label>
+    <?php endforeach ?>
+    <p class="muted"><?= $t('Saving rebuilds the live site straight away. The admin and the previews always keep their own strict policy.') ?></p>
+    <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
+      <p class="muted"><?= $t('The policy is the <code>Content-Security-Policy</code> header in the <code>.htaccess</code> that every build writes to the web root. “Report only” sends it as <code>Content-Security-Policy-Report-Only</code>; “Off” leaves the header out. Addresses for the custom code are added on the Custom code page. Stored as <code>csp</code> in <code>var/settings.json</code>, a setting of this server: site files and assistants can\'t change it.') ?></p>
+      <p><a href="<?= $self ?>?r=code"><?= $t('Custom code') ?></a></p>
+    </details>
+    <p><button class="btn btn-primary" type="submit"><?= $t('Save security settings') ?></button></p>
+  </form>
+<?= FoldCard::close() ?>
+</div>
