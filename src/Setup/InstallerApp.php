@@ -152,7 +152,7 @@ final class InstallerApp
         $css = $view === 'done' ? $vars['endpoint'] . '/admin.css' : basename($this->script) . '?asset=admin.css';
         $body = $render(__DIR__ . "/views/$view.php", $vars);
         $html = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-            . "<meta name=\"robots\" content=\"noindex, nofollow\">\n<title>Install Lou</title>\n<link rel=\"stylesheet\" href=\"" . $e($css) . "\">\n</head>\n"
+            . "<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<title>Install Lou</title>\n<link rel=\"stylesheet\" href=\"" . $e($css) . "\">\n</head>\n"
             . "<body class=\"guest\">\n<main class=\"install-wrap\">\n<p class=\"login-brand\">Lou</p>\n$body</main>\n</body>\n</html>\n";
         return new Response($status, $html, [
             'Content-Type'            => 'text/html; charset=utf-8',

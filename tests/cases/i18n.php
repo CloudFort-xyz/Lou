@@ -186,6 +186,80 @@ test('admin: profile switches the whole admin to Hungarian for that user only', 
         && !str_contains(json_encode(Fs::readJson($app->varDir . '/users.json')['kliens']), 'Mars'), 'unknown time zones are refused');
 });
 
+test('admin: dark mode follows the device until the user picks Light or Dark on Profile', function () {
+    [$admin, $session, $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $page = $admin->handle(admin_req('GET', 'profile', [], $html))->body;
+    contains($page, '<html lang="en">', 'no theme attribute: admin.css follows prefers-color-scheme');
+    contains($page, '<meta name="color-scheme" content="light dark">');
+    contains($page, '<option value="" selected>Same as this device</option>');
+
+    check($admin->handle(admin_req('POST', 'profile', ['theme' => 'dark'], $html))->status === 303, 'saved');
+    check(Fs::readJson($app->varDir . '/users.json')['bence']['prefs'] === ['theme' => 'dark'], 'stored');
+    foreach (['dashboard', 'review', 'edit', 'profile'] as $route) {
+        $body = $admin->handle(admin_req('GET', $route, [], $html))->body;
+        contains($body, '<html lang="en" data-theme="dark">', "$route is drawn dark from the first paint");
+        contains($body, '<meta name="color-scheme" content="dark">', $route);
+    }
+    contains($admin->handle(admin_req('GET', 'profile', [], $html))->body, '<option value="dark" selected>Dark</option>');
+
+    $admin->handle(admin_req('POST', 'profile', ['theme' => 'light'], $html));
+    contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, '<html lang="en" data-theme="light">', 'light overrides a dark device');
+
+    // only this user is affected, and unknown values fall back to the device setting
+    $session->set('user', 'kliens');
+    $session->set('role', 'editor');
+    contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, '<html lang="en">');
+    $admin->handle(admin_req('POST', 'profile', ['theme' => 'neon"><script>'], $html));
+    check(!isset(Fs::readJson($app->varDir . '/users.json')['kliens']['prefs']['theme']), 'unknown theme not stored');
+    check(Prefs::fromArray(['theme' => 'sepia'])->theme === '' && Prefs::fromArray(['theme' => 'dark'])->theme === 'dark', 'fromArray');
+});
+
+test('admin css: the dark palette redefines every light colour token, and every text colour meets WCAG AAA (7:1)', function () {
+    $css = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.css');
+    preg_match('/^:root\{(.*?)\}/ms', $css, $light);
+    preg_match('/:root:not\(\[data-theme=light\]\)\{(.*?)\}\}/s', $css, $device);
+    preg_match('/:root\[data-theme=dark\]\{(.*?)\}/s', $css, $chosen);
+    check(isset($light[1], $device[1], $chosen[1]), 'three palette blocks');
+    $names = static fn (string $block): array => preg_match_all('/(--[a-z-]+):\s*#/', $block, $m) ? $m[1] : [];
+    $colours = $names($light[1]);
+    check(count($colours) > 30, 'light palette found');
+    check($names($device[1]) === $colours, 'device-dark block lists the same colour tokens: ' . implode(' ', array_diff($colours, $names($device[1]))));
+    check(trim($device[1]) === trim($chosen[1]), 'both dark blocks are identical');
+
+    // WCAG AAA: text needs 7:1 against every background it is drawn on, in both palettes
+    $lum = static function (string $hex): float {
+        $hex = ltrim($hex, '#');
+        $hex = strlen($hex) === 3 ? $hex[0] . $hex[0] . $hex[1] . $hex[1] . $hex[2] . $hex[2] : $hex;
+        $c = array_map(static fn (string $p): float => ($v = hexdec($p) / 255) <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4, str_split($hex, 2));
+        return 0.2126 * $c[0] + 0.7152 * $c[1] + 0.0722 * $c[2];
+    };
+    $pairs = [
+        'ink' => ['card', 'bg', 'field', 'stripe', 'row-hover', 'btn-bg', 'code-bg', 'chip'],
+        'muted' => ['card', 'bg', 'field', 'stripe', 'row-hover', 'btn-bg', 'code-bg', 'chip'],
+        'accent' => ['card', 'bg', 'btn-bg', 'btn-hover', 'stripe', 'row-hover', 'code-bg'],
+        'accent-dark' => ['card', 'btn-hover'], 'on-accent' => ['accent', 'accent-dark', 'ok'],
+        'ok' => ['ok-bg', 'card'], 'warn' => ['warn-bg', 'card'], 'err' => ['err-bg', 'card', 'bg'],
+        'ins-ink' => ['ok-bg'], 'del-ink' => ['err-bg'], 'serp-ink' => ['card'], 'serp-link' => ['card'],
+        'side-ink' => ['side', 'side-hover', 'side-sub'], 'brand' => ['bg'],
+    ];
+    foreach (['light' => $light[1], 'dark' => $chosen[1]] as $name => $block) {
+        preg_match_all('/--([a-z-]+):#([0-9a-f]{3,6})\b/', $block, $m);
+        $tok = array_combine($m[1], $m[2]) + ['white' => 'fff'];
+        $low = [];
+        foreach ($pairs + ['white' => ['side-active', 'side-hover']] as $fg => $bgs) {
+            foreach ($bgs as $bg) {
+                [$a, $b] = [$lum($tok[$fg]), $lum($tok[$bg])];
+                $ratio = (max($a, $b) + 0.05) / (min($a, $b) + 0.05);
+                if ($ratio < 7) {
+                    $low[] = sprintf('%s on %s %.2f', $fg, $bg, $ratio);
+                }
+            }
+        }
+        check($low === [], "$name palette meets 7:1: " . implode(', ', $low));
+    }
+});
+
 test('admin: login opens the start page, and the login page follows the site or browser language', function () {
     [$admin, $session, $app] = admin_setup(loggedIn: false);
     (new Users($app->varDir . '/users.json'))->setPrefs('bence', new Prefs(startPage: 'pages'));

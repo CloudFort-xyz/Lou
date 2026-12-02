@@ -146,10 +146,12 @@ test('admin host: emailed links and the assistants\' sign-in go to the admin add
     check(count($mailer->sent) === 1, 'invite sent');
     contains($mailer->sent[0]->text, 'https://admin.acme.test/_lou/admin.php?r=welcome&t=');
     // oauth.php (on the site address) forwards the person to the consent screen on the admin address
+    (new \Lou\Bridge\McpSwitch($app, $db))->enable(0, 'test');
     $r = (new OAuthServer($app, $db))->handle(new Request('GET', ['authorize' => '', 'client_id' => 'x'], [], ['host' => 'www.acme.test'], '', 0, [], '', true));
     check($r->status === 302 && str_starts_with($r->headers['Location'], 'https://admin.acme.test/_lou/oauth.php?r=authorize&'), $r->headers['Location'] ?? '');
     // without the setting it stays a relative link on the same address
     [$app2, $db2] = ah_setup();
+    (new \Lou\Bridge\McpSwitch($app2, $db2))->enable(0, 'test');
     $r = (new OAuthServer($app2, $db2))->handle(new Request('GET', ['authorize' => '', 'client_id' => 'x'], [], ['host' => 'www.acme.test'], '', 0, [], '', true));
     check(str_starts_with($r->headers['Location'], '/_lou/oauth.php?r=authorize&'), 'relative without it');
 });

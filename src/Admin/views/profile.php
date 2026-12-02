@@ -52,13 +52,23 @@ $sampleAt = (new DateTimeImmutable('@' . $sample))->setTimezone(new DateTimeZone
         </select>
       </label>
     </div>
-    <label><?= $t('After logging in, open') ?>
-      <select name="start_page">
-        <option value=""<?= $sel($prefs->startPage, '') ?>><?= $t('Dashboard') ?></option>
-        <option value="pages"<?= $sel($prefs->startPage, 'pages') ?>><?= $t('Pages') ?></option>
-        <option value="review"<?= $sel($prefs->startPage, 'review') ?>><?= $t('Review') ?></option>
-      </select>
-    </label>
+    <div class="cols">
+      <label><?= $t('After logging in, open') ?>
+        <select name="start_page">
+          <option value=""<?= $sel($prefs->startPage, '') ?>><?= $t('Dashboard') ?></option>
+          <option value="pages"<?= $sel($prefs->startPage, 'pages') ?>><?= $t('Pages') ?></option>
+          <option value="review"<?= $sel($prefs->startPage, 'review') ?>><?= $t('Review') ?></option>
+        </select>
+      </label>
+      <label><?= $t('Appearance') ?>
+        <select name="theme">
+          <option value=""<?= $sel($prefs->theme, '') ?>><?= $t('Same as this device') ?></option>
+          <option value="light"<?= $sel($prefs->theme, 'light') ?>><?= $t('Light') ?></option>
+          <option value="dark"<?= $sel($prefs->theme, 'dark') ?>><?= $t('Dark') ?></option>
+        </select>
+      </label>
+    </div>
+    <p class="muted"><?= $t('With the device setting, the admin turns dark when your computer or phone is in dark mode. The site preview in the editor keeps the site\'s own colours.') ?></p>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save preferences') ?></button></p>
   </form>
 </section>

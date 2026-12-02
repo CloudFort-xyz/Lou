@@ -844,8 +844,17 @@ expiry).
   name in the top bar) with their own preferences, stored with the user in
   `var/users.json` under `prefs`: admin language (English or Hungarian),
   time zone (the browser's, or a fixed IANA zone), date and time format,
-  the content language the editor opens in, the page shown after login, and
-  a password change. The admin's language is the user's choice, else
+  the content language the editor opens in, the page shown after login, the
+  appearance (the device's light or dark setting, or always Light or Dark),
+  and a password change. Dark mode is a second palette of the CSS custom
+  properties in `admin.css`: it applies under `prefers-color-scheme: dark`
+  unless `<html data-theme="light">`, and always under `data-theme="dark"`.
+  The server writes `data-theme` and a matching `<meta name="color-scheme">`
+  for a user's explicit choice, so the page is drawn in it from the first
+  paint without a script. Login, installer and other signed-out pages follow
+  the device. The editor's site preview keeps the site's own colours. Both
+  palettes keep every text colour at WCAG AAA (7:1) against the backgrounds
+  it is used on; a test checks the pairs. The admin's language is the user's choice, else
   `admin_language` (Settings, or `site/config.php`), else the browser's
   `Accept-Language`, else English; the login page uses the last three.
   Translations are plain PHP arrays in `src/Admin/lang/<code>.php`, keyed by
@@ -1021,6 +1030,36 @@ without approval.
    change, optionally commits to Git, and builds live. **Reject** discards
    staging.
 
+### On and off (Settings → MCP)
+
+- **Off by default.** While it is off, `mcp.php`, `oauth.php` and the
+  `/.well-known/oauth-*` addresses answer every request with the live
+  site's own `404.html`, like an address that doesn't exist, so the public
+  site doesn't reveal that it has an assistant bridge. Nothing is deleted:
+  tokens, grants and app credentials work again once it is back on.
+- An admin turns it on for 1 hour, 4 hours, 1 day, 7 days or until turned
+  off (Settings → MCP, the AI assistants page, or "turn on MCP" next to
+  Create token / Create app credentials), and off in one click from the
+  top bar, which shows the status to admins (and to editors while it is
+  on). The time limit is checked on every request (`Lou\Bridge\McpSwitch`),
+  so no cron is needed. Every change is audit-logged.
+- Options, applied while it is on: tools that change the draft (off makes
+  assistants read-only: `write_site_file`, `delete_site_file`,
+  `upload_site_image`, `build_preview`, `submit_for_review`,
+  `discard_changes`), the publish history tools, signing in (OAuth),
+  tokens, tokens in the address (`?key=`) and the REST fallback. At least
+  one of signing in and tokens stays on. Switched-off tools are left out of
+  `tools/list` and the OpenAPI document, and calling one returns an error
+  result.
+- Stored as `mcp` in `var/settings.json` (a server setting; `site/config.php`
+  can't set it). `'mcp' => false` in `.env.php` keeps it off for good.
+  CLI: `php lou mcp status|on [--for=2h]|off`.
+- **Updates.** Installs from before this setting have no `mcp` entry. The
+  first time it is read it is written once: on (with `kept_on`, explained
+  on the page) when the site already has a bridge token, a grant or app
+  credentials, so an update never cuts off an assistant in use; off
+  otherwise.
+
 ### Protocols
 
 - **MCP (primary).** `public/_lou/mcp.php` implements the Model Context
@@ -1161,8 +1200,10 @@ without approval.
 - Updates are verified against `release.json` and its Ed25519 signature
   before any file is replaced (6).
 - Settings that would weaken security (`csp`, `require_2fa`, `endpoint_dir`, `admin_slug`,
-  `admin_host`, `cloudflare_access`, unsigned updates, the update channel) live in `var/settings.json` or
+  `admin_host`, `cloudflare_access`, `mcp`, unsigned updates, the update channel) live in `var/settings.json` or
   `.env.php`, never in `site/`, so an assistant's draft can't change them.
+- The assistant bridge is off until an admin turns it on (9), optionally
+  for a limited time, and answers like a missing page while off.
 - Every write path (editor, bridge, forms) is authenticated or
   rate-limited, validated and logged.
 - Preview tokens are 128-bit random, expire, can be revoked, and are sent
