@@ -166,6 +166,72 @@
     i.addEventListener('focus', function () { i.select(); });
   });
 
+  // Menu editor (Pages → Menu): move, nest and remove items with buttons, then save the structure as JSON.
+  var menuForm = document.getElementById('menu-form');
+  if (menuForm) {
+    var tree = menuForm.querySelector('.menu-tree');
+    var outside = menuForm.querySelector('.menu-outside');
+    var maxDepth = parseInt(tree.dataset.maxDepth, 10) || 2;
+    var dirty = false;
+    var kids = function (list) { return list ? Array.prototype.filter.call(list.children, function (n) { return n.tagName === 'LI'; }) : []; };
+    var sub = function (li, create) {
+      var ol = li.querySelector(':scope > ol');
+      if (!ol && create) { ol = document.createElement('ol'); li.appendChild(ol); }
+      return ol;
+    };
+    var depthOf = function (li) { var d = 0; for (var n = li; n && n !== tree; n = n.parentElement) if (n.tagName === 'LI') d++; return d; };
+    var height = function (li) { return 1 + kids(sub(li)).reduce(function (m, c) { return Math.max(m, height(c)); }, 0); };
+    var walk = function (list) {
+      return kids(list).map(function (li) {
+        var extra = {};
+        try { extra = JSON.parse(li.dataset.extra || '{}'); } catch (e) { extra = {}; }
+        return { page: li.dataset.page, extra: extra, children: walk(sub(li)) };
+      });
+    };
+    var refresh = function () {
+      tree.querySelectorAll('ol').forEach(function (ol) { if (!kids(ol).length) ol.remove(); });
+      tree.querySelectorAll('li').forEach(function (li) {
+        var prev = li.previousElementSibling;
+        var b = function (act) { return li.querySelector(':scope > .menu-row [data-act="' + act + '"]'); };
+        b('up').disabled = !prev;
+        b('down').disabled = !li.nextElementSibling;
+        b('out').disabled = li.parentElement === tree;
+        b('in').disabled = !prev || depthOf(prev) + height(li) > maxDepth;
+      });
+      menuForm.querySelector('.menu-empty').hidden = kids(tree).length > 0;
+      menuForm.elements.menu.value = JSON.stringify(walk(tree));
+    };
+    var announce = function (text) { document.getElementById('menu-status').textContent = text; };
+    menuForm.addEventListener('click', function (e) {
+      var btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      var li = btn.closest('li');
+      var act = btn.dataset.act;
+      var prev = li.previousElementSibling, next = li.nextElementSibling;
+      if (act === 'up' && prev) li.parentElement.insertBefore(li, prev);
+      else if (act === 'down' && next) li.parentElement.insertBefore(next, li);
+      else if (act === 'in' && prev) sub(prev, true).appendChild(li);
+      else if (act === 'out' && li.parentElement !== tree) { var parent = li.parentElement.closest('li'); parent.parentElement.insertBefore(li, parent.nextElementSibling); }
+      else if (act === 'remove') {
+        // its submenu stays in the menu, in its place
+        kids(sub(li)).forEach(function (c) { li.parentElement.insertBefore(c, li); });
+        outside.appendChild(li);
+      } else if (act === 'add') tree.appendChild(li);
+      else return;
+      dirty = true;
+      refresh();
+      announce(act === 'remove' ? t('Removed from the menu.') : act === 'add' ? t('Added to the menu.') : t('Moved.'));
+      // keep the keyboard where it was: the same button, or the first one that still works
+      var target = btn.disabled || btn.offsetParent === null ? Array.prototype.filter.call(
+        li.querySelectorAll(':scope > .menu-row button'), function (b) { return !b.disabled && b.offsetParent !== null; })[0] : btn;
+      if (target) target.focus();
+    });
+    menuForm.addEventListener('input', function () { dirty = true; });
+    menuForm.addEventListener('submit', function () { dirty = false; });
+    window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+    refresh();
+  }
+
   var editor = document.querySelector('.editor');
   if (!editor) return;
   var frame = document.getElementById('preview');
@@ -379,6 +445,7 @@
       undoRedo(m.action);
     } else if (m.lou === 'image') {
       imageField = m.field;
+      document.getElementById('image-site-note').hidden = !m.site;
       document.getElementById('image-current').src = m.src || '';
       imageForm.elements.alt.value = m.alt || '';
       dialog.showModal();

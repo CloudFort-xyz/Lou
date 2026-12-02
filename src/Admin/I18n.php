@@ -30,7 +30,7 @@ final class I18n
         'Undoing…', 'Redoing…', 'Undone: {label}.', 'Redone: {label}.', 'Deleting…', 'Duplicating…', 'Moving…',
         'Duplicated.', 'Deleted.', 'Moved.', 'Not changed in {langs}, because that list is different there.',
         'This page is hidden from search engines.', 'Title: {t}/60 characters. Description: {d}/160 characters.',
-        'set on this page', 'first image of the page', 'site default', 'none',
+        'set on this page', 'first image of the page', 'site default', 'none', 'Removed from the menu.', 'Added to the menu.',
     ];
 
     /** @param array<string, string> $messages */

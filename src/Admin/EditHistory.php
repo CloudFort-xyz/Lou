@@ -13,7 +13,9 @@ use Lou\Support\Fs;
 /**
  * Undo and redo for the inline editor, per person and per page.
  *
- * Every editor change records the page's content files (content/pages/<id>/*.json) before and after.
+ * Every editor change records the page's content files (content/pages/<id>/*.json) and the Site details files
+ * (content/site/*.json, which header and footer texts edited in place change) before and after; only files
+ * that changed are kept.
  * Undo writes the "before" versions back into the person's draft, redo the "after" versions.
  * It only does so while the files still look exactly like they did right after that change,
  * so it never overwrites something that changed since (a newer publish, another tab, an assistant).
@@ -42,6 +44,9 @@ final class EditHistory
         $base = $this->draft->app()->siteDir;
         foreach (glob("$base/content/pages/$page/*.json") ?: [] as $f) {
             $out["content/pages/$page/" . basename($f)] = (string) file_get_contents($f);
+        }
+        foreach (glob("$base/content/site/*.json") ?: [] as $f) {
+            $out['content/site/' . basename($f)] = (string) file_get_contents($f);
         }
         return $out;
     }

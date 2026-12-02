@@ -327,3 +327,18 @@ fieldset.form-protection{border:1px solid var(--line);padding:.75rem 1rem;margin
 fieldset.form-protection>legend{padding:0 .25rem}
 fieldset.form-protection p{margin:0}
 .login-check{font-size:13px;margin:0}
+
+/* menu editor (Pages → Menu) and Site details images */
+.menu-tree,.menu-tree ol,.menu-outside{list-style:none;margin:0;padding:0}
+.menu-tree ol{margin-left:1.6rem;border-left:2px solid var(--line);padding-left:.6rem}
+.menu-row{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem .8rem;padding:.45rem .6rem;margin:.3rem 0;background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.menu-name{flex:1 1 12rem}
+.menu-label input{width:14rem;max-width:100%}
+.menu-acts{display:flex;gap:.25rem;align-items:center}
+.menu-acts .btn{padding:.2rem .55rem}
+.menu-acts .btn:disabled{opacity:.35;cursor:default}
+.menu-tree .menu-add,.menu-outside .menu-acts,.menu-outside .menu-label{display:none}
+.menu-outside .menu-row{background:var(--bg)}
+.site-image{display:grid;grid-template-columns:minmax(6rem,12rem) 1fr;gap:1rem;align-items:start;padding:.8rem 0;border-top:1px solid var(--line)}
+.site-image .thumb{max-height:6rem}
+@media (max-width:40rem){.site-image{grid-template-columns:1fr}.menu-label,.menu-label input{width:100%}}

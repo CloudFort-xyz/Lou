@@ -78,6 +78,7 @@
     <?php if ($customCode): ?><p class="muted"><?= $t('Previews don\'t include the custom code (analytics, tracking). It only runs on the live site.') ?></p><?php endif ?>
     <details class="fold fold-panel"><summary><h2><?= $t('How to edit') ?></h2></summary>
     <p class="muted"><?= $t('Click any highlighted text in the preview to edit it, then click outside to save. Click an image to replace it or change its description.') ?></p>
+    <p class="muted"><?= $t('Texts and images with a purple outline, such as the logo or the footer, are shared by every page: a change there shows up on all pages. The menu is edited on the {!menu} page.', ['menu' => '<a href="' . $self . '?r=site-menu&amp;lang=' . $e($page->lang) . '">' . $t('Menu') . '</a>']) ?></p>
     <p class="muted"><?= $t('Repeating parts (cards, columns, gallery images…) and paragraphs in longer texts show a small toolbar when you point at them: duplicate, move or delete. Duplicate an image, then click the copy to upload a new file.') ?></p>
     <details class="muted">
       <summary><?= $t('Undo, autosave and keyboard shortcuts') ?></summary>
@@ -92,6 +93,7 @@
 <dialog id="image-dialog">
   <form id="image-form" method="dialog" class="stack">
     <h2><?= $t('Image') ?></h2>
+    <p class="alert" id="image-site-note" hidden><?= $t('This image is on every page. A new file replaces it in every language; the description is for this language.') ?></p>
     <img id="image-current" alt="" class="thumb">
     <label><?= $t('Replace with') ?> <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
     <label><?= $t('Description (alt text)') ?> <input name="alt" maxlength="300"></label>
