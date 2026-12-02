@@ -63,3 +63,20 @@ test('settings pages: MCP, spam protection and general settings fold their secti
         contains($settings, 'fold-card" id="' . $id . '"', $id);
     }
 });
+
+test('settings pages: Email and Custom code fold their sections, and open the ones that need attention', function () {
+    [$admin] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $email = $admin->handle(admin_req('GET', 'email', [], $html))->body;
+    contains($email, 'fold-card" id="email" open data-open>', 'not sending yet, so it starts open');
+    contains($email, '<span class="badge badge-err">Not sending</span>');
+    contains($email, 'fold-card" id="mail-test">');
+    contains($email, '?r=mail-test#mail-test');
+    $code = $admin->handle(admin_req('GET', 'code', [], $html))->body;
+    contains($code, 'fold-card" id="head" open data-open>', 'no code yet: the head card shows where to paste');
+    contains($code, 'fold-card" id="body">');
+    contains($code, 'fold-card" id="csp">');
+    contains($code, '<span class="badge badge-muted">Empty</span>');
+    contains($code, '<span class="badge">Strict</span>');
+    check(strpos($code, 'name="head"') > strpos($code, 'id="head"') && strpos($code, 'name="csp[script-src]"') > strpos($code, 'id="csp"'), 'fields are in their cards');
+});

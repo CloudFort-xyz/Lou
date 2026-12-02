@@ -1,11 +1,20 @@
 <?php
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
-$sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
-?>
-<div class="page-head"><h1><?= $t('Email') ?></h1></div>
+use Lou\Admin\FoldCard;
 
-<section class="widget settings-section" id="email">
+$sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
+$notSending = $mail['transport'] === 'log' || $smtp['host'] === '';
+$sender = $mail['from_name'] !== '' ? $e($mail['from_name']) . ' &lt;' . $e($mail['from']) . '&gt;' : $e($mail['from']);
+?>
+<div class="page-head"><h1><?= $t('Email') ?></h1><?php require __DIR__ . '/_fold-all.php' ?></div>
+
+<div class="fold-cards">
+<?= FoldCard::open('email', $t('Sending'), match (true) {
+    $mail['transport'] === 'log' => $t('Form emails only go to <code>var/mail.log</code>.'),
+    $smtp['host'] === ''         => $t('No SMTP server is set.'),
+    default                      => $t('From {!sender} through {server}', ['sender' => $sender, 'server' => $smtp['host'] . ':' . $smtp['port']]),
+}, $notSending ? [$t('Not sending'), 'err'] : [$t('On'), 'ok'], $notSending || $mailSaved) ?>
   <?php if ($mailSaved): ?><div class="alert alert-ok"><?= $t('Email settings saved. Send a test email below to check them.') ?></div><?php endif ?>
   <?php if ($mail['transport'] === 'log'): ?>
     <div class="alert alert-error"><strong><?= $t('Emails are not being sent.') ?></strong> <?= $t('Form emails only go to <code>var/mail.log</code>. Choose “Send with SMTP” to deliver them.') ?></div>
@@ -53,13 +62,15 @@ $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
     </details>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save email settings') ?></button></p>
   </form>
+<?= FoldCard::close() ?>
 
-  <h3><?= $t('Send a test email') ?></h3>
+<?= FoldCard::open('mail-test', $t('Send a test email'), $t('Check that the saved settings deliver.'), null, (bool) $testResult) ?>
   <?php if ($testResult): ?><div class="alert <?= $testResult['ok'] ? 'alert-ok' : 'alert-error' ?>"><?= $testResult['ok'] ? '' : '<strong>' . $t('The test email failed.') . '</strong> ' ?><?= $e($testResult['message']) ?></div><?php endif ?>
-  <form method="post" action="<?= $self ?>?r=mail-test#email" class="actions">
+  <form method="post" action="<?= $self ?>?r=mail-test#mail-test" class="actions">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
     <input type="email" name="to" value="<?= $e($testTo ?? '') ?>" required placeholder="you@example.hu" aria-label="<?= $t('Send the test email to') ?>">
     <button class="btn" type="submit"><?= $t('Send test email') ?></button>
   </form>
   <p class="muted"><?= $t('Uses the saved settings, so save your changes first.') ?></p>
-</section>
+<?= FoldCard::close() ?>
+</div>
