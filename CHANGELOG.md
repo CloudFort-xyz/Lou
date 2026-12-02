@@ -3,6 +3,14 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Changed
+
+- **Email and Custom code fold their sections too.** Email has a Sending card (badge: On or Not sending)
+  and a Send a test email card. Custom code has cards for the head code, the end-of-page code (In use or
+  Empty) and the security policy addresses (Strict, Report only or Off), with one Save button below.
+
 ## 0.4.0
 
 ### New
