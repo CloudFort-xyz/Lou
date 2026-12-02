@@ -282,7 +282,7 @@ try {
                 $name = $pos[2] ?? throw new LouException('Usage: php lou user invite NAME --email=… [--role=admin|editor|contributor]');
                 $token = $users->invite($name, is_string($opt['email'] ?? null) ? $opt['email'] : '', is_string($opt['role'] ?? null) ? $opt['role'] : 'editor', 'cli', time());
                 echo "User $name invited. Send them this link (it works once, for 48 hours):\n"
-                    . $app->siteUrl() . $app->endpoint('admin.php') . "?r=welcome&t=$token\n";
+                    . $app->siteUrl() . $app->adminPath() . "?r=welcome&t=$token\n";
             } elseif ($sub === '2fa-reset') {
                 // for a lost phone: they log in with the password only and set it up again
                 $name = $pos[2] ?? throw new LouException('Usage: php lou user 2fa-reset NAME');
@@ -418,6 +418,29 @@ try {
             echo 'Lou ' . App::VERSION . "\n";
             break;
 
+        case 'admin-url':
+            // the admin's address (Settings → Security → Admin address), for a lost bookmark; --new/--set/--off change it
+            if (isset($opt['new']) || isset($opt['set']) || isset($opt['off'])) {
+                if ($app->adminSlugFromEnv()) {
+                    throw new LouException('admin_slug is set in .env.php, which wins over var/settings.json: change it there');
+                }
+                $slug = isset($opt['off']) ? null : (isset($opt['new']) ? App::newAdminSlug() : strtolower(trim((string) $opt['set'])));
+                if ($slug !== null && !App::validAdminSlug($slug)) {
+                    throw new LouException('--set needs 12-64 lowercase letters, digits, _ or -, starting with a letter or digit');
+                }
+                $settings = $app->settings();
+                if ($slug === null) {
+                    unset($settings['admin_slug']);
+                } else {
+                    $settings['admin_slug'] = $slug;
+                }
+                Lou\Support\Fs::writeJson($app->varDir . '/settings.json', $settings);
+                $app = new App($root);
+                echo $slug === null ? "The secret admin address is off. The admin is at:\n" : "The admin has a new address. The old one shows the site's 404 page from now on:\n";
+            }
+            echo ((new Lou\Admin\AdminAccess($app))->origin() ?: $app->siteUrl()) . $app->adminPath() . "\n";
+            break;
+
         default:
             $ver = App::VERSION;
             echo <<<TXT
@@ -443,6 +466,10 @@ try {
                                               invite prints a link where they choose one;
                                               --lang sets their admin language, see Profile)
               token list|add NAME|revoke ID   Manage LLM bridge tokens (mcp.php in the endpoint folder)
+              admin-url [--new|--set=NAME|--off]
+                                              Print the admin's address. --new: a new random secret address,
+                                              --set: choose it, --off: back to admin.php (.env.php's admin_slug
+                                              wins over all of these)
               protection show|unblock|login-captcha off|after|always [--provider=builtin|turnstile|recaptcha]
                                               Login and spam protection: show the settings, lift every login
                                               pause, or change the login's security check (e.g. when locked out)

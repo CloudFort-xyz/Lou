@@ -51,7 +51,7 @@ lou/                      ← repository / install root (NOT web-accessible)
 ├── stubs/                ← files copied verbatim into every build
 │   ├── .htaccess         ← security headers, caching, PHP lockdown (+ generated redirects)
 │   └── _lou/             ← the endpoint folder (see 7): submit.php, admin.php, mcp.php, oauth.php,
-│                           forms.js, the admin's and editor's CSS/JS, its own .htaccess
+│                           forms.js, error.css, the admin's and editor's CSS/JS, its own .htaccess
 ├── site/                 ← THE SITE (what clients and LLMs change)
 │   ├── config.php        ← site settings, languages, forms (no secrets)
 │   ├── menu.json         ← menu structure (page ids only)
@@ -66,7 +66,7 @@ lou/                      ← repository / install root (NOT web-accessible)
 ├── var/                  ← runtime data (gitignored)
 │   ├── lou.sqlite        ← submissions, subscribers, rate limits, audit log, OAuth clients/grants
 │   ├── settings.json     ← server settings an assistant can't change: site address, endpoint_dir,
-│   │                       csp, require_2fa, indexnow, admin language
+│   │                       admin_slug, csp, require_2fa, indexnow, admin language
 │   ├── secrets.json      ← SMTP settings saved in the admin (0600)
 │   ├── users.json        ← admin users: password hashes, roles, 2FA, preferences (0600)
 │   ├── tokens.json       ← bridge token hashes
@@ -77,7 +77,7 @@ lou/                      ← repository / install root (NOT web-accessible)
 │   ├── themes/<id>/      ← stored themes (theme library)
 │   ├── builds/           ← build history + URL manifests, for rollback and redirects
 │   └── backups/          ← single-file backups (scheduled + manual)
-├── .env.php              ← secrets: API keys, captcha secrets, webhook URLs, update switches (gitignored)
+├── .env.php              ← secrets: API keys, captcha secrets, webhook URLs, update switches, admin_slug (gitignored)
 └── public/               ← BUILD OUTPUT = web root (gitignored)
 ```
 
@@ -227,8 +227,8 @@ Templates are plain PHP files that receive a `View` helper as `$v`.
    URLs, no rewrites needed).
 3. Copies `site/assets/`, then `stubs/` (`.htaccess`, `_lou/*.php`).
 4. Generates the redirect rules (6.1), `sitemap.xml` (with hreflang
-   alternates and `lastmod`), `robots.txt` and a `404.html` per language,
-   and runs the search engine checks (6.2).
+   alternates and `lastmod`), `robots.txt` and the error pages per
+   language (6.3), and runs the search engine checks (6.2).
 5. Writes a **URL manifest** (`page id + language → URL`) into
    `var/builds/<id>/manifest.json`.
 6. Writes everything into a fresh temp directory next to the output, then
@@ -417,6 +417,31 @@ outside service is called.
 - **Later:** robots.txt additions and verification codes; `llms.txt`; an
   MCP report tool for the checks.
 
+### 6.3 Error pages
+
+Every live build writes the pages visitors see when something goes wrong,
+in every language: `403.html`, `404.html`, `500.html` and `503.html` (in
+the language's folder, e.g. `/en/500.html`).
+
+- **404** is the site's own `not-found` page, so editors change its text
+  like any other page.
+- **403, 500 and 503** use `templates/error.php` when the site has one,
+  inside the site's layout, so they look like the rest of the site. The
+  template gets the fields `status`, `title`, `text` and `home` (the text
+  of a link to the home page). They are built, never listed in the
+  sitemap, and carry `noindex`.
+- Without that template (or without a `not-found` page) Lou writes a
+  plain, neutral page styled by `error.css` in the endpoint folder (light
+  and dark). It names neither Lou nor the web server.
+- Wording: `error.403.title`, `error.403.text` (and the same for 404, 500,
+  503) and `error.home` in `site/content/strings/<lang>.json`; Lou's own
+  English and Hungarian text when the site doesn't have them.
+- The web root's `.htaccess` points `ErrorDocument` 403, 404, 410, 500 and
+  503 at the default language's pages, and each prefixed language folder
+  gets its own `.htaccess` pointing at its own. The PHP endpoints send the
+  same built pages when they fail (500) or hide the admin (404), so the
+  web server's bare default pages never show.
+
 ## 7. Runtime endpoint for the site (`/_lou/submit`)
 
 **The endpoint folder.** `_lou/` in this document stands for the endpoint
@@ -432,8 +457,29 @@ session cookie (`__Host-sid`) and bearer realm. Form hooks are `data-form`,
 `.form-status--error`; the honeypot uses the `hidden` attribute, so it needs
 no CSS. A build warns about templates or stylesheets still using the old
 `data-lou-status` / `.lou-*` names. What still gives Lou away: the admin
-login page itself, the bridge's tool names (`?openapi` is public), and the
-`lou_` prefix of bridge tokens (secret anyway).
+login page itself (hidden behind its secret address, below), the bridge's
+tool names (`?openapi` is public), and the `lou_` prefix of bridge tokens
+(secret anyway). The folder itself answers with the site's 404 page, not
+the server's "Forbidden".
+
+**The admin's secret address.** The admin's login page is at
+`/_lou/<secret>`, e.g. `/_app/k3jx9q2mzt7v4pw8ra1c`. The web installer makes
+a random one (20 characters of a–z and 0–9); installs from before 0.4 keep
+`/_lou/admin.php` until an admin turns it on (the Dashboard suggests it).
+The endpoint folder's `.htaccess` rewrites any name of the right shape
+(12–64 lowercase letters, digits, `_` or `-`) to `admin.php`, which checks
+on every request that the browser asked for the right one; anything else,
+`admin.php` itself included, gets the site's 404 page. So changing it needs
+no rebuild, and it needs `mod_rewrite` (Apache, LiteSpeed). It is stored as
+`admin_slug` in `var/settings.json` (**Settings → Security → Admin
+address**: a new random one, one typed by the admin, or off) and can be set
+in `.env.php`, which wins: `'admin_slug' => 'your-secret'`, or `false` for
+the old address. A lost address: `php lou admin-url` prints it, `--new`,
+`--set=NAME` and `--off` change it, or look in `var/settings.json` over
+FTP. Invites, password links, the bridge's `review_url` and the CLI's
+invite links use it. The MCP endpoint and OAuth keep their addresses:
+assistants log in on `oauth.php?r=…` (9), which never shows the admin's
+address.
 
 All visitor-facing interaction goes through **one endpoint**,
 `/_lou/submit`. The address has no `.php`: the endpoint folder's
@@ -561,7 +607,8 @@ expiry).
 
 ## 8. Admin and inline editor
 
-- At `/_lou/admin.php`: log in with a user name and password. Users are
+- At the admin's secret address (7; `/_lou/admin.php` without one): log
+  in with a user name and password. Users are
   stored as password hashes in `var/users.json` (0600) and managed on the
   **Users** page (admins) or with `php lou user list|add|invite|signout|remove`.
   Roles, each including the one before: **contributor** (edit content in
@@ -1024,9 +1071,12 @@ without approval.
     made without a redirect URL learn it from the first approved sign-in.
   - Authorization code + PKCE (S256). PKCE is required for public clients and
     optional for clients that authenticate with their secret (Copilot Studio's
-    Manual mode sends none). `oauth.php?authorize` forwards to the admin's
-    consent screen (`admin.php?r=authorize`), which uses the normal login and
-    two-step login and returns there after login. Only **editors and admins**
+    Manual mode sends none). `oauth.php?authorize` forwards to the consent
+    screen at `oauth.php?r=authorize`: the admin's own login, two-step login
+    and consent screens, served by `oauth.php` so the admin's secret address
+    stays secret. Only those screens exist there, the login form only after a
+    valid sign-in request, with no password reset link and no admin menu; it
+    returns to the consent screen after login. Only **editors and admins**
     can approve, since they can publish what an assistant submits anyway. The
     consent screen names the app (marked as self-registered) and the host the
     browser goes back to. Unknown clients and unregistered redirect URIs get
@@ -1097,13 +1147,15 @@ without approval.
   Security); custom code widens it only by the hashes and sources it needs.
   The admin folder and previews always keep their own strict policy.
 - Secrets live outside the web root: `.env.php`, plus `var/secrets.json` (0600) for the SMTP settings saved in the admin. Passwords are never echoed back.
+- The admin's login page has a secret address (7); every other address in
+  the endpoint folder shows the site's 404 page.
 - Admin logins: hashed passwords, rate limits, invites instead of
   admin-set passwords, optional or required two-step login (8). Assistants
   sign in with OAuth 2.1 + PKCE or use revocable bridge tokens (9), and
   never publish.
 - Updates are verified against `release.json` and its Ed25519 signature
   before any file is replaced (6).
-- Settings that would weaken security (`csp`, `require_2fa`, `endpoint_dir`,
+- Settings that would weaken security (`csp`, `require_2fa`, `endpoint_dir`, `admin_slug`,
   `admin_host`, `cloudflare_access`, unsigned updates, the update channel) live in `var/settings.json` or
   `.env.php`, never in `site/`, so an assistant's draft can't change them.
 - Every write path (editor, bridge, forms) is authenticated or

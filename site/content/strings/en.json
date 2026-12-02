@@ -25,5 +25,12 @@
     "form.back": "Back",
     "newsletter.title": "Newsletter",
     "newsletter.subscribe": "Subscribe",
-    "newsletter.success": "Thanks for subscribing!"
+    "newsletter.success": "Thanks for subscribing!",
+    "error.home": "Go to the home page",
+    "error.403.title": "Access denied",
+    "error.403.text": "You don’t have permission to open this page.",
+    "error.500.title": "Something went wrong",
+    "error.500.text": "The server ran into a problem. Please try again in a few minutes.",
+    "error.503.title": "Temporarily unavailable",
+    "error.503.text": "The site is busy or being updated. Please try again in a few minutes."
 }
