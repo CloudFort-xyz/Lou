@@ -600,7 +600,7 @@ All other HTTP calls use PHP's built-in curl. There's no SDK.
 ### Storage
 
 There's one SQLite file in `var/` (PDO, WAL mode). Tables: `submissions`
-(form id, language, data, action results), `subscribers` (a local copy plus
+(form id, language, data, action results, read/unread), `subscribers` (a local copy plus
 provider sync status), `rate_limits`, `audit_log` (who changed what, from
 editor, LLM or CLI), `changesets` (LLM proposals) and `previews` (tokens,
 expiry).
@@ -944,7 +944,12 @@ your draft ──submit──▶ staging (shared) ──publish──▶ site/ �
   preview and live viewer link that hasn't expired, who made it, and Revoke.
 - **Submissions and subscribers** (editors and admins): the stored form
   entries with the result of each action, CSV export, and deleting (admins).
-  Failed actions are re-run by `php lou retry` (cron).
+  Failed actions are re-run by `php lou retry` (cron). Submissions has an
+  unread badge in the side menu. Opening a submission marks it read; each one
+  can be marked read or unread, and "Mark all as read" clears the list (or
+  the form it is filtered to). Read state is shared by everyone who can see
+  submissions, like a team mailbox, and the first reader is shown. Databases
+  from before this start with every existing submission read.
 
 ### 8.2 Backups
 

@@ -123,6 +123,8 @@ final class AdminApp
         'GET export'          => 'editor',
         'GET subscribers'     => 'editor',
         'POST delete-submission' => 'admin',
+        'POST submission-read' => 'editor',
+        'POST submissions-read-all' => 'editor',
         'GET builds'          => 'admin',
         'GET share-links'     => 'admin',
         'POST rollback'       => 'admin',
@@ -939,7 +941,7 @@ final class AdminApp
             'submissions' => (int) $this->db->run('SELECT COUNT(*) FROM submissions')->fetchColumn(),
             'recentCount' => (int) $this->db->run('SELECT COUNT(*) FROM submissions WHERE created_at >= ?', [$since])->fetchColumn(),
             'latest'      => Users::atLeast($this->role(), 'editor')
-                ? $this->db->run('SELECT id, form, lang, status, created_at, data FROM submissions ORDER BY id DESC LIMIT 5')->fetchAll() : [],
+                ? $this->db->run('SELECT id, form, lang, status, created_at, data, read_at FROM submissions ORDER BY id DESC LIMIT 5')->fetchAll() : [],
             'subscribers' => (int) $this->db->run('SELECT COUNT(*) FROM subscribers')->fetchColumn(),
             'stagingOpen' => $staging->exists(),
             'stagingSubs' => $staging->exists() ? count($staging->meta()['submissions']) : 0,
@@ -2007,16 +2009,77 @@ final class AdminApp
     private function rGetSubmissions(): Response
     {
         $form = (string) ($this->req->query['form'] ?? '');
-        $where = $form !== '' ? 'WHERE form = ?' : '';
-        $rows = $this->db->run("SELECT id, form, lang, status, created_at, data FROM submissions $where ORDER BY id DESC LIMIT 200", $form !== '' ? [$form] : [])->fetchAll();
-        $forms = $this->db->run('SELECT form, COUNT(*) AS n FROM submissions GROUP BY form ORDER BY form')->fetchAll();
-        return $this->page($this->tr('Submissions'), 'submissions', ['rows' => $rows, 'forms' => $forms, 'form' => $form]);
+        $unread = ($this->req->query['unread'] ?? '') === '1';
+        [$where, $params] = $this->submissionFilter($form, $unread);
+        $rows = $this->db->run("SELECT id, form, lang, status, created_at, data, read_at FROM submissions $where ORDER BY id DESC LIMIT 200", $params)->fetchAll();
+        $forms = $this->db->run('SELECT form, COUNT(*) AS n, SUM(read_at IS NULL) AS unread FROM submissions GROUP BY form ORDER BY form')->fetchAll();
+        [$unreadWhere, $unreadParams] = $this->submissionFilter($form, true);
+        return $this->page($this->tr('Submissions'), 'submissions', [
+            'rows' => $rows, 'forms' => $forms, 'form' => $form, 'unreadOnly' => $unread,
+            // what "Mark all as read" would clear: the unread ones in the current form filter
+            'unreadHere' => (int) $this->db->run("SELECT COUNT(*) FROM submissions $unreadWhere", $unreadParams)->fetchColumn(),
+            'back' => $this->submissionsBack($form, $unread),
+        ]);
+    }
+
+    /** @return array{string, list<string>} a WHERE clause (or '') and its values for the Submissions list filters */
+    private function submissionFilter(string $form, bool $unread): array
+    {
+        $where = array_filter([$form !== '' ? 'form = ?' : '', $unread ? 'read_at IS NULL' : '']);
+        return [$where ? 'WHERE ' . implode(' AND ', $where) : '', $form !== '' ? [$form] : []];
+    }
+
+    /** The Submissions list's query string with these filters, e.g. "submissions&form=contact&unread=1". */
+    private function submissionsBack(string $form, bool $unread): string
+    {
+        return 'submissions' . ($form !== '' ? '&form=' . rawurlencode($form) : '') . ($unread ? '&unread=1' : '');
+    }
+
+    /** Unread submissions, for the badge on Submissions in the side menu. */
+    private function unreadSubmissions(): int
+    {
+        return (int) $this->db->run('SELECT COUNT(*) FROM submissions WHERE read_at IS NULL')->fetchColumn();
+    }
+
+    /** Mark one submission read or unread. Read state is shared: whoever opens it first marks it read for everyone. */
+    private function rPostSubmissionRead(): Response
+    {
+        $id = (int) $this->req->input('id');
+        $read = $this->req->input('read') === '1';
+        $read
+            ? $this->db->run('UPDATE submissions SET read_at = ?, read_by = ? WHERE id = ? AND read_at IS NULL', [gmdate('c', $this->time()), $this->user(), $id])
+            : $this->db->run('UPDATE submissions SET read_at = NULL, read_by = NULL WHERE id = ?', [$id]);
+        $back = $this->safeSubmissionsBack();
+        return $this->done($back, $read ? $this->tr('Marked as read.') : $this->tr('Marked as unread.'));
+    }
+
+    /** "Mark all as read": every unread submission, or only those of the form the list is filtered to. */
+    private function rPostSubmissionsReadAll(): Response
+    {
+        $form = (string) $this->req->input('form');
+        [$where, $params] = $this->submissionFilter($form, true);
+        $n = $this->db->run("UPDATE submissions SET read_at = ?, read_by = ? $where", [gmdate('c', $this->time()), $this->user(), ...$params])->rowCount();
+        $this->db->audit('admin', 'submissions-read-all', $form !== '' ? $form : null, $this->user());
+        return $this->done($this->safeSubmissionsBack(), $this->tr('{n} submission marked as read.|{n} submissions marked as read.', ['n' => $n]));
+    }
+
+    /** Where to go back after marking: the list with the filters it had, never anywhere else. */
+    private function safeSubmissionsBack(): string
+    {
+        $back = (string) $this->req->input('back');
+        return preg_match('/^submissions(&form=[A-Za-z0-9_%.-]*)?(&unread=1)?$/', $back) ? $back : 'submissions';
     }
 
     private function rGetSubmission(): Response
     {
         $row = $this->db->run('SELECT * FROM submissions WHERE id = ?', [(int) ($this->req->query['id'] ?? 0)])->fetch()
             ?: throw new LouException($this->tr('Submission not found'));
+        // opening it marks it read (once: the first reader is kept)
+        if ($row['read_at'] === null) {
+            $row['read_at'] = gmdate('c', $this->time());
+            $row['read_by'] = $this->user();
+            $this->db->run('UPDATE submissions SET read_at = ?, read_by = ? WHERE id = ? AND read_at IS NULL', [$row['read_at'], $row['read_by'], $row['id']]);
+        }
         return $this->page($this->tr('Submission #{id}', ['id' => $row['id']]), 'submission', ['row' => $row]);
     }
 
@@ -3520,6 +3583,8 @@ final class AdminApp
             'louVersion'  => App::VERSION,
             // admins: a badge on Updates, and admin.js asks for the daily background check when one is due
             'updateAvailable' => $this->role() === 'admin' && $this->updater()->available(),
+            // editors and admins: a badge on Submissions with the unread count
+            'unreadSubmissions' => $this->session->get('user') && Users::atLeast($this->role(), 'editor') ? $this->unreadSubmissions() : 0,
             'updateCheckDue'  => $this->role() === 'admin' && $this->updater()->autoCheckDue($this->time()),
             'flash'       => $this->takeFlash(),
             'maintenance' => $this->session->get('user') ? $this->maintenanceBar() : null,

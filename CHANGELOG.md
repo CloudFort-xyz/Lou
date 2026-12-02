@@ -15,6 +15,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
   through the site link in the top bar; previews, forms and the admin keep working. Apache and
   LiteSpeed need nothing extra; nginx and Caddy need a one-time snippet shown in the admin. Also
   `php lou maintenance on|off [--minutes=N]`.
+- **Unread form submissions.** Submissions in the side menu shows how many are unread. Opening one marks
+  it read, each can be marked read or unread from the list or its own page, and "Mark all as read"
+  clears them (only the form the list is filtered to, when it is). The list can show unread only. Read
+  state is shared by all editors and admins, like a team mailbox, and a submission shows who read it
+  first. After updating, submissions already in the database count as read.
 - **Dark mode for the admin.** The admin, editor sidebar, Review, login, installer and the assistant
   consent screen have a dark version. It follows the device's light or dark setting, and each user can
   pick Light or Dark instead under Profile → Appearance. The choice is applied by the server, so
