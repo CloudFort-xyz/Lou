@@ -28,7 +28,7 @@ $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
 $shell = !empty($user) && empty($flow);
 ?>
 <!doctype html>
-<html lang="<?= $e($uiLang) ?>"<?php if (!empty($theme)): ?> data-theme="<?= $e($theme) ?>"<?php endif ?>>
+<html lang="<?= $e($uiLang) ?>"<?php if (!empty($theme)): ?> data-theme="<?= $e($theme) ?>"<?php endif ?><?php if (!empty($accent)): ?> data-accent="<?= $e($accent) ?>"<?php endif ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

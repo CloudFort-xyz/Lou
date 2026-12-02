@@ -69,6 +69,15 @@ $sampleAt = (new DateTimeImmutable('@' . $sample))->setTimezone(new DateTimeZone
       </label>
     </div>
     <p class="muted"><?= $t('With the device setting, the admin turns dark when your computer or phone is in dark mode. The site preview in the editor keeps the site\'s own colours.') ?></p>
+    <fieldset class="plain accent-picker">
+      <legend><?= $t('Colour theme') ?></legend>
+      <div class="swatches">
+        <?php foreach (['' => $t('Blue'), 'teal' => $t('Teal'), 'purple' => $t('Purple'), 'graphite' => $t('Graphite')] as $key => $label): ?>
+        <label class="swatch swatch-<?= $e($key === '' ? 'blue' : $key) ?>"><input type="radio" name="accent" value="<?= $e($key) ?>"<?= $prefs->accent === $key ? ' checked' : '' ?>><span class="swatch-dots" aria-hidden="true"><i></i><i></i></span><?= $label ?></label>
+        <?php endforeach ?>
+      </div>
+      <small class="muted"><?= $t('Changes the colour of buttons, links and the side menu, in both light and dark. Only you see it.') ?></small>
+    </fieldset>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save preferences') ?></button></p>
   </form>
 </section>

@@ -5,7 +5,7 @@
   --ok:#055b37;--ok-bg:#ecfdf3;--warn:#8b3706;--warn-bg:#fffaeb;--err:#9d1f15;--err-bg:#fef3f2;--ins-ink:#05603a;--del-ink:#912018;
   --field:#fff;--field-line:#b9bfca;--btn-bg:#f6f8fd;--btn-hover:#eaf0fb;--info-line:#d4def5;--stripe:#f8f9fa;--row-hover:#f1f5fd;--chip:#eceef2;--code-bg:#f6f7f9;
   --brand:#1c2230;--serp-ink:#4d5156;--serp-link:#1a0dab;--shade:rgba(0,0,0,.03);--del-strike:rgba(145,32,24,.45);--ins-line:rgba(6,118,71,.35);--backdrop:rgba(16,24,40,.4);
-  --side:#1c2230;--side-hover:#2a3243;--side-ink:#c6ccd8;--side-active:#2852b4;--side-sub:#151a25;--side-sep:#2f3748;--top:#11151e;
+  --side:#1c2230;--side-hover:#2a3243;--side-ink:#c6ccd8;--side-active:#2852b4;--side-mark:#9db7f5;--side-sub:#151a25;--side-sep:#2f3748;--top:#11151e;
   --top-h:2.75rem;--side-w:12.5rem;--radius:.4rem
 }
 /* Dark: follows the device unless the user picked Light or Dark on Profile (data-theme on <html>, set by the server, so there is no flash).
@@ -16,7 +16,7 @@
   --ok:#7ee2b0;--ok-bg:#12302a;--warn:#fec46f;--warn-bg:#352612;--err:#fdb4ad;--err-bg:#3b1a19;--ins-ink:#8de8ba;--del-ink:#ffb0a8;
   --field:#151a22;--field-line:#636d82;--btn-bg:#202a3c;--btn-hover:#283551;--info-line:#34466d;--stripe:#20262f;--row-hover:#232c3c;--chip:#2c3340;--code-bg:#161b23;
   --brand:#fafbfc;--serp-ink:#d5d8dc;--serp-link:#a8c7fa;--shade:rgba(0,0,0,.3);--del-strike:rgba(255,176,168,.7);--ins-line:rgba(92,213,154,.45);--backdrop:rgba(0,0,0,.6);
-  --side:#0e1218;--side-hover:#1f2633;--side-ink:#e2e6ec;--side-active:#2852b4;--side-sub:#0a0d12;--side-sep:#262d3a;--top:#090b10;
+  --side:#0e1218;--side-hover:#1f2633;--side-ink:#e2e6ec;--side-active:#2852b4;--side-mark:#9db7f5;--side-sub:#0a0d12;--side-sep:#262d3a;--top:#090b10;
 }}
 :root[data-theme=dark]{
   color-scheme:dark;
@@ -24,7 +24,45 @@
   --ok:#7ee2b0;--ok-bg:#12302a;--warn:#fec46f;--warn-bg:#352612;--err:#fdb4ad;--err-bg:#3b1a19;--ins-ink:#8de8ba;--del-ink:#ffb0a8;
   --field:#151a22;--field-line:#636d82;--btn-bg:#202a3c;--btn-hover:#283551;--info-line:#34466d;--stripe:#20262f;--row-hover:#232c3c;--chip:#2c3340;--code-bg:#161b23;
   --brand:#fafbfc;--serp-ink:#d5d8dc;--serp-link:#a8c7fa;--shade:rgba(0,0,0,.3);--del-strike:rgba(255,176,168,.7);--ins-line:rgba(92,213,154,.45);--backdrop:rgba(0,0,0,.6);
-  --side:#0e1218;--side-hover:#1f2633;--side-ink:#e2e6ec;--side-active:#2852b4;--side-sub:#0a0d12;--side-sep:#262d3a;--top:#090b10;
+  --side:#0e1218;--side-hover:#1f2633;--side-ink:#e2e6ec;--side-active:#2852b4;--side-mark:#9db7f5;--side-sub:#0a0d12;--side-sep:#262d3a;--top:#090b10;
+}
+/* Colour themes: the accent family and the side menu, chosen per user on Profile (data-accent on <html>, set by the server).
+   Blue is the palette above. Each theme has a light block and the same dark block twice, like the base palette. */
+:root[data-accent=teal]{
+  --accent:#09524f;--accent-dark:#063f3c;--on-accent:#fff;--btn-bg:#f2f8f8;--btn-hover:#e2f0ef;--info-line:#c4e2df;--row-hover:#eef6f5;
+  --side:#172426;--side-hover:#233537;--side-ink:#c3d3d2;--side-active:#0d615d;--side-mark:#8fd8cf;--side-sub:#111b1c;--side-sep:#2a3d3f;--top:#0d1616
+}
+@media(prefers-color-scheme:dark){:root[data-accent=teal]:not([data-theme=light]){
+  --accent:#9fe5dc;--accent-dark:#c9f3ee;--on-accent:#06201e;--btn-bg:#182e2e;--btn-hover:#1e3c3a;--info-line:#285451;--row-hover:#1c2c2d;
+  --side:#0b1314;--side-hover:#1a2728;--side-ink:#dde8e7;--side-active:#0d615d;--side-mark:#8fd8cf;--side-sub:#070d0e;--side-sep:#203031;--top:#060a0a
+}}
+:root[data-accent=teal][data-theme=dark]{
+  --accent:#9fe5dc;--accent-dark:#c9f3ee;--on-accent:#06201e;--btn-bg:#182e2e;--btn-hover:#1e3c3a;--info-line:#285451;--row-hover:#1c2c2d;
+  --side:#0b1314;--side-hover:#1a2728;--side-ink:#dde8e7;--side-active:#0d615d;--side-mark:#8fd8cf;--side-sub:#070d0e;--side-sep:#203031;--top:#060a0a
+}
+:root[data-accent=purple]{
+  --accent:#5a2a98;--accent-dark:#47207b;--on-accent:#fff;--btn-bg:#f8f5fd;--btn-hover:#efe8fb;--info-line:#ddd0f3;--row-hover:#f5f0fd;
+  --side:#211c30;--side-hover:#312a43;--side-ink:#d0c8de;--side-active:#5b2fa6;--side-mark:#c9b2f7;--side-sub:#191525;--side-sep:#372f48;--top:#14111e
+}
+@media(prefers-color-scheme:dark){:root[data-accent=purple]:not([data-theme=light]){
+  --accent:#dccbfc;--accent-dark:#ece2fe;--on-accent:#1b0e2e;--btn-bg:#29223c;--btn-hover:#352a52;--info-line:#4a3a72;--row-hover:#2a2437;
+  --side:#120e18;--side-hover:#241f33;--side-ink:#e6e1ee;--side-active:#5b2fa6;--side-mark:#c9b2f7;--side-sub:#0d0a12;--side-sep:#2d263a;--top:#0b0910
+}}
+:root[data-accent=purple][data-theme=dark]{
+  --accent:#dccbfc;--accent-dark:#ece2fe;--on-accent:#1b0e2e;--btn-bg:#29223c;--btn-hover:#352a52;--info-line:#4a3a72;--row-hover:#2a2437;
+  --side:#120e18;--side-hover:#241f33;--side-ink:#e6e1ee;--side-active:#5b2fa6;--side-mark:#c9b2f7;--side-sub:#0d0a12;--side-sep:#2d263a;--top:#0b0910
+}
+:root[data-accent=graphite]{
+  --accent:#343a45;--accent-dark:#20252d;--on-accent:#fff;--btn-bg:#f5f6f7;--btn-hover:#e8eaed;--info-line:#d3d7dc;--row-hover:#f2f3f5;
+  --side:#202224;--side-hover:#303336;--side-ink:#cdd0d4;--side-active:#454b55;--side-mark:#c2c7cf;--side-sub:#18191b;--side-sep:#383b3f;--top:#121314
+}
+@media(prefers-color-scheme:dark){:root[data-accent=graphite]:not([data-theme=light]){
+  --accent:#dfe3e9;--accent-dark:#f2f4f7;--on-accent:#16191e;--btn-bg:#262b33;--btn-hover:#30363f;--info-line:#3e444d;--row-hover:#252a31;
+  --side:#111214;--side-hover:#222427;--side-ink:#e3e5e8;--side-active:#454b55;--side-mark:#c2c7cf;--side-sub:#0b0c0d;--side-sep:#2a2c30;--top:#08090a
+}}
+:root[data-accent=graphite][data-theme=dark]{
+  --accent:#dfe3e9;--accent-dark:#f2f4f7;--on-accent:#16191e;--btn-bg:#262b33;--btn-hover:#30363f;--info-line:#3e444d;--row-hover:#252a31;
+  --side:#111214;--side-hover:#222427;--side-ink:#e3e5e8;--side-active:#454b55;--side-mark:#c2c7cf;--side-sub:#0b0c0d;--side-sep:#2a2c30;--top:#08090a
 }
 *{box-sizing:border-box}
 body.shell{background:linear-gradient(to right,var(--side) var(--side-w),var(--bg) 0)}
@@ -62,15 +100,15 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .sidebar ul{list-style:none;margin:0;padding:0}
 .sidebar a{display:flex;align-items:center;gap:.6rem;padding:.5rem .9rem;color:var(--side-ink);text-decoration:none;border-left:3px solid transparent}
 .sidebar a:hover{background:var(--side-hover);color:#fff}
-.sidebar a[aria-current]{background:var(--side-active);color:#fff;border-left-color:#9db7f5}
+.sidebar a[aria-current]{background:var(--side-active);color:#fff;border-left-color:var(--side-mark)}
 .sidebar .sep{height:1px;margin:.5rem .9rem;background:var(--side-sep)}
 .sidebar .count{margin-left:auto;min-width:1.3rem;padding:0 .4rem;border-radius:1rem;background:#f79009;color:#11151e;font-size:11px;font-weight:700;text-align:center;line-height:1.3rem}
 /* sub-pages: listed under the open section; other sections show theirs in a flyout on hover or keyboard focus */
 .sidebar .sub{display:none}
 .sidebar .sub a{padding:.32rem .9rem .32rem 2.65rem;font-size:13px}
-.sidebar .open>a{background:var(--side-active);color:#fff;border-left-color:#9db7f5}
+.sidebar .open>a{background:var(--side-active);color:#fff;border-left-color:var(--side-mark)}
 .sidebar .open>.sub{display:block;background:var(--side-sub);padding:.25rem 0 .4rem}
-.sidebar .sub a[aria-current]{background:none;color:#fff;font-weight:600;border-left-color:#9db7f5}
+.sidebar .sub a[aria-current]{background:none;color:#fff;font-weight:600;border-left-color:var(--side-mark)}
 .sidebar .sub a:hover{background:var(--side-hover)}
 @media(min-width:50.01rem) and (min-height:42rem){
   .sidebar{overflow:visible}
@@ -374,3 +412,18 @@ fieldset.form-protection p{margin:0}
 .site-image{display:grid;grid-template-columns:minmax(6rem,12rem) 1fr;gap:1rem;align-items:start;padding:.8rem 0;border-top:1px solid var(--line)}
 .site-image .thumb{max-height:6rem}
 @media (max-width:40rem){.site-image{grid-template-columns:1fr}.menu-label,.menu-label input{width:100%}}
+
+/* Profile: colour theme picker. The dots show each theme's side menu and accent, whatever theme is in use. */
+.accent-picker{margin-top:.25rem}
+.swatches{display:flex;flex-wrap:wrap;gap:.5rem;margin:.25rem 0 .35rem}
+.swatch{display:flex!important;align-items:center;gap:.5rem;padding:.4rem .7rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--field);font-weight:500;cursor:pointer}
+.swatch:hover{border-color:var(--field-line)}
+.swatch:has(input:checked){border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.swatch input{margin:0;accent-color:var(--accent)}
+.swatch-dots{display:flex}
+.swatch-dots i{width:1.1rem;height:1.1rem;border-radius:50%;border:2px solid var(--field)}
+.swatch-dots i+i{margin-left:-.35rem}
+.swatch-blue i:first-child{background:#1c2230}.swatch-blue i+i{background:#2852b4}
+.swatch-teal i:first-child{background:#172426}.swatch-teal i+i{background:#0d615d}
+.swatch-purple i:first-child{background:#211c30}.swatch-purple i+i{background:#5b2fa6}
+.swatch-graphite i:first-child{background:#202224}.swatch-graphite i+i{background:#454b55}
