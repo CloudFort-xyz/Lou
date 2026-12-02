@@ -14,6 +14,10 @@ use Lou\Bridge\OAuth;
 use Lou\Bridge\OAuthError;
 use Lou\Bridge\OAuthServer;
 use Lou\Bridge\Tokens;
+use Lou\Captcha\ProofOfWork;
+use Lou\Captcha\Protection;
+use Lou\Captcha\RecaptchaCaptcha;
+use Lou\Captcha\TurnstileCaptcha;
 use Lou\Build\Builder;
 use Lou\Build\CustomCode;
 use Lou\Build\IndexNow;
@@ -53,12 +57,18 @@ final class AdminApp
      */
     public const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'";
 
+    /**
+     * CSP for the login and "forgot password" pages when they show Cloudflare Turnstile or Google reCAPTCHA. stubs/_lou/.htaccess
+     * sends this one for admin.php (browsers enforce both headers, so every other admin page still gets CSP).
+     */
+    public const CSP_CAPTCHA = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; frame-src 'self' https://challenges.cloudflare.com https://www.google.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com; form-action 'self'; base-uri 'none'; frame-ancestors 'self'";
+
     private const IDLE_TIMEOUT = 7200;
-    /** Failed logins allowed per IP within LOGIN_WINDOW seconds. */
-    private const LOGIN_FAILURES = 10;
+    /**
+     * Failed logins are counted per IP and per account (from any number of IPs) within LOGIN_WINDOW seconds; the limits
+     * are on the Security page (Captcha\Protection::login(), 10 and 20 by default). Never a permanent lock.
+     */
     private const LOGIN_WINDOW = 3600;
-    /** Failed logins allowed per account within LOGIN_WINDOW, from any number of IPs. Never a permanent lock. */
-    private const ACCOUNT_FAILURES = 20;
     /** "Forgot password?" requests allowed per IP, and emails per account, within LOGIN_WINDOW. */
     private const FORGOT_PER_IP = 5;
     private const FORGOT_PER_ACCOUNT = 3;
@@ -173,6 +183,11 @@ final class AdminApp
         'POST user-remove'    => 'admin',
         'POST user-2fa-reset' => 'admin',
         'POST security-2fa'   => 'admin',
+        'POST security-login' => 'admin',
+        'POST security-unblock' => 'admin',
+        'GET spam-protection' => 'admin',
+        'POST spam-protection' => 'admin',
+        'POST spam-keys'      => 'admin',
     ];
 
     private Request $req;
@@ -180,6 +195,8 @@ final class AdminApp
     private ?Updater $updater = null;
     private ?I18n $i18n = null;
     private ?Prefs $prefs = null;
+    /** Set when the page shows Turnstile or reCAPTCHA, so it gets CSP_CAPTCHA. */
+    private bool $externalCaptcha = false;
 
     public function __construct(
         private readonly App $app,
@@ -248,24 +265,122 @@ final class AdminApp
         if ($this->user()) {
             return Response::redirect($this->self());
         }
-        return $this->page($this->tr('Log in'), 'login', ['error' => null]);
+        return $this->loginPage(null);
+    }
+
+    /** The login form, with the spam check when one is due (see loginCaptcha()). */
+    private function loginPage(?string $error, int $status = 200, string $name = ''): Response
+    {
+        return $this->page($this->tr('Log in'), 'login', ['error' => $error, 'captcha' => $this->captchaView($this->loginCaptcha($name), 'login'), 'name' => $name], $status);
+    }
+
+    private function loginIpKey(): string
+    {
+        return 'login|' . substr(hash('sha256', $this->req->ip), 0, 32);
+    }
+
+    /** Guessing one account from many IPs is limited too (the key is a hash, so the table holds no user names). */
+    private function loginAccountKey(string $name): string
+    {
+        return 'login-user|' . substr(hash('sha256', strtolower($name)), 0, 32);
+    }
+
+    /** True when this IP, or the account (if given), has used up its failed logins for the hour. */
+    private function loginPaused(string $name = ''): bool
+    {
+        $p = (new Protection($this->app))->login();
+        return $this->hits($this->loginIpKey()) >= $p['ip_limit'] || ($name !== '' && $this->hits($this->loginAccountKey($name)) >= $p['account_limit']);
+    }
+
+    /**
+     * The spam check the login asks for now, or null: none when it is off, always when it is set to always, and with
+     * "after a few failed attempts" once this IP (or the account being logged in to) has that many failures this hour.
+     */
+    private function loginCaptcha(string $name = ''): ?string
+    {
+        $p = (new Protection($this->app))->login();
+        if ($p['captcha'] === 'off') {
+            return null;
+        }
+        if ($p['captcha'] === 'always' || $this->hits($this->loginIpKey()) >= $p['after']
+            || ($name !== '' && $this->hits($this->loginAccountKey($name)) >= $p['after'])) {
+            return $p['provider'];
+        }
+        return null;
+    }
+
+    /**
+     * What a login-type form needs to show its spam check: the type, the site key of an outside service, or the
+     * built-in puzzle. Null when there is none.
+     * @return array{type: string, siteKey: string, challenge: string}|null
+     */
+    private function captchaView(?string $type, string $purpose): ?array
+    {
+        if ($type === null) {
+            return null;
+        }
+        $protection = new Protection($this->app);
+        $siteKey = $type === 'builtin' ? '' : $protection->siteKey($type);
+        if ($type !== 'builtin' && $siteKey === '') {
+            return null;   // keys removed after the login was set to use them; the setting can't be saved without them
+        }
+        $challenge = '';
+        if ($type === 'builtin') {
+            $pow = $this->integrations()->captcha('builtin', $purpose, null, $this->now);
+            $challenge = $pow instanceof ProofOfWork ? (string) json_encode($pow->challenge(), JSON_UNESCAPED_SLASHES) : '';
+        } else {
+            $this->externalCaptcha = true;
+        }
+        return ['type' => $type, 'siteKey' => $siteKey, 'challenge' => $challenge];
+    }
+
+    /** Checks the spam check's answer in this request. Each built-in puzzle works once. */
+    private function captchaPassed(string $type, string $purpose): bool
+    {
+        if ($type !== 'builtin' && (new Protection($this->app))->siteKey($type) === '') {
+            return true;   // see captchaView(): nothing was shown, so there is nothing to check
+        }
+        try {
+            $captcha = $this->integrations()->captcha($type, $purpose, $this->db, $this->now);
+            return $captcha->verify($this->req->input($captcha->field()), $this->req->ip);
+        } catch (LouException $e) {
+            // e.g. the secret key is missing: log it, and don't lock everyone out of the admin
+            @file_put_contents($this->app->varDir . '/error.log', gmdate('c') . " login captcha: {$e->getMessage()}\n", FILE_APPEND | LOCK_EX);
+            return true;
+        }
+    }
+
+    private function integrations(): Integrations
+    {
+        if ($this->integrations === null) {
+            $app = new App($this->app->root);
+            $this->integrations = new Integrations($app, Env::load($app));
+        }
+        return $this->integrations;
     }
 
     private function rPostLogin(): Response
     {
-        $ipKey = 'login|' . substr(hash('sha256', $this->req->ip), 0, 32);
+        $ipKey = $this->loginIpKey();
         $name = trim($this->req->input('user'));
-        // guessing one account from many IPs is limited too (the key is a hash, so the table holds no user names)
-        $accountKey = 'login-user|' . substr(hash('sha256', strtolower($name)), 0, 32);
+        $accountKey = $this->loginAccountKey($name);
         $t = $this->time();
-        if ($this->hits($ipKey) >= self::LOGIN_FAILURES || $this->hits($accountKey) >= self::ACCOUNT_FAILURES) {
-            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Too many attempts. Try again in an hour.')], 429);
+        if ($this->loginPaused($name)) {
+            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Too many attempts. Try again in an hour.'), 'captcha' => null, 'name' => $name], 429);
+        }
+        $captcha = $this->loginCaptcha($name);
+        if ($captcha !== null && !$this->captchaPassed($captcha, 'login')) {
+            // the password isn't even checked; this counts against the IP only, so nobody can lock an account this way
+            $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$ipKey, $t]);
+            $this->db->audit('admin', 'login-captcha-failed', null, mb_substr($name, 0, 64));
+            return $this->loginPage($this->tr('Please wait for the security check to finish, then log in again.'), 422, $name);
         }
         $role = $this->users()->verify($name, $this->req->input('password'));
         if ($role === null) {
             $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?), (?, ?)', [$ipKey, $t, $accountKey, $t]);
             $this->db->audit('admin', 'login-failed', null, mb_substr($name, 0, 64));
-            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Wrong user name or password.')], 401);
+            $this->afterLoginFailure($name);
+            return $this->loginPage($this->tr('Wrong user name or password.'), 401, $name);
         }
         if ($this->users()->hasTotp($name)) {
             return $this->askForCode($name);
@@ -316,20 +431,21 @@ final class AdminApp
         $pending = $this->session->get('pending');
         if (!is_array($pending) || $this->time() - (int) $pending['at'] > 300 || $this->users()->get((string) $pending['user']) === null) {
             $this->session->set('pending', null);
-            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('That took too long. Log in again.')], 401);
+            return $this->loginPage($this->tr('That took too long. Log in again.'), 401);
         }
         $name = (string) $pending['user'];
-        $ipKey = 'login|' . substr(hash('sha256', $this->req->ip), 0, 32);
-        $accountKey = 'login-user|' . substr(hash('sha256', $name), 0, 32);
-        if ($this->hits($ipKey) >= self::LOGIN_FAILURES || $this->hits($accountKey) >= self::ACCOUNT_FAILURES) {
+        $ipKey = $this->loginIpKey();
+        $accountKey = $this->loginAccountKey($name);
+        if ($this->loginPaused($name)) {
             $this->session->set('pending', null);
-            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Too many attempts. Try again in an hour.')], 429);
+            return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Too many attempts. Try again in an hour.'), 'captcha' => null, 'name' => ''], 429);
         }
         $how = $this->users()->verifySecondFactor($name, $this->req->input('code'), $this->time());
         if ($how === null) {
             $t = $this->time();
             $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?), (?, ?)', [$ipKey, $t, $accountKey, $t]);
             $this->db->audit('admin', 'login-code-failed', null, $name);
+            $this->afterLoginFailure($name);
             return $this->askForCode($name, $this->tr('That code is not right. Codes change every 30 seconds: use the one your app shows now.'), 401);
         }
         if ($how === 'recovery') {
@@ -346,6 +462,36 @@ final class AdminApp
         return !empty($this->app->settings()['require_2fa']) && is_string($user) && !$this->users()->hasTotp($user);
     }
 
+    /**
+     * When a failed login uses up the account's limit (so logins to it pause), tell the account's owner by email, if
+     * they have an address and the Security page has this on. It happens once per pause: no attempts are counted while
+     * paused. Unknown user names have nobody to tell.
+     */
+    private function afterLoginFailure(string $name): void
+    {
+        $p = (new Protection($this->app))->login();
+        $users = $this->users();
+        $user = $users->find($name);
+        if ($user === null || $this->hits($this->loginAccountKey($user)) !== $p['account_limit']) {
+            return;
+        }
+        $this->db->audit('admin', 'login-paused', "{$p['account_limit']} failed attempts in an hour", $user);
+        $email = (string) ($users->get($user)['email'] ?? '');
+        if (!$p['notify'] || $email === '') {
+            return;
+        }
+        $site = (string) $this->app->config['name'];
+        $t = I18n::load($users->prefs($user)->lang ?: $this->siteAdminLanguage() ?: 'en');
+        $text = $t->plain('There were {n} failed attempts to log in to your account {name} on {site} in the last hour, so logins to it are paused for up to an hour.', ['n' => $p['account_limit'], 'name' => $user, 'site' => $site])
+            . "\n\n" . $t->plain('If this was you, wait a while and try again, or use “Forgot your password?” on the login page.')
+            . "\n\n" . $t->plain('If it wasn’t you, someone may be guessing your password. Nothing was changed. Choose a long password you use nowhere else, and turn on two-step login on your Profile page.');
+        try {
+            $this->integrations()->mailer()->send(new Message([$email], "[$site] " . $t->plain('Logins to your account are paused'), $text));
+        } catch (\Throwable) {
+            // the pause itself is what protects the account; the email is a courtesy
+        }
+    }
+
     /** Rate-limit entries for a key within the last LOGIN_WINDOW seconds. */
     private function hits(string $key): int
     {
@@ -356,7 +502,13 @@ final class AdminApp
 
     private function rGetForgot(): Response
     {
-        return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => false, 'error' => null]);
+        return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => false, 'error' => null, 'captcha' => $this->captchaView($this->forgotCaptcha(), 'forgot')]);
+    }
+
+    /** The "forgot password" form asks for the spam check when the login page would ask this visitor for it. */
+    private function forgotCaptcha(): ?string
+    {
+        return $this->loginCaptcha();
     }
 
     /**
@@ -367,10 +519,15 @@ final class AdminApp
     {
         $ipKey = 'forgot|' . substr(hash('sha256', $this->req->ip), 0, 32);
         if ($this->hits($ipKey) >= self::FORGOT_PER_IP) {
-            return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => false, 'error' => $this->tr('Too many attempts. Try again in an hour.')], 429);
+            return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => false, 'error' => $this->tr('Too many attempts. Try again in an hour.'), 'captcha' => null], 429);
         }
         $t = $this->time();
         $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$ipKey, $t]);
+        $captcha = $this->forgotCaptcha();
+        if ($captcha !== null && !$this->captchaPassed($captcha, 'forgot')) {
+            return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => false, 'error' => $this->tr('Please wait for the security check to finish, then try again.'),
+                'captcha' => $this->captchaView($captcha, 'forgot')], 422);
+        }
         $users = $this->users();
         $name = $users->find($this->req->input('user'));
         $email = $name !== null ? (string) ($users->get($name)['email'] ?? '') : '';
@@ -381,7 +538,7 @@ final class AdminApp
             $sent = $this->sendLinkEmail($name, $email, 'reset', $token, Users::FORGOT_TTL);
             $this->db->audit('admin', 'password-forgot', $sent ? 'link emailed' : 'email failed', $name);
         }
-        return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => true, 'error' => null]);
+        return $this->page($this->tr('Forgot your password?'), 'forgot', ['sent' => true, 'error' => null, 'captcha' => null]);
     }
 
     /** The page an invite or reset link opens: choose a password. */
@@ -454,8 +611,7 @@ final class AdminApp
         $text = "$intro\n\n$url\n\n" . $t->plain('The link works once and expires in {n} hour.|The link works once and expires in {n} hours.', ['n' => $hours])
             . ($purpose === 'invite' ? '' : "\n" . $t->plain('If you did not ask for this, ignore this email: your password stays the same.'));
         try {
-            $app = new App($this->app->root);
-            ($this->integrations ?? new Integrations($app, Env::load($app)))->mailer()->send(new Message([$email], "[$site] $subject", $text));
+            $this->integrations()->mailer()->send(new Message([$email], "[$site] $subject", $text));
             return true;
         } catch (\Throwable) {
             return false;
@@ -818,7 +974,204 @@ final class AdminApp
         return $this->page($this->tr('Security'), 'security', [
             'cspMode'    => CustomCode::validMode($this->app->config['csp'] ?? null),
             'require2fa' => !empty($this->app->settings()['require_2fa']),
+            'login'      => (new Protection($this->app))->login(),
+            'keysReady'  => $this->captchaKeysReady(),
+            'activity'   => $this->loginActivity(),
         ]);
+    }
+
+    /** @return array{turnstile: bool, recaptcha: bool} whether each outside captcha has both its keys */
+    private function captchaKeysReady(): array
+    {
+        $protection = new Protection($this->app);
+        $env = Env::load($this->app);
+        $out = [];
+        foreach (Protection::EXTERNAL as $type) {
+            $out[$type] = $protection->siteKey($type) !== '' && (string) $env->get("{$type}_secret", '') !== '';
+        }
+        return $out;
+    }
+
+    /**
+     * Failed logins in the last 24 hours (from the audit log), and the IPs and accounts paused right now.
+     * @return array{failed: int, ips: int, accounts: int}
+     */
+    private function loginActivity(): array
+    {
+        $p = (new Protection($this->app))->login();
+        $failed = (int) $this->db->run("SELECT COUNT(*) FROM audit_log WHERE action IN ('login-failed', 'login-code-failed', 'login-captcha-failed') AND at >= ?",
+            [gmdate('c', $this->time() - 86400)])->fetchColumn();
+        $paused = static fn (array $rows, int $limit): int => count(array_filter($rows, static fn (array $r): bool => (int) $r['n'] >= $limit));
+        $rows = fn (string $prefix): array => $this->db->run('SELECT key, COUNT(*) AS n FROM rate_limits WHERE key LIKE ? AND ts > ? GROUP BY key',
+            [$prefix . '%', $this->time() - self::LOGIN_WINDOW])->fetchAll();
+        return ['failed' => $failed, 'ips' => $paused($rows('login|'), $p['ip_limit']), 'accounts' => $paused($rows('login-user|'), $p['account_limit'])];
+    }
+
+    /** Login protection: limits, the login spam check and the "your account is being guessed" email. A server setting. */
+    private function rPostSecurityLogin(): Response
+    {
+        $in = Protection::normaliseLogin([
+            'captcha'       => $this->req->input('captcha'),
+            'provider'      => $this->req->input('provider'),
+            'after'         => $this->req->input('after'),
+            'ip_limit'      => $this->req->input('ip_limit'),
+            'account_limit' => $this->req->input('account_limit'),
+            'notify'        => $this->req->input('notify') === '1',
+        ]);
+        if ($in['captcha'] !== 'off' && in_array($in['provider'], Protection::EXTERNAL, true) && !$this->captchaKeysReady()[$in['provider']]) {
+            throw new LouException($this->tr('Add the keys for {service} on the Spam protection page first.', ['service' => $this->captchaName($in['provider'])]));
+        }
+        $settings = $this->app->settings();
+        $settings['protection'] = ['login' => $in] + (array) ($settings['protection'] ?? []);
+        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        $this->db->audit('admin', 'settings', "login protection: captcha {$in['captcha']} ({$in['provider']}), limits {$in['ip_limit']}/{$in['account_limit']}", $this->user());
+        return $this->done('security#login-protection', $this->tr('Login protection saved.'));
+    }
+
+    /** Lift every login pause now (e.g. a colleague locked themselves out). Also: php lou protection unblock */
+    private function rPostSecurityUnblock(): Response
+    {
+        $n = $this->db->run("DELETE FROM rate_limits WHERE key LIKE 'login|%' OR key LIKE 'login-user|%' OR key LIKE 'forgot|%' OR key LIKE 'forgot-user|%'")->rowCount();
+        $this->db->audit('admin', 'login-unblock', "$n entries", $this->user());
+        return $this->done('security#login-protection', $this->tr('All login pauses were lifted. Everyone can try again now.'));
+    }
+
+    private function captchaName(string $type): string
+    {
+        return match ($type) {
+            'builtin'   => $this->tr('Built-in check'),
+            'turnstile' => 'Cloudflare Turnstile',
+            'recaptcha' => 'Google reCAPTCHA',
+            default     => $type,
+        };
+    }
+
+    /** Spam protection for the site's forms (contact, newsletter…), and the keys of the outside captcha services. */
+    private function rGetSpamProtection(array $extra = []): Response
+    {
+        $protection = new Protection($this->app);
+        $forms = [];
+        foreach (array_keys((array) ($this->app->config['forms'] ?? [])) as $id) {
+            $id = (string) $id;
+            $forms[$id] = [
+                'captcha' => $protection->formCaptcha($id) ?? 'none',
+                'fromAdmin' => $protection->formCaptchaFromAdmin($id),
+                'limit' => $protection->formRateLimit($id),
+                'fields' => array_keys((array) ($this->app->config['forms'][$id]['fields'] ?? [])),
+            ];
+        }
+        $env = Env::load($this->app);
+        $keys = [];
+        foreach (Protection::EXTERNAL as $type) {
+            $keys[$type] = ['siteKey' => $protection->siteKey($type), 'hasSecret' => (string) $env->get("{$type}_secret", '') !== ''];
+        }
+        return $this->page($this->tr('Spam protection'), 'spam-protection', $extra + [
+            'forms'     => $forms,
+            'keys'      => $keys,
+            'keysReady' => $this->captchaKeysReady(),
+            'minScore'  => $protection->recaptchaMinScore(),
+            'strength'  => $protection->strength(),
+            'loginProvider' => $protection->login()['captcha'] !== 'off' ? $protection->login()['provider'] : null,
+            'captchaName' => fn (string $t): string => $this->captchaName($t),
+        ]);
+    }
+
+    /** Save each form's spam check and limit, and the built-in check's strength. Rebuilds the live site (the forms change). */
+    private function rPostSpamProtection(): Response
+    {
+        $ready = $this->captchaKeysReady();
+        $forms = [];
+        foreach (array_keys((array) ($this->app->config['forms'] ?? [])) as $id) {
+            $id = (string) $id;
+            $type = Protection::validCaptcha($this->req->input("captcha_$id") ?: 'none');
+            if ($type !== null && in_array($type, Protection::EXTERNAL, true) && !$ready[$type]) {
+                throw new LouException($this->tr('Add the keys for {service} below first.', ['service' => $this->captchaName($type)]));
+            }
+            $max = (int) $this->req->input("max_$id");
+            $minutes = (int) $this->req->input("minutes_$id");
+            if ($max < 1 || $max > 1000 || $minutes < 1 || $minutes > 1440) {
+                throw new LouException($this->tr('Limits must be between 1 and 1000 submissions in 1 to 1440 minutes.'));
+            }
+            $forms[$id] = ['captcha' => $type ?? 'none', 'max' => $max, 'window' => $minutes * 60];
+        }
+        $strength = $this->req->input('strength');
+        $file = $this->app->varDir . '/settings.json';
+        $before = $this->app->settings();
+        $settings = $before;
+        $settings['protection'] = ['forms' => $forms, 'strength' => isset(Protection::STRENGTHS[$strength]) ? $strength : 'normal'] + (array) ($settings['protection'] ?? []);
+        Fs::writeJson($file, $settings);
+        try {
+            (new Builder(new App($this->app->root)))->build();
+        } catch (\Throwable $e) {
+            Fs::writeJson($file, $before);
+            throw $e;
+        }
+        $this->db->audit('admin', 'settings', 'spam protection: ' . implode(', ', array_map(static fn (string $id, array $f): string => "$id {$f['captcha']} {$f['max']}/" . ($f['window'] / 60) . 'min', array_keys($forms), $forms)), $this->user());
+        return $this->done('spam-protection', $this->tr('Spam protection saved. The live site was rebuilt.'));
+    }
+
+    /**
+     * Keys of Cloudflare Turnstile and Google reCAPTCHA. Site keys are public (var/settings.json), secrets go to
+     * var/secrets.json. A new secret is checked with the service first, so a typo can't lock people out of the login.
+     */
+    private function rPostSpamKeys(): Response
+    {
+        $type = $this->req->input('service');
+        if (!in_array($type, Protection::EXTERNAL, true)) {
+            throw new LouException($this->tr('Unknown setting'));
+        }
+        $siteKey = trim($this->req->input('site_key'));
+        $secret = trim($this->req->input('secret'));
+        $remove = $this->req->input('remove') === '1';
+        if (!$remove && ($siteKey === '' || !preg_match('/^[A-Za-z0-9_\-.]{10,200}$/', $siteKey))) {
+            throw new LouException($this->tr('The site key doesn’t look right. Copy it again from the service’s dashboard.'));
+        }
+        $protection = new Protection($this->app);
+        if ($remove) {
+            $inUse = array_filter(array_keys((array) ($this->app->config['forms'] ?? [])), fn ($id): bool => $protection->formCaptcha((string) $id) === $type);
+            if ($inUse || ($protection->login()['captcha'] !== 'off' && $protection->login()['provider'] === $type)) {
+                throw new LouException($this->tr('{service} is still in use. Choose another check for the login and the forms first.', ['service' => $this->captchaName($type)]));
+            }
+        }
+        if ($secret !== '') {
+            $captcha = $this->integrations()->http;
+            $check = $type === 'turnstile' ? (new TurnstileCaptcha($captcha, $secret))->checkSecret() : (new RecaptchaCaptcha($captcha, $secret))->checkSecret();
+            if ($check !== null) {
+                throw new LouException($this->tr($check));
+            }
+        } elseif (!$remove && (string) Env::load($this->app)->get("{$type}_secret", '') === '') {
+            throw new LouException($this->tr('Enter the secret key too.'));
+        }
+        $file = $this->app->varDir . '/settings.json';
+        $before = $this->app->settings();
+        $settings = $before;
+        $keys = (array) ($settings['protection']['keys'] ?? []);
+        if ($remove) {
+            unset($keys[$type]);
+            Env::storeAdminSecret($this->app, "{$type}_secret", null);
+        } else {
+            $keys[$type] = $siteKey;
+            if ($secret !== '') {
+                Env::storeAdminSecret($this->app, "{$type}_secret", $secret);
+            }
+        }
+        if ($type === 'recaptcha' && !$remove) {
+            $keys['recaptcha_min_score'] = max(0.1, min(0.9, round((float) $this->req->input('min_score'), 1)));
+        }
+        $settings['protection'] = ['keys' => $keys] + (array) ($settings['protection'] ?? []);
+        Fs::writeJson($file, $settings);
+        // forms that use this service carry its site key in their HTML
+        if (array_filter(array_keys((array) ($this->app->config['forms'] ?? [])), fn ($id): bool => $protection->formCaptcha((string) $id) === $type)) {
+            try {
+                (new Builder(new App($this->app->root)))->build();
+            } catch (\Throwable $e) {
+                Fs::writeJson($file, $before);
+                throw $e;
+            }
+        }
+        $this->db->audit('admin', 'settings', "captcha keys $type " . ($remove ? 'removed' : 'saved'), $this->user());
+        return $this->done('spam-protection#keys', $remove ? $this->tr('The {service} keys were removed.', ['service' => $this->captchaName($type)])
+            : $this->tr('The {service} keys were checked and saved.', ['service' => $this->captchaName($type)]));
     }
 
     private function rPostSecurity(): Response
@@ -2621,7 +2974,7 @@ final class AdminApp
             'Content-Type'            => 'text/html; charset=utf-8',
             'X-Frame-Options'         => 'SAMEORIGIN',
             'Referrer-Policy'         => 'same-origin',
-            'Content-Security-Policy' => self::CSP,
+            'Content-Security-Policy' => $this->externalCaptcha ? self::CSP_CAPTCHA : self::CSP,
         ]);
     }
 }

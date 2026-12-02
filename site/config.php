@@ -24,7 +24,8 @@ return [
         'from_name' => 'Példa Kft. weboldal',
     ],
 
-    // Public captcha keys (secrets go in .env.php). Enable per form with 'captcha' => 'turnstile' | 'recaptcha'.
+    // Public captcha keys (secrets go in .env.php), or set both in Admin → Settings → Spam protection.
+    // Enable per form with 'captcha' => 'builtin' | 'turnstile' | 'recaptcha' (the admin page's choice wins).
     'captcha' => [
         'turnstile' => ['site_key' => ''],
         'recaptcha' => ['site_key' => '', 'min_score' => 0.5],

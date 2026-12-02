@@ -6,9 +6,11 @@
     Header always set Cache-Control "no-store"
     Header always set X-Robots-Tag "noindex, nofollow"
     # The admin frames its previews (p/…), which the site-wide policy forbids. Replace it for the
-    # admin only. Keep in sync with Lou\Admin\AdminApp::CSP (a test checks this).
+    # admin only. This one also allows the login captcha services; admin.php sends its own stricter
+    # policy on every other page, and browsers enforce both. Keep in sync with
+    # Lou\Admin\AdminApp::CSP_CAPTCHA (a test checks this).
     <Files "admin.php">
-        Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
+        Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; frame-src 'self' https://challenges.cloudflare.com https://www.google.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
     </Files>
 </IfModule>
 # PHP-FPM/CGI setups drop the Authorization header unless it is passed on (needed by mcp.php).

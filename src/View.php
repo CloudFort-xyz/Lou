@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Lou;
 
+use Lou\Captcha\ProofOfWork;
+use Lou\Captcha\Protection;
 use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
@@ -23,6 +25,7 @@ final class View
 
     private ?string $layout = null;
     private bool $needsFormsJs = false;
+    private bool $needsCaptchaJs = false;
     private string $content = '';
     /** @var array<string, string> */
     private array $assetHashes = [];
@@ -203,22 +206,37 @@ final class View
             throw new LouException("Template uses unknown form '$formId' (define it under 'forms' in site/config.php)");
         }
         $this->needsFormsJs = true;
+        $pow = '';
+        if ($this->protection()->formCaptcha($formId) === 'builtin') {
+            // the built-in spam check needs no widget: forms.js fills this in while the visitor types
+            $this->needsCaptchaJs = true;
+            $pow = '<input type="hidden" name="' . ProofOfWork::FIELD . '" value="">';
+        }
         return '<input type="hidden" name="form" value="' . Html::escape($formId) . '">'
             . '<input type="hidden" name="lang" value="' . Html::escape($this->page->lang) . '">'
-            . '<input type="hidden" name="_token" value="">'
+            . '<input type="hidden" name="_token" value="">' . $pow
             . '<div hidden><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>';
     }
 
-    /** Captcha widget for the form, if one is configured for it. Prints nothing otherwise. */
+    private function protection(): Protection
+    {
+        return new Protection($this->site->app);
+    }
+
+    /**
+     * Captcha widget for the form, if an outside one (Turnstile, reCAPTCHA) is set for it. Prints nothing otherwise: the
+     * built-in check has no widget (formFields() adds its field). Templates call it in every form, so the admin can
+     * switch a form's check on Settings → Spam protection without a template change.
+     */
     public function captcha(string $formId): string
     {
-        $type = $this->site->app->config['forms'][$formId]['captcha'] ?? null;
-        if (!$type) {
+        $type = $this->protection()->formCaptcha($formId);
+        if ($type === null || $type === 'builtin') {
             return '';
         }
-        $key = (string) Arr::get($this->site->app->config, "captcha.$type.site_key", '');
+        $key = $this->protection()->siteKey($type);
         if ($key === '') {
-            throw new LouException("Form '$formId' uses captcha '$type' but captcha.$type.site_key is not set in site/config.php");
+            throw new LouException("Form '$formId' uses captcha '$type' but its site key is not set (Settings → Spam protection, or captcha.$type.site_key in site/config.php)");
         }
         $this->needsFormsJs = true;
         return match ($type) {
@@ -234,9 +252,8 @@ final class View
     public function formAttrs(string $formId): string
     {
         $attrs = ' method="post" action="' . Html::escape($this->site->app->endpoint('submit.php')) . '" data-form';
-        $type = $this->site->app->config['forms'][$formId]['captcha'] ?? null;
-        if ($type === 'recaptcha') {
-            $attrs .= ' data-recaptcha="' . Html::escape((string) Arr::get($this->site->app->config, 'captcha.recaptcha.site_key', '')) . '"';
+        if ($this->protection()->formCaptcha($formId) === 'recaptcha') {
+            $attrs .= ' data-recaptcha="' . Html::escape($this->protection()->siteKey('recaptcha')) . '"';
         }
         return $attrs;
     }
@@ -244,7 +261,11 @@ final class View
     /** Script tags needed by the page (only pages with forms load forms.js). Call at the end of the layout. */
     public function scripts(): string
     {
-        return $this->needsFormsJs ? '<script src="' . Html::escape($this->site->app->endpoint('forms.js')) . '" defer></script>' : '';
+        if (!$this->needsFormsJs) {
+            return '';
+        }
+        $out = $this->needsCaptchaJs ? '<script src="' . Html::escape($this->site->app->endpoint('captcha.js')) . '" defer></script>' : '';
+        return $out . '<script src="' . Html::escape($this->site->app->endpoint('forms.js')) . '" defer></script>';
     }
 
     // ------------------------------------------------------------ site-wide

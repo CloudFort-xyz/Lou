@@ -459,7 +459,7 @@ definition up. Unknown ids are rejected.
   'contact' => [
     'fields'  => ['name' => 'required|max:100', 'email' => 'required|email',
                   'message' => 'required|max:5000', 'consent' => 'accepted'],
-    'captcha' => 'turnstile',            // or 'recaptcha', or null
+    'captcha' => 'turnstile',            // or 'builtin', 'recaptcha', or null (Settings → Spam protection wins)
     'actions' => [
       ['store'],                         // always first: saved even if email fails
       ['email', 'to' => ['info@example.com'], 'subject' => '[{site}] New message: {name}'],
@@ -486,8 +486,33 @@ definition up. Unknown ids are rejected.
 - **Spam protection** applies to every form: a honeypot field (bots get a
   fake success), a minimum fill time, a per-visitor plus per-form rate limit
   (SQLite, IPs stored only as keyed hashes), an `Origin`/`Referer` check,
-  and **optional captcha** (Cloudflare Turnstile or Google reCAPTCHA v3),
-  verified server-side.
+  and an **optional security check** per form, verified server-side: the
+  built-in proof-of-work check, Cloudflare Turnstile or Google reCAPTCHA v3.
+- **Settings → Spam protection** (admins) sets each form's check and its
+  per-visitor limit, and takes the Turnstile/reCAPTCHA keys. These are server
+  settings (`protection` in `var/settings.json`); once a form is saved there,
+  its `captcha` and `rate_limit` in `site/config.php` no longer count, so an
+  assistant's draft can't turn spam protection off. Without an admin choice the
+  form's `captcha`, its own `rate_limit` or the site-wide `rate_limit` apply.
+  Site keys are settings, secrets go to `var/secrets.json` (`turnstile_secret`,
+  `recaptcha_secret`; `.env.php` still works). A new secret is checked with the
+  service (a made-up answer fails with `invalid-input-secret` only when the
+  secret is wrong) before it is saved. Saving rebuilds the live site.
+- **The built-in check** (`Captcha\ProofOfWork`) needs no outside service and
+  no CSP change. The server sends `{algorithm: SHA-256, challenge, maxnumber,
+  salt, signature}`: `challenge = sha256(salt . n)` for a random `n ≤
+  maxnumber`, signed with an HMAC of a key derived from the app key. The salt
+  holds `expires` (30 minutes) and `for` (`login`, `forgot`, `form:<id>`), so
+  neither can be changed. `captcha.js` tries numbers from 0 with WebCrypto and
+  sends back base64 JSON with `number` in the `pow` field; each solved puzzle
+  works once (its signature is kept in `rate_limits`). The format is ALTCHA's
+  original SHA-256 one. Strength (largest `n`): light 20 000, normal 100 000,
+  strong 500 000 (Spam protection page). Forms get the puzzle with their
+  timestamp token and solve it while the visitor types; `formFields()` adds
+  the hidden field and `scripts()` loads `captcha.js` before `forms.js`. It
+  stops scripts that don't run JavaScript and makes each post cost CPU time;
+  it doesn't stop a real browser driven by a spammer, which is what Turnstile
+  is for.
 - **Minimum fill time:** `forms.js` fetches a signed timestamp token
   (`GET /_lou/submit.php?token=<form>`) when the visitor first touches the
   form. Submissions that arrive too fast, or with a forged or foreign token,
@@ -509,7 +534,8 @@ Three small interfaces, each with a config-selected implementation:
   Composer needed). Later: `SesMailer`, `SendGridMailer`, and others.
 - `NewsletterProvider`: `MailchimpProvider`, `MailerLiteProvider`,
   `WebhookProvider` (generic JSON POST for Integrately, IFTTT, Zapier, Make).
-- `Captcha`: `TurnstileCaptcha`, `RecaptchaCaptcha`, `NullCaptcha`.
+- `Captcha`: `ProofOfWork` (built in), `TurnstileCaptcha`, `RecaptchaCaptcha`;
+  `Captcha\Protection` resolves which one a form or the login uses.
 
 All other HTTP calls use PHP's built-in curl. There's no SDK.
 
@@ -582,7 +608,23 @@ expiry).
   - *Last-admin protection:* the last administrator can't be demoted or
     removed; nobody removes themselves or changes their own role.
   - *Rate limits:* 10 failed logins an hour per IP and 20 per account (any
-    IP), never a permanent lock.
+    IP), never a permanent lock. Both are set on the Security page (Login
+    protection), which also shows failed logins of the last 24 hours and who
+    is paused, with a button to lift the pauses (`php lou protection
+    unblock`). When an account reaches its limit, its owner is emailed once
+    (can be turned off) and the audit log gets `login-paused`.
+  - *Login security check:* never, every time, or (default) after 3 failures
+    from the IP or for the account this hour. Built-in check (default),
+    Turnstile or reCAPTCHA. When it is due and not passed, the password isn't
+    checked and the attempt counts against the IP only, so nobody can lock an
+    account this way. "Forgot password" asks for it when the login page would.
+    Turnstile/reCAPTCHA can only be chosen once their keys are in; if the
+    secret goes missing later, the check is skipped (and logged) rather than
+    locking everyone out. `php lou protection login-captcha off` switches it
+    off from the server. The admin folder's `.htaccess` sends a policy that
+    allows the two services (`AdminApp::CSP_CAPTCHA`); `admin.php` sends its
+    strict `AdminApp::CSP` on every page except a login or forgot page that
+    shows them, and browsers enforce both headers.
   - Every user change, login, invite and reset is in the audit log.
   - *Two-step login (TOTP, RFC 6238)*, optional per user on the Profile page:
     a QR code (drawn as SVG by `Support\QrCode`, no library) or the key to
@@ -655,7 +697,9 @@ expiry).
   security headers stay). Saving rebuilds the live site and is audit-logged.
   The admin folder and previews always keep their own strict policy. The same page
   holds the "require two-step login for everyone" switch (moved from Users,
-  which now shows its state and links here).
+  which now shows its state and links here), and Login protection (limits,
+  the login security check and the owner email, see Users above; `protection`
+  in `var/settings.json`, which `site/config.php` can't set).
 - **Repeating items:** elements marked with `$v->item()` show a small
   toolbar on hover or focus: Duplicate, move (↑↓ or ←→, picked from the
   layout), and Delete (with an inline "Delete this?" step, no browser
