@@ -1,6 +1,6 @@
 # Lou: specification
 
-Status: describes Lou 0.3 (2026-11-30). The code is public on GitHub at
+Status: describes Lou 0.4 (2026-12-02). The code is public on GitHub at
 [CloudFort-xyz/Lou](https://github.com/CloudFort-xyz/Lou).
 
 ## 1. What Lou is
@@ -1269,7 +1269,7 @@ without approval.
 
 ## 12. Status and roadmap
 
-Built (0.3):
+Built (0.4):
 
 - The static builder, `$v` templates, languages, automatic redirects
   (with CSV/Excel import and export), the CLI and CI.
@@ -1284,6 +1284,11 @@ Built (0.3):
   (CSP), search engine tags and checks, IndexNow, backups made of parts.
 - Install and updates without Git: release zip, web installer, signed
   updates with a daily check, and an opt-in `main` update channel.
+- Login brute-force protection, a built-in proof-of-work spam check, error
+  pages in the site's design, a secret admin address (and optionally an
+  address of its own behind Cloudflare Access), maintenance mode, MCP off by
+  default, menu/header/footer editing, unread submissions, admin dark mode
+  and colour themes.
 
 Planned or under consideration:
 

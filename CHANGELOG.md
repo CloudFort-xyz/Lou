@@ -3,7 +3,7 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.4.0
 
 ### New
 
@@ -77,7 +77,6 @@ text of its GitHub release (`php lou release-notes --version=X`).
   `$v->globalImage('logo')`, and `$v->hasGlobal('logo')` checks whether it is set. It can be replaced
   on the Site details page or by clicking it in the editor. A new file is used in every language,
   and the description is per language.
-
 - **Settings → MCP.** Turn the assistants' connection on for 1 hour, 4 hours, a day, a week or until
   turned off, and off again in one click, from the page or from the new MCP status in the admin's top
   bar. The page also switches the assistants' tools that change the draft (off = read-only) and the
@@ -86,20 +85,6 @@ text of its GitHub release (`php lou release-notes --version=X`).
   turn it on. `php lou mcp status|on [--for=2h]|off` does the same on the command line, and
   `'mcp' => false` in `.env.php` keeps it off for good.
 
-### Fixed
-
-- On Apache, `/.well-known/oauth-authorization-server` (and the other discovery addresses) answered 403,
-  because the rule that hides dot files also matched `.well-known`. Dot files stay hidden.
-
-### Upgrading
-
-- Existing installs keep `/_app/admin.php` (or `/_lou/admin.php`) until an admin turns the secret
-  address on under Settings → Security. The Dashboard suggests it. Rebuild once after updating so the
-  error pages and the new `.htaccess` rules are written.
-- MCP stays on after the update when the site already has assistants (see Changed). Check
-  Settings → MCP and consider a time limit.
-- Sites with their own design can add `templates/error.php` and the `error.*` strings for themed
-  403, 500 and 503 pages; without them the plain pages are used.
 ### Changed
 
 - **Folding settings sections.** Security, MCP, Spam protection and General settings show each section as a
@@ -125,6 +110,35 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - The admin folder's `.htaccess` policy now also allows the captcha services; `admin.php` keeps sending
   its strict policy on every page except a login or "forgot password" page that shows Turnstile or
   reCAPTCHA.
+- **Editor sidebar.** Undo, Redo and Review sit in a bar at the top of the editor panel that stays in
+  view while it scrolls, together with the draft status. Page settings start collapsed like the other
+  panels, and "Show it to someone" is now "Share".
+- **Custom code is read-only for assistants.** The bridge refuses to write or delete `site/code.json`
+  (reading still works), and an older assistant draft that changes it is submitted without that change,
+  so only admins can change code that runs on every live page.
+- **License.** Lou is MIT licensed; `LICENSE` ships in release zips. The bundled PHPMailer stays
+  LGPL-2.1.
+
+### Fixed
+
+- On Apache, `/.well-known/oauth-authorization-server` (and the other discovery addresses) answered 403,
+  because the rule that hides dot files also matched `.well-known`. Dot files stay hidden.
+
+### Upgrading
+
+- Existing installs keep `/_app/admin.php` (or `/_lou/admin.php`) until an admin turns the secret
+  address on under Settings → Security. The Dashboard suggests it. Rebuild once after updating so the
+  error pages and the new `.htaccess` rules are written.
+- MCP stays on after the update when the site already has assistants (see Changed). Check
+  Settings → MCP and consider a time limit.
+- Sites with their own design can add `templates/error.php` and the `error.*` strings for themed
+  403, 500 and 503 pages; without them the plain pages are used.
+- Forms now use the built-in spam check unless they say otherwise, and a form with a check needs
+  JavaScript to be sent. To keep a form without any check, set `'captcha' => 'none'` for it in
+  `site/config.php` or on Settings → Spam protection.
+- Forms post to `/<endpoint folder>/submit` after the rebuild. Apache and LiteSpeed need nothing; on
+  nginx add the rewrite from `docs/SPEC.md` (section 7). Maintenance mode on nginx or Caddy needs the
+  snippet shown on its admin page.
 
 ## 0.3.0
 
