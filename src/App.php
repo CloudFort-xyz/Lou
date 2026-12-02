@@ -45,7 +45,7 @@ final class App
         if (!is_array($site)) {
             throw new LouException("site/config.php must return an array");
         }
-        unset($site['endpoint_dir'], $site['require_2fa'], $site['csp']);   // server settings only: site content (or an assistant's draft) can't move the admin, turn off 2FA or the CSP
+        unset($site['endpoint_dir'], $site['require_2fa'], $site['csp'], $site['admin_host'], $site['cloudflare_access']);   // server settings only: site content (or an assistant's draft) can't move the admin, turn off 2FA, the CSP or the admin's own address
         $settings = $this->settings();
         $config = array_replace(self::DEFAULTS, $site, $settings);
         if (isset($settings['mail'])) {
@@ -65,7 +65,7 @@ final class App
      * Install settings (var/settings.json), changed in the admin or written by the installer.
      * They belong to this server, not to the site, so they override site/config.php.
      */
-    public const SETTINGS = ['base_url', 'mail', 'output_dir', 'output_swap', 'admin_language', 'endpoint_dir', 'require_2fa', 'csp', 'indexnow'];
+    public const SETTINGS = ['base_url', 'mail', 'output_dir', 'output_swap', 'admin_language', 'endpoint_dir', 'require_2fa', 'csp', 'indexnow', 'admin_host', 'cloudflare_access'];
 
     /** The mail keys the admin may set (mail.transport, mail.from, mail.from_name). */
     public const MAIL_SETTINGS = ['transport', 'from', 'from_name'];

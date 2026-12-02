@@ -47,6 +47,13 @@ function i18n_keys(): array
         $keys[$lit] = 'Users.php';
     }
     $keys['Passwords must be at least 10 characters'] = 'Users.php';
+    // the Security page's admin address checks (AdminAccess, CloudflareAccess) reach the admin as exceptions too
+    foreach (['src/Admin/AdminAccess.php', 'src/Http/CloudflareAccess.php'] as $f) {
+        preg_match_all('/new LouException\(\'([^\']*)\'\)/', (string) file_get_contents(dirname(__DIR__, 2) . '/' . $f), $m);
+        foreach ($m[1] as $lit) {
+            $keys[$lit] = basename($f);
+        }
+    }
     // values shown through $t($value): submission and subscriber states, kinds of change
     foreach (['ok', 'partial', 'failed', 'synced', 'added', 'modified', 'changed', 'deleted'] as $text) {
         $keys[$text] = 'dynamic';

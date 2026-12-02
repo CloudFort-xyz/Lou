@@ -3,6 +3,18 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### New
+
+- **Admin address.** Settings → Security can give the admin an address of its own, such as
+  `admin.example.com` (a cPanel subdomain or alias on the same web folder). The admin then answers
+  only there and is a plain 404 on the site address. Optionally, every admin request must carry a valid
+  Cloudflare Access token, checked against the team's public keys, so Access can't be bypassed by
+  sending requests straight to the server. Forms, previews, share links and the assistants' connection
+  stay on the site address. Both can only be saved from a request that already meets them, and
+  `.env.php` (`admin_host`, `cloudflare_access`) turns them off at once after a lock-out.
+
 ## 0.3.0
 
 ### New
