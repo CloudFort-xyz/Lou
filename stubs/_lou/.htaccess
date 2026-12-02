@@ -2,6 +2,12 @@
 <FilesMatch "^[a-z\-]+\.php$">
     Require all granted
 </FilesMatch>
+# Forms post to <folder>/submit, without .php, so built pages don't show what runs the site.
+# submit.php keeps answering too, for pages and templates that still name it.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^submit$ submit.php [L,QSA]
+</IfModule>
 <IfModule mod_headers.c>
     Header always set Cache-Control "no-store"
     Header always set X-Robots-Tag "noindex, nofollow"

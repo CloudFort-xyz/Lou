@@ -21,6 +21,9 @@ ErrorDocument 404 /404.html
 
 # --- Security headers -------------------------------------------------------
 <IfModule mod_headers.c>
+    # Don't say what runs the site (the endpoint stubs also remove it in PHP)
+    Header unset X-Powered-By
+    Header always unset X-Powered-By
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set X-Frame-Options "SAMEORIGIN"

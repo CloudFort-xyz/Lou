@@ -299,7 +299,7 @@ test('forms: build wires the endpoint stub, forms.js and form fields', function 
     $contact = file_get_contents("$root/public/kapcsolat/index.html");
     contains($contact, 'name="form" value="contact"');
     contains($contact, 'name="lang" value="hu"');
-    contains($contact, 'action="/_lou/submit.php" data-form');
+    contains($contact, 'action="/_lou/submit" data-form');
     contains($contact, '<script src="/_lou/forms.js" defer></script>');
 
     file_put_contents("$root/site/templates/page.php", '<?php $v->layout("layout") ?><?= $v->formFields("missing") ?>');
@@ -311,6 +311,25 @@ test('forms: build wires the endpoint stub, forms.js and form fields', function 
     }
 });
 
+test('fingerprints: forms post without .php, and endpoint responses drop X-Powered-By', function () {
+    $root = install();
+    (new Builder(new App($root)))->build();
+    $endpointRules = (string) file_get_contents("$root/public/_lou/.htaccess");
+    check((bool) preg_match('/RewriteEngine On\s+RewriteRule \^submit\$ submit\.php \[L,QSA\]/', $endpointRules), 'the endpoint folder rewrites submit to submit.php');
+    contains($endpointRules, 'Require all granted');
+    $rootRules = (string) file_get_contents("$root/public/.htaccess");
+    contains($rootRules, 'Header unset X-Powered-By');
+    contains($rootRules, 'Header always unset X-Powered-By');
+    foreach (glob("$root/public/_lou/*.php") ?: [] as $stub) {
+        $code = (string) file_get_contents($stub);
+        check(strpos($code, "header_remove('X-Powered-By');") < strpos($code, 'require '), basename($stub) . ' removes X-Powered-By first');
+    }
+    check(count(glob("$root/public/_lou/*.php") ?: []) >= 4, 'stubs built');
+    // the stub still lints with the header line in it
+    exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg("$root/public/_lou/submit.php") . ' 2>&1', $out, $code);
+    check($code === 0, 'submit.php lints: ' . implode(' ', $out));
+});
+
 test('fingerprints: the endpoint folder is a setting, and public pages and forms.js do not name Lou', function () {
     $root = install();
     Fs::writeJson("$root/var/settings.json", ['endpoint_dir' => 'x-api']);
@@ -319,11 +338,12 @@ test('fingerprints: the endpoint folder is a setting, and public pages and forms
     (new Builder($app))->build();
     check(is_file("$root/public/x-api/submit.php") && is_file("$root/public/x-api/forms.js") && !is_dir("$root/public/_lou"), 'stubs in the set folder');
     $contact = file_get_contents("$root/public/kapcsolat/index.html");
-    contains($contact, 'action="/x-api/submit.php" data-form');
+    contains($contact, 'action="/x-api/submit" data-form');
     contains($contact, '<script src="/x-api/forms.js" defer></script>');
     contains($contact, '<div hidden><label>Website');
     foreach (array_merge(glob("$root/public/*.html"), glob("$root/public/*/index.html"), ["$root/public/x-api/forms.js"]) as $f) {
         check(stripos((string) file_get_contents($f), 'lou') === false, basename(dirname($f)) . '/' . basename($f) . ' names Lou');
+        check(!str_contains((string) file_get_contents($f), '.php'), basename(dirname($f)) . '/' . basename($f) . ' shows .php');
     }
 
     // site/config.php (or an assistant's draft of it) can't move the endpoints
