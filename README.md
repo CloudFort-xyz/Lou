@@ -29,6 +29,14 @@ More screenshots are in [docs/screenshots](docs/screenshots): Review, redirects 
 
 Download `lou-<version>.zip` from the [releases](https://github.com/CloudFort-xyz/Lou/releases), upload the `lou/` folder next to your web root, point the domain at `lou/public` (or copy `install.php` into a fixed `public_html`) and open the site. The web installer checks the server, sets up the site, your admin account and email, and builds. The admin is then at `/_app/admin.php`. (`_app` is the endpoint folder; installs set up from a checkout use `_lou`, and **Settings → General → Admin folder** renames it. The examples below use `_app`.) Updates come from **Admin → Dashboard → Updates** or `php lou update`, verified against the release signature. No Git, SSH or Composer is needed. See [docs/install.md](docs/install.md).
 
+> **Web server: Apache or LiteSpeed works out of the box.** Lou's security headers, redirects, error pages,
+> the admin address, the clean form address and maintenance mode all live in the `.htaccess` files every
+> build writes. **nginx and Caddy don't read `.htaccess`**, so on those servers these features do nothing
+> until you add the equivalent rules to the server's own configuration. Maintenance mode shows its
+> nginx and Caddy lines (with a copy button) under **Maintenance mode → Technical details**; the others
+> are described in [docs/SPEC.md](docs/SPEC.md). Without them, a site on nginx or Caddy still serves its
+> pages, but stays up when maintenance mode is on.
+
 Git-based deploys (`php lou deploy`, cPanel's `.cpanel.yml`) remain available: see [docs/deploy-cpanel.md](docs/deploy-cpanel.md).
 
 ## Quick start (from a checkout)

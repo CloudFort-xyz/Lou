@@ -14,6 +14,10 @@ $length = static fn (int $min): string => match (true) {
 <div class="page-head"><h1><?= $t('Maintenance mode') ?></h1></div>
 
 <section class="widget settings-section">
+<?php if (!empty($server)): ?>
+  <div class="notice notice-error"><strong><?= $t('This site runs on {server}, which doesn’t read <code>.htaccess</code>.', ['server' => $server]) ?></strong>
+    <?= $t('Maintenance mode only takes the site down after a developer adds a few lines to the server’s configuration once. They are under Technical details below. Without them, visitors keep seeing the site.') ?></div>
+<?php endif ?>
 <?php if ($on): ?>
   <div class="notice notice-warn maint-state">
     <strong><?= $t('The site is down for visitors.') ?></strong>
@@ -52,7 +56,7 @@ $length = static fn (int $min): string => match (true) {
     <p><button class="btn <?= $on ? '' : 'btn-primary' ?>" type="submit"><?= $on ? $t('Save') : $t('Turn on maintenance mode') ?></button></p>
   </form>
 
-  <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
+  <details class="fold fold-small"<?= !empty($server) ? ' open' : '' ?>><summary><?= $t('Technical details') ?></summary>
     <p class="muted"><?= $t('Visitors and search engines get a static page with status 503 (temporarily unavailable) and a Retry-After header, so search engines keep the pages and come back later. No PHP runs for them. Assets, the admin, previews and form submissions keep working. People signed in to the admin get a cookie for this site address through the site link in the top bar, which lets them past it.') ?></p>
     <p class="muted"><?= $t('On Apache and LiteSpeed it switches a rewrite rule in the web root’s <code>.htaccess</code> (needs mod_rewrite), so it needs no publish. The end time is part of that rule. The state is kept in <code>var/maintenance.json</code>. From the command line: <code>php lou maintenance on</code> and <code>off</code>.') ?></p>
     <p class="muted"><?= $t('nginx and Caddy don’t read <code>.htaccess</code>. Add these lines to the server’s configuration once; after that the switch works without a reload. They don’t check the end time: the admin or <code>php lou maintenance</code> (for example from cron) turns it off after that time.') ?></p>

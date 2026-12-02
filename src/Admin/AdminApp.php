@@ -2433,8 +2433,19 @@ final class AdminApp
             'lengths'  => self::MAINTENANCE_LENGTHS,
             'showUrl'  => $this->app->siteUrl($this->req) . $this->app->endpoint('m/' . $site->defaultLanguage() . '/'),
             'nginx'    => $m->nginx(),
+            'server'   => self::serverWithoutHtaccess((string) ($_SERVER['SERVER_SOFTWARE'] ?? '')),
             'caddy'    => $m->caddy(),
         ]);
+    }
+
+    /** 'nginx' or 'Caddy' when the web server doesn't read .htaccess (from SERVER_SOFTWARE), else null. */
+    public static function serverWithoutHtaccess(string $software): ?string
+    {
+        return match (true) {
+            stripos($software, 'nginx') !== false || stripos($software, 'openresty') !== false => 'nginx',
+            stripos($software, 'caddy') !== false => 'Caddy',
+            default => null,
+        };
     }
 
     private function rPostMaintenance(): Response

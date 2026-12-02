@@ -198,3 +198,21 @@ test('maintenance: site files cannot turn it on or off', function () {
     Fs::write($app->siteDir . '/config.php', "<?php return array_replace(require '" . dirname(__DIR__, 2) . "/site/config.php', ['maintenance' => true]);");
     check(!(new Maintenance(new App($app->root)))->isOn(), 'not a site setting');
 });
+
+test('maintenance: on nginx or Caddy the page warns that the server needs the lines once', function () {
+    check(Lou\Admin\AdminApp::serverWithoutHtaccess('nginx/1.24.0') === 'nginx', 'nginx');
+    check(Lou\Admin\AdminApp::serverWithoutHtaccess('Caddy') === 'Caddy', 'Caddy');
+    check(Lou\Admin\AdminApp::serverWithoutHtaccess('Apache/2.4.58 (Ubuntu)') === null && Lou\Admin\AdminApp::serverWithoutHtaccess('LiteSpeed') === null, 'Apache and LiteSpeed read .htaccess');
+    [$admin] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    check(!str_contains($admin->handle(admin_req('GET', 'maintenance', [], $html))->body, 'doesn’t read'), 'no warning on Apache');
+    $was = $_SERVER['SERVER_SOFTWARE'] ?? null;
+    $_SERVER['SERVER_SOFTWARE'] = 'nginx/1.24.0';
+    try {
+        $page = $admin->handle(admin_req('GET', 'maintenance', [], $html))->body;
+    } finally {
+        if ($was === null) { unset($_SERVER['SERVER_SOFTWARE']); } else { $_SERVER['SERVER_SOFTWARE'] = $was; }
+    }
+    contains($page, 'This site runs on nginx, which doesn’t read <code>.htaccess</code>.');
+    contains($page, '<details class="fold fold-small" open>', 'snippets shown');
+});
