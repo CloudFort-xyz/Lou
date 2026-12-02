@@ -321,6 +321,33 @@ try {
             }
             break;
 
+        case 'mcp':
+            // Settings → MCP from the command line: whether assistants can reach mcp.php and oauth.php
+            $switch = new Lou\Bridge\McpSwitch($app, new Lou\Db\Database($app->databaseFile()));
+            $sub = $pos[1] ?? 'status';
+            if ($sub === 'on') {
+                if ($switch->lockedOff()) {
+                    throw new LouException("MCP is switched off in .env.php ('mcp' => false). Remove that line first.");
+                }
+                $for = is_string($opt['for'] ?? null) ? Lou\Bridge\McpSwitch::parseDuration($opt['for']) : 0;
+                if ($for === null) {
+                    throw new LouException('--for must look like 30m, 2h or 1d (at most 90 days)');
+                }
+                $switch->enable($for, 'cli');
+            } elseif ($sub === 'off') {
+                $switch->disable('cli');
+            } elseif ($sub !== 'status') {
+                throw new LouException('Usage: php lou mcp status|on [--for=2h]|off');
+            }
+            $s = $switch->state();
+            echo 'MCP is ' . ($s['enabled'] ? 'on' . ($s['until'] ? ' until ' . gmdate('Y-m-d H:i', $s['until']) . ' UTC' : ' until turned off') : 'off')
+                . ($switch->lockedOff() ? " (locked off in .env.php)" : '') . "\n";
+            $off = array_keys(array_filter(array_intersect_key($s, Lou\Bridge\McpSwitch::OPTIONS), fn ($v) => !$v));
+            if ($off) {
+                echo 'Switched off: ' . implode(', ', $off) . "\n";
+            }
+            break;
+
         case 'release':
             // Build lou-<version>.zip for installing and updating without Git (the release workflow runs this).
             $key = getenv('LOU_SIGNING_KEY') ?: null;
@@ -489,6 +516,8 @@ try {
                                               invite prints a link where they choose one;
                                               --lang sets their admin language, see Profile)
               token list|add NAME|revoke ID   Manage LLM bridge tokens (mcp.php in the endpoint folder)
+              mcp status|on [--for=2h]|off    Let assistants connect (mcp.php, oauth.php) or not; --for turns
+                                              it off again by itself after 30m, 2h, 1d…
               admin-url [--new|--set=NAME|--off]
                                               Print the admin's address. --new: a new random secret address,
                                               --set: choose it, --off: back to admin.php (.env.php's admin_slug

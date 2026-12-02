@@ -57,6 +57,26 @@ $shell = !empty($user) && empty($flow);
   <?php elseif ($role === 'admin'): ?>
     <a class="topbar-maint hide-sm" href="<?= $self ?>?r=maintenance" title="<?= $t('Take the site down for visitors for a while') ?>"><span class="switch" aria-hidden="true"></span><?= $t('Maintenance') ?></a>
   <?php endif ?>
+  <?php if (!empty($mcpState) && ($mcpState['enabled'] || $role === 'admin')): $mcpOn = $mcpState['enabled']; ?>
+    <?php // MCP status (Settings → MCP): admins can open the page or turn it off in one click; editors only see it while it is on ?>
+    <span class="topbar-mcp<?= $mcpOn ? ' is-on' : '' ?>">
+      <?php $label = '<span class="dot" aria-hidden="true"></span>' . ($mcpOn ? $t('MCP on') : $t('MCP off'))
+          . ($mcpOn && $mcpState['until'] ? '<span class="hide-sm">&nbsp;' . $t('until {!time}', ['time' => $time($mcpState['until'])]) . '</span>' : ''); ?>
+      <?php if ($role === 'admin'): ?>
+        <a href="<?= $self ?>?r=mcp" title="<?= $mcpOn ? $t('Assistants can connect to this site. Click for MCP settings.') : $t('Assistants can\'t connect to this site. Click for MCP settings.') ?>"><?= $label ?></a>
+        <?php if ($mcpOn): ?>
+          <form method="post" action="<?= $self ?>?r=mcp-switch" class="inline">
+            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+            <input type="hidden" name="mcp" value="off">
+            <input type="hidden" name="back" value="<?= $e(http_build_query($requestQuery ?? ['r' => $route])) ?>">
+            <button class="topbar-btn topbar-mcp-off" type="submit" title="<?= $t('Turn MCP off now') ?>"><?= $t('Turn off') ?></button>
+          </form>
+        <?php endif ?>
+      <?php else: ?>
+        <span class="topbar-mcp-label" title="<?= $t('Assistants can connect to this site.') ?>"><?= $label ?></span>
+      <?php endif ?>
+    </span>
+  <?php endif ?>
   <span class="topbar-spacer"></span>
   <a class="topbar-user" href="<?= $self ?>?r=profile" title="<?= $t('Your profile and preferences') ?>"><span class="hide-sm"><?= $t('Signed in as') ?> </span><strong><?= $e($user) ?></strong> <span class="topbar-role"><?= $e(mb_strtolower($roleName($role))) ?></span></a>
   <form method="post" action="<?= $self ?>?r=logout" class="inline">

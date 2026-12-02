@@ -24,6 +24,7 @@ function oauth_setup(): array
     $users->add('kliens', 'kliens-jelszo-12', 'editor');
     $users->add('anna', 'anna-jelszo-1234', 'contributor');
     $db = new Database($app->databaseFile());
+    (new Lou\Bridge\McpSwitch($app, $db))->enable(0, 'test');   // off by default on a new site
     return [$app, $db, new OAuthServer($app, $db)];
 }
 

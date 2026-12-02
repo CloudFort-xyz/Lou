@@ -194,6 +194,7 @@ test('admin url: assistants sign in at oauth.php and never see the secret addres
     [, , $app, $db] = secret_admin();
     $slug = 'k3jx9q2mzt7v4pw8ra1c';
     (new Users($app->varDir . '/users.json'))->add('bence', 'correct horse battery', 'admin');
+    (new Lou\Bridge\McpSwitch($app, $db))->enable(0, 'test');   // off by default on a new site
     $server = new OAuthServer($app, $db);
     $reg = $server->handle(new Request('POST', ['register' => ''], [], ['content-type' => 'application/json'], '198.51.100.7', 0, [], (string) json_encode(['client_name' => 'Claude',
         'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'], 'token_endpoint_auth_method' => 'none'])));

@@ -56,7 +56,7 @@ Then fill in:
 - Log in at the admin's secret address, shown on the installer's last page (e.g. `https://your-domain/_app/k3jx9q2mzt7v4pw8ra1c`). Bookmark it: every other address shows the site's "page not found" page. **Settings → Security → Admin address** changes it, and **Settings → General → Admin folder** can rename `_app`.
 - Lost the address? Run `php lou admin-url` on the server, or open `var/settings.json` (FTP or the hosting panel's file manager) and look for `admin_slug`. To set it by hand, add `'admin_slug' => 'your-secret-address'` to `.env.php`; `'admin_slug' => false` brings back `/_app/admin.php`. `.env.php` wins over the Security page.
 - Under **Users**, invite the other people who edit the site, and consider turning on **Require two-step login for everyone** under **Settings → Security**.
-- To let an assistant work on the site, give it the bridge address `https://your-domain/_app/mcp.php` (see **Users → AI assistants**).
+- To let an assistant work on the site, turn MCP on (**Settings → MCP**, off on a new site) and give it the bridge address `https://your-domain/_app/mcp.php` (see **Users → AI assistants**).
 - Add cron jobs if the host has them (use the full PHP path, see `docs/deploy-cpanel.md`):
 
   ```
