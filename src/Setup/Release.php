@@ -109,7 +109,7 @@ final class Release
         foreach (['index.php', 'install.php'] as $f) {
             $files["public/$f"] = (string) file_get_contents(__DIR__ . "/stubs/$f");
         }
-        foreach (['README.md', 'CHANGELOG.md', 'docs/install.md'] as $doc) {
+        foreach (['README.md', 'CHANGELOG.md', 'LICENSE', 'docs/install.md'] as $doc) {
             if (is_file("$src/$doc")) {
                 $files[basename($doc) === 'install.md' ? 'INSTALL.md' : $doc] = (string) file_get_contents("$src/$doc");
             }

@@ -587,7 +587,24 @@ test('admin: long or rarely used sections are native <details> accordions', func
     check(substr_count($a, '<details class="fold"') === 8 && substr_count($a, '<details class="fold" open>') === 1, 'one accordion per client (chat apps open), then tokens, app credentials and technical details');
     contains($a, 'data-fold-all="#clients"');
     contains($get('theme'), '<summary>How it works</summary>');
-    contains($get('edit'), '<details class="fold fold-panel" open><summary><h2>Page settings</h2>');
+    $edit = $get('edit');
+    contains($edit, '<details class="fold fold-panel"><summary><h2>Page settings</h2>', 'page settings start collapsed');
+    check(!str_contains($edit, 'fold-panel" open'), 'no editor panel section starts open');
+    contains($edit, '<summary><h2>Share</h2>');
+});
+
+test('admin: undo, redo and Review sit in a bar at the top of the editor panel', function () {
+    [$admin] = admin_setup();
+    $edit = $admin->handle(admin_req('GET', 'edit', [], ['query' => ['page' => 'about', 'lang' => 'en'], 'headers' => ['accept' => 'text/html']]))->body;
+    $bar = strpos($edit, '<div class="draft-bar">');
+    check($bar !== false && $bar < strpos($edit, 'Page settings'), 'draft bar comes before page settings');
+    foreach (['id="undo"', 'id="redo"', '?r=review"', 'id="status"'] as $needle) {
+        $at = strpos($edit, $needle);
+        check($at > $bar && $at < strpos($edit, 'Page settings'), "$needle is in the draft bar");
+    }
+    contains($edit, 'aria-label="Undo" title="Undo">↶</button>', 'undo is an icon button with an accessible name');
+    contains($edit, 'aria-label="Redo" title="Redo">↷</button>');
+    contains($edit, 'title="Review and submit">Review</a>', 'short Review label, full text on hover');
 });
 
 test('admin: backups can be deleted (admins only, only real backup files)', function () {

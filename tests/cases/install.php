@@ -674,5 +674,6 @@ test('release: notes come from this version\'s CHANGELOG.md section, which every
     $zip = new ZipArchive();
     $zip->open(release_zip('1.2.4'));
     check($zip->locateName('lou/CHANGELOG.md') !== false, 'the zip ships the changelog');
+    check($zip->locateName('lou/LICENSE') !== false && $zip->locateName('lou/vendor-bundled/phpmailer/LICENSE') !== false, 'the zip ships Lou\'s and PHPMailer\'s licenses');
     $zip->close();
 });

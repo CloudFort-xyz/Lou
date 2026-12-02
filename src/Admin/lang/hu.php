@@ -159,7 +159,7 @@ return [
     'Your changes are saved in your draft. Nobody else sees them until you submit.' => 'A módosításaid a piszkozatodba kerültek. Amíg be nem küldöd, más nem látja őket.',
     'No changes yet. Edits are saved to your own draft.' => 'Még nincs módosítás. A változtatások a saját piszkozatodba kerülnek.',
     'Review and submit' => 'Ellenőrzés és beküldés',
-    'Show it to someone' => 'Megmutatom valakinek',
+    'Share' => 'Megosztás',
     'Create a shareable preview link' => 'Megosztható előnézeti link készítése',
     'Create a live viewer link' => 'Élő követési link készítése',
     'The client sees your changes appear as you save them. Valid for a day.' => 'Az ügyfél menet közben látja a mentett módosításaidat. Egy napig érvényes.',
