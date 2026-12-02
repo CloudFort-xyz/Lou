@@ -55,7 +55,9 @@ function i18n_keys(): array
     foreach (['Text edit', 'Image change', 'Image description', 'Page settings', 'Text on every page', 'Image on every page', 'Duplicate', 'Delete', 'Move', 'Change',
         'Nothing to undo on this page', 'Nothing to redo on this page', 'This is already the first item', 'This is already the last item',
         'The last item of a list can\'t be deleted. Ask your assistant to remove the whole section.',
-        'This backup holds none of the parts you chose to restore.', 'There is nothing to back up in the parts you chose.'] as $text) {
+        'This backup holds none of the parts you chose to restore.', 'There is nothing to back up in the parts you chose.',
+        // why a captcha secret key was refused (TurnstileCaptcha / RecaptchaCaptcha::checkSecret)
+        'The secret key is not valid', 'The service could not be reached. Try again later.'] as $text) {
         $keys[$text] = 'dynamic';
     }
     // what the security policy blocks in custom code (CustomCode::blocked, shown on the Custom code page)
