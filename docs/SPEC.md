@@ -417,7 +417,7 @@ outside service is called.
 - **Later:** robots.txt additions and verification codes; `llms.txt`; an
   MCP report tool for the checks.
 
-## 7. Runtime endpoint for the site (`public/_lou/submit.php`)
+## 7. Runtime endpoint for the site (`/_lou/submit`)
 
 **The endpoint folder.** `_lou/` in this document stands for the endpoint
 folder, set by `endpoint_dir` in `var/settings.json` (a server setting only;
@@ -436,7 +436,13 @@ login page itself, the bridge's tool names (`?openapi` is public), and the
 `lou_` prefix of bridge tokens (secret anyway).
 
 All visitor-facing interaction goes through **one endpoint**,
-`/_lou/submit.php`. The admin (`/_lou/admin.php`), the LLM bridge
+`/_lou/submit`. The address has no `.php`: the endpoint folder's
+`.htaccess` rewrites it to `submit.php` (internally, so a POST stays a
+POST), and `submit.php` itself keeps answering for pages or templates
+that still name it. On nginx, add the equivalent
+`location = /_lou/submit { rewrite ^ /_lou/submit.php last; }`. Responses
+don't carry PHP's `X-Powered-By` header either: every stub removes it, and
+the web root's `.htaccess` unsets it as well. The admin (`/_lou/admin.php`), the LLM bridge
 (`/_lou/mcp.php`) and its sign-in server (`/_lou/oauth.php`) stay separate,
 because they have different auth and very different risk profiles.
 Previews are static files under `/_lou/p/`, so they need no endpoint.
@@ -493,7 +499,7 @@ definition up. Unknown ids are rejected.
   and **optional captcha** (Cloudflare Turnstile or Google reCAPTCHA v3),
   verified server-side.
 - **Minimum fill time:** `forms.js` fetches a signed timestamp token
-  (`GET /_lou/submit.php?token=<form>`) when the visitor first touches the
+  (`GET /_lou/submit?token=<form>`) when the visitor first touches the
   form. Submissions that arrive too fast, or with a forged or foreign token,
   get a fake success. Visitors without JS send no token and are still
   accepted, unless the form sets `'require_token' => true`.

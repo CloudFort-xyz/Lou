@@ -21,6 +21,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   on the Site details page or by clicking it in the editor. A new file is used in every language,
   and the description is per language.
 
+### Changed
+
+- **Form addresses without `.php`.** Forms and newsletter sign-ups now post to `/<endpoint folder>/submit`,
+  and the endpoint responses no longer send PHP's `X-Powered-By` header, so the public site doesn't show
+  what it runs on. The endpoint folder's `.htaccess` rewrites the new address; the old `submit.php`
+  address keeps working. On nginx, add the rewrite shown in `docs/SPEC.md` (section 7).
+
 ## 0.3.0
 
 ### New

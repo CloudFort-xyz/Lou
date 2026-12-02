@@ -239,7 +239,7 @@ final class View
     /** Attributes for the <form> tag: method, action and data hooks for forms.js. */
     public function formAttrs(string $formId): string
     {
-        $attrs = ' method="post" action="' . Html::escape($this->site->app->endpoint('submit.php')) . '" data-form';
+        $attrs = ' method="post" action="' . Html::escape($this->site->app->endpoint('submit')) . '" data-form';
         $type = $this->site->app->config['forms'][$formId]['captcha'] ?? null;
         if ($type === 'recaptcha') {
             $attrs .= ' data-recaptcha="' . Html::escape((string) Arr::get($this->site->app->config, 'captcha.recaptcha.site_key', '')) . '"';
