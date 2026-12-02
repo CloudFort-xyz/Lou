@@ -47,6 +47,7 @@ return [
         ['route' => 'redirects', 'label' => $t->plain('Redirects'), 'match' => ['redirects-import']],
         ['route' => 'code', 'label' => $t->plain('Custom code')],
         ['route' => 'security', 'label' => $t->plain('Security')],
+        ['route' => 'mcp', 'label' => $t->plain('MCP')],
         ['route' => 'spam-protection', 'label' => $t->plain('Spam protection')],
     ]],
     '-',

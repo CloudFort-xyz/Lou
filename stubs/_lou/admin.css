@@ -25,6 +25,15 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .topbar-spacer{flex:1}
 .topbar-role{font-size:11px;padding:0 .4rem;border-radius:1rem;background:var(--side-hover);color:var(--side-ink)}
 .topbar-btn{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.topbar-mcp{display:flex;align-items:center;color:var(--side-ink)}
+.topbar-mcp form{display:flex}
+.topbar-mcp .dot{width:.5rem;height:.5rem;border-radius:50%;background:#8a93a3;flex:none}
+.topbar-mcp.is-on{color:#75e0a7}.topbar-mcp.is-on .dot{background:#32d583;box-shadow:0 0 0 3px rgba(50,213,131,.25)}
+.topbar-mcp-label{display:flex;align-items:center;gap:.35rem;padding:0 .65rem}
+.topbar .topbar-mcp-off{color:#e6e9ef;text-decoration:underline;text-underline-offset:2px;padding-left:.2rem}
+.mcp-status{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;margin:1rem 0}
+.mcp-status .big{font-size:1.05rem}.mcp-status .dot{display:inline-block;width:.65rem;height:.65rem;border-radius:50%;background:#8a93a3;margin-right:.4rem}
+.mcp-status.is-on .dot{background:#12b76a;box-shadow:0 0 0 3px rgba(18,183,106,.2)}
 .topbar-toggle{display:none;font:inherit;color:inherit;background:none;border:0;cursor:pointer;height:var(--top-h);padding:0 .6rem}
 
 /* side menu */

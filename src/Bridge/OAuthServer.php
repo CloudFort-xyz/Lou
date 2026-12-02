@@ -28,6 +28,8 @@ use Lou\LouException;
  * The web root's .htaccess rewrites /.well-known/oauth-authorization-server (and friends) here, so clients
  * that only look at the standard addresses find it. Everything answers CORS requests from any origin:
  * nothing here uses cookies, and browser-based MCP clients (the MCP Inspector) need it.
+ *
+ * While MCP or signing in is switched off (Settings → MCP), every address here answers with the site's 404 page.
  */
 final class OAuthServer
 {
@@ -79,6 +81,11 @@ final class OAuthServer
 
     public function handle(Request $req): Response
     {
+        $mcp = (new McpSwitch($this->app, $this->db, $this->now))->state();
+        if (!$mcp['enabled'] || !$mcp['oauth']) {
+            // the bridge or signing in is switched off (Settings → MCP): no OAuth server here, as far as anyone can tell
+            return McpSwitch::notFound($this->app);
+        }
         $q = self::normalizeQuery($req->query);
         if ($req->method === 'OPTIONS') {
             return $this->cors(new Response(204));
