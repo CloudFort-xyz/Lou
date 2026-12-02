@@ -409,6 +409,8 @@ test('installer: needs the setup key, builds the site, creates the admin last an
     check(is_file("$root/site/config.php") && is_file("$root/public/index.html") && is_file("$root/public/_app/admin.php"), 'site seeded and built');
     check(Fs::readJson("$root/var/settings.json")['endpoint_dir'] === '_app' && $r['endpoint'] === '/_app' && !is_dir("$root/public/_lou"),
         'new installs put the endpoints in a neutral folder');
+    $slug = (string) (Fs::readJson("$root/var/settings.json")['admin_slug'] ?? '');
+    check(App::validAdminSlug($slug) && $r['admin'] === "/_app/$slug", 'new installs get a secret admin address');
     check(!is_file("$root/public/install.php"), 'the build replaced the installer');
     check(glob("$root/var/builds/before-*") === [], 'the installer is not kept as a build to roll back to');
     check((new Users("$root/var/users.json"))->verify('bence', 'jelszo-12345') === 'admin', 'admin created');
@@ -532,7 +534,10 @@ test('installer web page: cookie-bound form, strict CSP, no script; locked after
     check($bad->status === 422 && !str_contains($bad->body, 'jelszo-12345'), 'errors shown, passwords not echoed');
     $ok = $app->handle(new Request('POST', [], $post, ['host' => 'pelda.hu', 'cookie' => "a=b; lou_install=$token", 'origin' => 'https://pelda.hu']));
     check($ok->status === 200 && str_contains($ok->body, 'Open the admin'), 'installed: ' . strip_tags($ok->body));
-    check($app->handle(new Request('GET', [], [], ['host' => 'pelda.hu']))->status === 404, 'locked afterwards');
+    $slug = (string) Fs::readJson("$root/var/settings.json")['admin_slug'];
+    contains($ok->body, "https://www.pelda.hu/_app/$slug", 'the secret admin address is shown to bookmark');
+    $locked = $app->handle(new Request('GET', [], [], ['host' => 'pelda.hu']));
+    check($locked->status === 404 && !str_contains($locked->body, $slug) && !str_contains($locked->body, 'admin.php'), 'locked afterwards, without saying where the admin is');
 });
 
 // ------------------------------------------------------------------------- site design from a zip

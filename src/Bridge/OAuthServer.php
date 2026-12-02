@@ -13,12 +13,14 @@ use Lou\Http\Response;
 use Lou\LouException;
 
 /**
- * /<endpoint_dir>/oauth.php: the machine side of Lou's OAuth server (see OAuth). The person-facing consent
- * screen is in the admin (admin.php?r=authorize), so it uses the admin's login, two-step login included.
+ * /<endpoint_dir>/oauth.php: the machine side of Lou's OAuth server (see OAuth). The person-facing login and
+ * consent screens are the admin's (two-step login included), shown here at oauth.php?r=… so the admin's secret
+ * address stays secret (AdminApp's OAuth flow mode).
  *
  *   GET  oauth.php?well-known=oauth-authorization-server   RFC 8414 metadata (also served for openid-configuration)
  *   GET  oauth.php?well-known=oauth-protected-resource     RFC 9728 metadata of the MCP endpoint
- *   GET  oauth.php?authorize&…                             forwards to the admin's consent screen
+ *   GET  oauth.php?authorize&…                             forwards to the consent screen (oauth.php?r=authorize&…)
+ *   GET|POST oauth.php?r=login|login-code|authorize        the admin's login and consent screens
  *   POST oauth.php?register                                RFC 7591 dynamic client registration
  *   POST oauth.php?token                                   authorization_code and refresh_token grants
  *   POST oauth.php?revoke                                  RFC 7009
@@ -41,6 +43,10 @@ final class OAuthServer
 
     public static function run(string $root): void
     {
+        if (isset($_GET['r'])) {
+            \Lou\Admin\Endpoint::run($root, true);
+            return;
+        }
         try {
             $app = new App($root);
             (new self($app, new Database($app->databaseFile())))->handle(Request::fromGlobals())->send();
@@ -87,8 +93,9 @@ final class OAuthServer
         }
         if ($req->method === 'GET' && array_key_exists('authorize', $q)) {
             unset($q['authorize'], $q['r']);
-            // to the admin's own address when it has one (Admin → Security): the consent screen is part of the admin
-            return new Response(302, '', ['Location' => (new AdminAccess($this->app))->origin() . $this->app->endpoint('admin.php') . '?' . http_build_query(['r' => 'authorize'] + $q, '', '&', PHP_QUERY_RFC3986)]);
+            // oauth.php shows the admin's login and consent screens itself (the admin's secret address stays secret), on the
+            // admin's own address when it has one (Admin → Security)
+            return new Response(302, '', ['Location' => (new AdminAccess($this->app))->origin() . $this->app->endpoint('oauth.php') . '?' . http_build_query(['r' => 'authorize'] + $q, '', '&', PHP_QUERY_RFC3986)]);
         }
         if ($req->method !== 'POST') {
             return $this->cors(Response::json(405, ['error' => 'invalid_request', 'error_description' => 'Use POST']));

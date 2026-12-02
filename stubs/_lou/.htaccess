@@ -2,12 +2,6 @@
 <FilesMatch "^[a-z\-]+\.php$">
     Require all granted
 </FilesMatch>
-# Forms post to <folder>/submit, without .php, so built pages don't show what runs the site.
-# submit.php keeps answering too, for pages and templates that still name it.
-<IfModule mod_rewrite.c>
-    RewriteEngine On
-    RewriteRule ^submit$ submit.php [L,QSA]
-</IfModule>
 <IfModule mod_headers.c>
     Header always set Cache-Control "no-store"
     Header always set X-Robots-Tag "noindex, nofollow"
@@ -15,9 +9,23 @@
     # admin only. This one also allows the login captcha services; admin.php sends its own stricter
     # policy on every other page, and browsers enforce both. Keep in sync with
     # Lou\Admin\AdminApp::CSP_CAPTCHA (a test checks this).
-    <Files "admin.php">
+    # oauth.php shows the same login (with its captcha) to assistants' sign-ins, so it gets the same policy.
+    <FilesMatch "^(admin|oauth)\.php$">
         Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; frame-src 'self' https://challenges.cloudflare.com https://www.google.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
-    </Files>
+    </FilesMatch>
+</IfModule>
+<IfModule mod_rewrite.c>
+    # Forms post to <folder>/submit, without .php, so built pages don't show what runs the site.
+    # submit.php keeps answering too, for pages and templates that still name it.
+    RewriteEngine On
+    RewriteRule ^submit$ submit.php [L,QSA]
+    # The folder itself shows the site's 404 page, not the web server's "Forbidden"
+    RewriteRule ^$ - [R=404,L]
+    # The admin's secret address. Any name of that shape goes to admin.php, which answers with the site's 404 page
+    # unless it is the right one (the name is checked in PHP, so changing it needs no rebuild).
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^[a-z0-9][a-z0-9_-]{11,63}/?$ admin.php [L]
 </IfModule>
 # PHP-FPM/CGI setups drop the Authorization header unless it is passed on (needed by mcp.php).
 SetEnvIf Authorization "(.+)" HTTP_AUTHORIZATION=$1

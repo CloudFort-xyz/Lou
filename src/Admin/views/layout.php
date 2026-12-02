@@ -24,6 +24,8 @@ $icons = [
 $menu = Lou\Admin\Menu::build(require __DIR__ . '/_menu.php', (string) ($role ?? ''), $requestQuery ?? ['r' => $route]);
 $svg = static fn (string $name): string => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $icons[$name] . '</svg>';
 $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
+// the admin's frame (menu, notices) for signed-in people; oauth.php's sign-in screens show none of it
+$shell = !empty($user) && empty($flow);
 ?>
 <!doctype html>
 <html lang="<?= $e($uiLang) ?>"<?php if (!empty($theme)): ?> data-theme="<?= $e($theme) ?>"<?php endif ?>>
@@ -35,8 +37,8 @@ $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
 <title><?= $e($title) ?> · <?= $e($siteName) ?> · Lou</title>
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
 </head>
-<body class="<?= $user ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>"<?= !empty($updateCheckDue) ? ' data-update-check' : '' ?><?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
-<?php if ($user): ?>
+<body class="<?= $shell ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>"<?= !empty($updateCheckDue) ? ' data-update-check' : '' ?><?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
+<?php if ($shell): ?>
 <header class="topbar">
   <button class="topbar-toggle" type="button" id="menu-toggle" aria-controls="sidebar" aria-expanded="false"><?= $svg('menu') ?><span class="sr"><?= $t('Menu') ?></span></button>
   <a class="topbar-brand" href="<?= $self ?>?r=dashboard" title="<?= $t('Dashboard') ?>">Lou</a>
@@ -68,12 +70,12 @@ $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
   </ul>
 </nav>
 <?php endif ?>
-<main class="<?= $user ? 'content' : 'wrap' ?>">
-<?php if (!empty($user) && !empty($baseUrlMissing) && $route !== 'settings'): ?>
+<main class="<?= $shell ? 'content' : 'wrap' ?>">
+<?php if ($shell && !empty($baseUrlMissing) && $route !== 'settings'): ?>
   <div class="notice notice-error"><strong><?= $t('The site address is not set.') ?></strong> <?= $t('The sitemap, search engine links and the bridge URL need it.') ?>
     <?php if ($role === 'admin'): ?><a href="<?= $self ?>?r=settings"><?= $t('Set it in Settings') ?></a>.<?php else: ?><?= $t('Ask an admin to set it under Settings.') ?><?php endif ?></div>
 <?php endif ?>
-<?php if (!empty($user) && !empty($needsRebuild) && !in_array($route, ['rebuild', 'updates'], true)): ?>
+<?php if ($shell && !empty($needsRebuild) && !in_array($route, ['rebuild', 'updates'], true)): ?>
   <div class="notice notice-warn"><strong><?= $t('Lou was updated to {version}.', ['version' => $louVersion]) ?></strong> <?= $t('Rebuild the site once so it uses the new version.') ?>
     <?php if ($role === 'admin'): ?><form method="post" action="<?= $self ?>?r=rebuild" class="inline"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><button class="btn" type="submit"><?= $t('Rebuild now') ?></button></form>
     <?php else: ?><?= $t('Ask an admin to rebuild it under Updates.') ?><?php endif ?></div>
