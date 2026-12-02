@@ -32,6 +32,9 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .topbar-maint.is-on .switch{background:#f97066}
 .topbar-maint.is-on .switch::after{left:.85rem;background:#fff}
 .maint-state{margin-top:1rem}
+.topbar-mcp{white-space:nowrap}
+/* phones: the red switch alone says it (its title and the page say more), so the bar keeps room */
+@media (max-width:30rem){.topbar-maint .maint-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 .topbar-role{font-size:11px;padding:0 .4rem;border-radius:1rem;background:var(--side-hover);color:var(--side-ink)}
 .topbar-btn{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .topbar-mcp{display:flex;align-items:center;color:var(--side-ink)}

@@ -50,9 +50,9 @@ $shell = !empty($user) && empty($flow);
   <?php if (!empty($maintenance)): ?>
     <?php $maintTitle = $t('The site is down for visitors: they see the maintenance page.') ?>
     <?php if ($role === 'admin'): ?>
-      <a class="topbar-maint is-on" href="<?= $self ?>?r=maintenance" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><?= $t('Maintenance on') ?></a>
+      <a class="topbar-maint is-on" href="<?= $self ?>?r=maintenance" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><span class="maint-label"><?= $t('Maintenance on') ?></span></a>
     <?php else: ?>
-      <span class="topbar-maint is-on" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><?= $t('Maintenance on') ?></span>
+      <span class="topbar-maint is-on" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><span class="maint-label"><?= $t('Maintenance on') ?></span></span>
     <?php endif ?>
   <?php elseif ($role === 'admin'): ?>
     <a class="topbar-maint hide-sm" href="<?= $self ?>?r=maintenance" title="<?= $t('Take the site down for visitors for a while') ?>"><span class="switch" aria-hidden="true"></span><?= $t('Maintenance') ?></a>
