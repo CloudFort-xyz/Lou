@@ -186,6 +186,48 @@ test('admin: profile switches the whole admin to Hungarian for that user only', 
         && !str_contains(json_encode(Fs::readJson($app->varDir . '/users.json')['kliens']), 'Mars'), 'unknown time zones are refused');
 });
 
+test('admin: dark mode follows the device until the user picks Light or Dark on Profile', function () {
+    [$admin, $session, $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $page = $admin->handle(admin_req('GET', 'profile', [], $html))->body;
+    contains($page, '<html lang="en">', 'no theme attribute: admin.css follows prefers-color-scheme');
+    contains($page, '<meta name="color-scheme" content="light dark">');
+    contains($page, '<option value="" selected>Same as this device</option>');
+
+    check($admin->handle(admin_req('POST', 'profile', ['theme' => 'dark'], $html))->status === 303, 'saved');
+    check(Fs::readJson($app->varDir . '/users.json')['bence']['prefs'] === ['theme' => 'dark'], 'stored');
+    foreach (['dashboard', 'review', 'edit', 'profile'] as $route) {
+        $body = $admin->handle(admin_req('GET', $route, [], $html))->body;
+        contains($body, '<html lang="en" data-theme="dark">', "$route is drawn dark from the first paint");
+        contains($body, '<meta name="color-scheme" content="dark">', $route);
+    }
+    contains($admin->handle(admin_req('GET', 'profile', [], $html))->body, '<option value="dark" selected>Dark</option>');
+
+    $admin->handle(admin_req('POST', 'profile', ['theme' => 'light'], $html));
+    contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, '<html lang="en" data-theme="light">', 'light overrides a dark device');
+
+    // only this user is affected, and unknown values fall back to the device setting
+    $session->set('user', 'kliens');
+    $session->set('role', 'editor');
+    contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, '<html lang="en">');
+    $admin->handle(admin_req('POST', 'profile', ['theme' => 'neon"><script>'], $html));
+    check(!isset(Fs::readJson($app->varDir . '/users.json')['kliens']['prefs']['theme']), 'unknown theme not stored');
+    check(Prefs::fromArray(['theme' => 'sepia'])->theme === '' && Prefs::fromArray(['theme' => 'dark'])->theme === 'dark', 'fromArray');
+});
+
+test('admin css: the dark palette redefines every light colour token, for the device setting and the explicit choice', function () {
+    $css = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.css');
+    preg_match('/^:root\{(.*?)\}/ms', $css, $light);
+    preg_match('/:root:not\(\[data-theme=light\]\)\{(.*?)\}\}/s', $css, $device);
+    preg_match('/:root\[data-theme=dark\]\{(.*?)\}/s', $css, $chosen);
+    check(isset($light[1], $device[1], $chosen[1]), 'three palette blocks');
+    $names = static fn (string $block): array => preg_match_all('/(--[a-z-]+):\s*#/', $block, $m) ? $m[1] : [];
+    $colours = $names($light[1]);
+    check(count($colours) > 30, 'light palette found');
+    check($names($device[1]) === $colours, 'device-dark block lists the same colour tokens: ' . implode(' ', array_diff($colours, $names($device[1]))));
+    check(trim($device[1]) === trim($chosen[1]), 'both dark blocks are identical');
+});
+
 test('admin: login opens the start page, and the login page follows the site or browser language', function () {
     [$admin, $session, $app] = admin_setup(loggedIn: false);
     (new Users($app->varDir . '/users.json'))->setPrefs('bence', new Prefs(startPage: 'pages'));

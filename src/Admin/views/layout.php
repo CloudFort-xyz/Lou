@@ -26,11 +26,12 @@ $svg = static fn (string $name): string => '<svg class="ico" viewBox="0 0 24 24"
 $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
 ?>
 <!doctype html>
-<html lang="<?= $e($uiLang) ?>">
+<html lang="<?= $e($uiLang) ?>"<?php if (!empty($theme)): ?> data-theme="<?= $e($theme) ?>"<?php endif ?>>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="<?= $e(!empty($theme) ? $theme : 'light dark') ?>">
 <title><?= $e($title) ?> · <?= $e($siteName) ?> · Lou</title>
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
 </head>
