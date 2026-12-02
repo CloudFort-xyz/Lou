@@ -88,28 +88,49 @@
   });
 
   // Accordions: "Expand all / Collapse all" for a group of <details>, and open the one a #link points at.
+  // data-fold-items limits the button to some of them (the folding sections of a settings page, not the
+  // "Technical details" inside them).
+  function foldItems(b) {
+    var box = document.querySelector(b.dataset.foldAll);
+    return box ? box.querySelectorAll(b.dataset.foldItems ? 'details' + b.dataset.foldItems : 'details') : [];
+  }
   function syncFoldButtons() {
     document.querySelectorAll('[data-fold-all]').forEach(function (b) {
-      var box = document.querySelector(b.dataset.foldAll);
-      if (!box) return;
-      var closed = box.querySelectorAll('details:not([open])').length;
+      var items = foldItems(b);
+      var closed = Array.prototype.filter.call(items, function (d) { return !d.open; }).length;
       b.textContent = closed ? t('Expand all') : t('Collapse all');
+      b.hidden = !items.length;
     });
   }
   document.querySelectorAll('[data-fold-all]').forEach(function (b) {
     b.addEventListener('click', function () {
-      var box = document.querySelector(b.dataset.foldAll);
-      if (!box) return;
-      var open = box.querySelectorAll('details:not([open])').length > 0;
-      box.querySelectorAll('details').forEach(function (d) { d.open = open; });
+      var items = foldItems(b);
+      var open = Array.prototype.some.call(items, function (d) { return !d.open; });
+      items.forEach(function (d) { d.open = open; });
       syncFoldButtons();
     });
   });
-  document.addEventListener('toggle', syncFoldButtons, true); // toggle doesn't bubble, so listen while capturing
+  // Folding settings sections (Lou\Admin\FoldCard) stay as they were left on each page, in this browser only.
+  var foldKey = 'lou.folds.' + (new URLSearchParams(location.search).get('r') || 'dashboard');
+  var foldState = {};
+  try { foldState = JSON.parse(localStorage.getItem(foldKey) || '{}') || {}; } catch (e) { /* storage blocked */ }
+  document.querySelectorAll('details.fold-card[id]').forEach(function (d) {
+    if (typeof foldState[d.id] === 'boolean') d.open = foldState[d.id];
+  });
+  document.addEventListener('toggle', function (e) {
+    syncFoldButtons();
+    var d = e.target;
+    if (!d.classList || !d.classList.contains('fold-card') || !d.id) return;
+    // only what differs from the page's own default is kept, so a section the page opens by itself still does
+    if (d.open === d.hasAttribute('data-open')) delete foldState[d.id]; else foldState[d.id] = d.open;
+    try { localStorage.setItem(foldKey, JSON.stringify(foldState)); } catch (err) { /* storage blocked */ }
+  }, true); // toggle doesn't bubble, so listen while capturing
   syncFoldButtons();
   function openHash() {
     var target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
-    for (var el = target; el; el = el.parentElement) if (el.tagName === 'DETAILS') el.open = true;
+    var opened = false;
+    for (var el = target; el; el = el.parentElement) if (el.tagName === 'DETAILS' && !el.open) { el.open = true; opened = true; }
+    if (opened) target.scrollIntoView({ block: 'start' });
   }
   window.addEventListener('hashchange', openHash);
   openHash();

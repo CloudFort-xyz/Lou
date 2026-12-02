@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+use Lou\Admin\AdminApp;
+use Lou\Admin\FoldCard;
+use Lou\App;
+use Lou\Support\Fs;
+
+test('fold cards: a native <details> with title, badge and summary; bad ids and badge kinds are refused', function () {
+    $html = FoldCard::open('csp', 'Policy', 'What may load', ['Strict', 'ok']) . '<p>body</p>' . FoldCard::close();
+    contains($html, '<details class="widget settings-section fold-card" id="csp">');
+    contains($html, '<summary><span class="fold-card-head"><h2>Policy</h2> <span class="badge">Strict</span></span><span class="fold-card-sum">What may load</span></summary>');
+    check(str_ends_with($html, '<div class="fold-card-body"><p>body</p></div></details>'), $html);
+    contains(FoldCard::open('x', 'T', '', ['Off', 'err'], true), 'id="x" open data-open>', 'starts open, and admin.js knows that is the default');
+    check(!str_contains(FoldCard::open('x', 'T'), 'fold-card-sum') && !str_contains(FoldCard::open('x', 'T'), 'badge'), 'summary and badge are optional');
+    foreach ([fn () => FoldCard::open('a"b', 'T'), fn () => FoldCard::open('a', 'T', '', ['x', 'pink'])] as $bad) {
+        try {
+            $bad();
+            check(false, 'refused');
+        } catch (InvalidArgumentException) {
+        }
+    }
+});
+
+test('security page: folding sections with a status each, and one Admin address section for the secret address, own address and Cloudflare Access', function () {
+    [$admin, $session, $app, $db] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $body = $admin->handle(admin_req('GET', 'security', [], $html))->body;
+    foreach (['admin-address', 'login-protection', 'two-step-policy', 'csp'] as $id) {
+        contains($body, 'class="widget settings-section fold-card" id="' . $id . '"', $id);
+    }
+    check(substr_count($body, 'fold-card" id=') === 4, 'four sections');
+    check(!str_contains($body, 'Secret login address'), 'the two address sections are one');
+    check(strpos($body, '?r=admin-url') > strpos($body, 'id="admin-address"') && strpos($body, '?r=admin-access') < strpos($body, 'id="login-protection"'), 'both address forms are in it');
+    contains($body, '<span class="badge badge-warn">Easy to guess</span>');
+    contains($body, '<span class="badge">Strict</span>');
+    contains($body, '<span class="badge badge-muted">Optional</span>');
+    contains($body, 'data-fold-all=".fold-cards"', 'expand all');
+    contains($body, 'id="admin-url" readonly', 'the address with a copy button');
+
+    Fs::writeJson($app->varDir . '/settings.json', ['admin_slug' => 'a-long-secret-2026', 'csp' => 'off']);
+    $fresh = new AdminApp(new App($app->root), $db, $session);
+    $r = $fresh->handle(path_req('GET', '/_lou/a-long-secret-2026', ['r' => 'security'], [], 'text/html'));
+    contains($r->body, '<span class="badge">Protected</span>');
+    contains($r->body, 'Secret address</span>', 'the summary says how');
+    contains($r->body, '<span class="badge badge-err">Off</span>');
+});
+
+test('settings pages: MCP, spam protection and general settings fold their sections too', function () {
+    [$admin] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $mcp = $admin->handle(admin_req('GET', 'mcp', [], $html))->body;
+    contains($mcp, 'id="status" open data-open>', 'MCP status starts open');
+    contains($mcp, '<span class="badge badge-muted">Off</span>');
+    contains($mcp, 'id="options">');
+    $spam = $admin->handle(admin_req('GET', 'spam-protection', [], $html))->body;
+    contains($spam, 'fold-card" id="forms"');
+    contains($spam, 'fold-card" id="keys"');
+    contains($spam, 'Cloudflare Turnstile: Not set up');
+    $settings = $admin->handle(admin_req('GET', 'settings', [], $html))->body;
+    foreach (['site-address', 'admin-language', 'endpoint-dir'] as $id) {
+        contains($settings, 'fold-card" id="' . $id . '"', $id);
+    }
+});

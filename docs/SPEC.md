@@ -793,6 +793,9 @@ expiry).
   it, because editors can connect assistants and publish their work.
   Previews leave the code out, and the editor, Review and the Custom code
   page say so whenever there is custom code.
+- **Long settings pages** (Security, MCP, Spam protection, General) fold each section into a card
+  (`Lou\Admin\FoldCard`: native `<details>` with title, status badge and a one-line summary; admin.js
+  opens the one a #link names and remembers open cards per page in `localStorage`).
 - **Security** (admins only): the live site's CSP mode, a server setting
   (`csp` in `var/settings.json`, never from `site/config.php`): `strict`
   (default, the header from `stubs/.htaccess` plus what the custom code

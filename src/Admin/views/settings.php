@@ -1,12 +1,15 @@
 <?php
 /** @var callable $e */
+use Lou\Admin\FoldCard;
+
 $value = $configured ? $current : ($suggested ?: $current);
 $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
 ?>
-<div class="page-head"><h1><?= $t('Settings') ?></h1></div>
+<div class="page-head"><h1><?= $t('Settings') ?></h1><?php require __DIR__ . '/_fold-all.php' ?></div>
 
-<section class="widget settings-section">
-  <h2><?= $t('Site address') ?></h2>
+<div class="fold-cards">
+<?= FoldCard::open('site-address', $t('Site address'), $configured ? $e($current) : $t('The site address is not set yet.'),
+    $configured ? null : [$t('Not set'), 'err'], $saved || !$configured) ?>
   <?php if ($saved): ?><div class="alert alert-ok"><?= $t('Saved. The live site was rebuilt with the new address.') ?></div><?php endif ?>
   <?php if (!$configured): ?>
     <div class="alert alert-error"><strong><?= $t('The site address is not set yet.') ?></strong><?= $current !== '' ? ' ' . $t('It is still the example, <code>{url}</code>.', ['url' => $current]) : '' ?> <?= $t('Until it is, the sitemap and search engine links are wrong.') ?></div>
@@ -22,10 +25,10 @@ $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
     </details>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save address') ?></button></p>
   </form>
-</section>
+<?= FoldCard::close() ?>
 
-<section class="widget settings-section" id="admin-language">
-  <h2><?= $t('Admin language') ?></h2>
+<?= FoldCard::open('admin-language', $t('Admin language'),
+    $adminLanguage === '' ? $t('Follow each browser\'s language') : $e(Lou\Admin\I18n::LANGUAGES[$adminLanguage] ?? $adminLanguage), null, $adminLanguageSaved) ?>
   <?php if ($adminLanguageSaved): ?><div class="alert alert-ok"><?= $t('Saved.') ?></div><?php endif ?>
   <form method="post" action="<?= $self ?>?r=admin-language" class="stack">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -38,10 +41,9 @@ $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
     <p class="muted"><?= $t('Used on the login page and for users who have not picked a language in their profile. Each user can choose their own under Profile.') ?></p>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save language') ?></button></p>
   </form>
-</section>
+<?= FoldCard::close() ?>
 
-<section class="widget settings-section" id="endpoint-dir">
-  <h2><?= $t('Admin folder') ?></h2>
+<?= FoldCard::open('endpoint-dir', $t('Admin folder'), '<code>' . $e($endpoint . '/') . '</code>', null, $endpointSaved) ?>
   <?php if ($endpointSaved): ?><div class="alert alert-ok"><?= $t('Moved. Update your bookmark and the address in your AI assistants.') ?></div><?php endif ?>
   <p class="muted"><?= $t('The admin, the contact forms and the AI assistant connection live in this folder of the site: <code>{path}</code>.', ['path' => $endpoint . '/']) ?></p>
   <details class="fold fold-small"<?= $endpointDir === 'lou' || $endpointDir === '_lou' ? ' open' : '' ?>><summary><?= $t('Change the folder') ?></summary>
@@ -54,4 +56,5 @@ $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
       <p><button class="btn" type="submit"><?= $t('Move the admin') ?></button></p>
     </form>
   </details>
-</section>
+<?= FoldCard::close() ?>
+</div>
