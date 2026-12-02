@@ -215,7 +215,35 @@ test('admin: dark mode follows the device until the user picks Light or Dark on 
     check(Prefs::fromArray(['theme' => 'sepia'])->theme === '' && Prefs::fromArray(['theme' => 'dark'])->theme === 'dark', 'fromArray');
 });
 
-test('admin css: the dark palette redefines every light colour token, and every text colour meets WCAG AAA (7:1)', function () {
+test('admin: a colour theme from Profile is drawn from the first paint, together with light or dark', function () {
+    [$admin, $session, $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $page = $admin->handle(admin_req('GET', 'profile', [], $html))->body;
+    check(!str_contains($page, 'data-accent='), 'Blue is the default and needs no attribute');
+    contains($page, '<input type="radio" name="accent" value="" checked>');
+    foreach (Prefs::ACCENTS as $accent) {
+        contains($page, '<input type="radio" name="accent" value="' . $accent . '">', "$accent offered");
+    }
+
+    $admin->handle(admin_req('POST', 'profile', ['accent' => 'purple', 'theme' => 'dark'], $html));
+    check(Fs::readJson($app->varDir . '/users.json')['bence']['prefs'] === ['theme' => 'dark', 'accent' => 'purple'], 'stored');
+    foreach (['dashboard', 'review', 'edit', 'profile'] as $route) {
+        contains($admin->handle(admin_req('GET', $route, [], $html))->body, '<html lang="en" data-theme="dark" data-accent="purple">', $route);
+    }
+    contains($admin->handle(admin_req('GET', 'profile', [], $html))->body, '<input type="radio" name="accent" value="purple" checked>');
+
+    $admin->handle(admin_req('POST', 'profile', ['accent' => 'teal'], $html));
+    contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, '<html lang="en" data-accent="teal">', 'with the device setting');
+
+    $session->set('user', 'kliens');
+    $session->set('role', 'editor');
+    check(!str_contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, 'data-accent='), 'other users keep Blue');
+    $admin->handle(admin_req('POST', 'profile', ['accent' => 'pink"><script>'], $html));
+    check(!isset(Fs::readJson($app->varDir . '/users.json')['kliens']['prefs']['accent']), 'unknown theme not stored');
+    check(Prefs::fromArray(['accent' => 'blue'])->accent === '' && Prefs::fromArray(['accent' => 'graphite'])->accent === 'graphite', 'fromArray');
+});
+
+test('admin css: the dark palette redefines every light colour token, and every text colour meets WCAG AAA (7:1) in every colour theme', function () {
     $css = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.css');
     preg_match('/^:root\{(.*?)\}/ms', $css, $light);
     preg_match('/:root:not\(\[data-theme=light\]\)\{(.*?)\}\}/s', $css, $device);
@@ -243,9 +271,24 @@ test('admin css: the dark palette redefines every light colour token, and every 
         'ins-ink' => ['ok-bg'], 'del-ink' => ['err-bg'], 'serp-ink' => ['card'], 'serp-link' => ['card'],
         'side-ink' => ['side', 'side-hover', 'side-sub'], 'brand' => ['bg'],
     ];
-    foreach (['light' => $light[1], 'dark' => $chosen[1]] as $name => $block) {
-        preg_match_all('/--([a-z-]+):#([0-9a-f]{3,6})\b/', $block, $m);
-        $tok = array_combine($m[1], $m[2]) + ['white' => 'fff'];
+    $tokens = static fn (string $block): array => preg_match_all('/--([a-z-]+):#([0-9a-f]{3,6})\b/', $block, $m) ? array_combine($m[1], $m[2]) : [];
+    $palettes = ['blue light' => $tokens($light[1]), 'blue dark' => $tokens($chosen[1])];
+    // every colour theme overrides the same tokens in light and dark, its two dark blocks match, and each mix is checked below
+    foreach (Prefs::ACCENTS as $accent) {
+        $q = preg_quote($accent, '/');
+        preg_match('/^:root\[data-accent=' . $q . '\]\{(.*?)\}/ms', $css, $l);
+        preg_match('/:root\[data-accent=' . $q . '\]:not\(\[data-theme=light\]\)\{(.*?)\}\}/s', $css, $dd);
+        preg_match('/:root\[data-accent=' . $q . '\]\[data-theme=dark\]\{(.*?)\}/s', $css, $dc);
+        check(isset($l[1], $dd[1], $dc[1]), "$accent has a light block and two dark blocks");
+        check(trim($dd[1]) === trim($dc[1]), "$accent: both dark blocks are identical");
+        check(array_keys($tokens($l[1])) === array_keys($tokens($dc[1])), "$accent: light and dark override the same tokens");
+        check(array_diff_key($tokens($l[1]), $palettes['blue light']) === [], "$accent only overrides existing tokens");
+        $palettes["$accent light"] = $tokens($l[1]) + $palettes['blue light'];
+        $palettes["$accent dark"] = $tokens($dc[1]) + $palettes['blue dark'];
+    }
+    check(count($palettes) === 2 + 2 * count(Prefs::ACCENTS), 'every theme in light and dark');
+    foreach ($palettes as $name => $tok) {
+        $tok += ['white' => 'fff'];
         $low = [];
         foreach ($pairs + ['white' => ['side-active', 'side-hover']] as $fg => $bgs) {
             foreach ($bgs as $bg) {

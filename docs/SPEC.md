@@ -846,7 +846,7 @@ expiry).
   time zone (the browser's, or a fixed IANA zone), date and time format,
   the content language the editor opens in, the page shown after login, the
   appearance (the device's light or dark setting, or always Light or Dark),
-  and a password change. Dark mode is a second palette of the CSS custom
+  a colour theme (Blue, Teal, Purple or Graphite), and a password change. Dark mode is a second palette of the CSS custom
   properties in `admin.css`: it applies under `prefers-color-scheme: dark`
   unless `<html data-theme="light">`, and always under `data-theme="dark"`.
   The server writes `data-theme` and a matching `<meta name="color-scheme">`
@@ -854,7 +854,12 @@ expiry).
   paint without a script. Login, installer and other signed-out pages follow
   the device. The editor's site preview keeps the site's own colours. Both
   palettes keep every text colour at WCAG AAA (7:1) against the backgrounds
-  it is used on; a test checks the pairs. The admin's language is the user's choice, else
+  it is used on; a test checks the pairs. A colour theme other than
+  Blue is written as `<html data-accent="teal">` and overrides only the accent
+  family (links, buttons, focus, hover rows) and the side menu and top bar,
+  with one block for light and the same dark block twice, like the base
+  palette. Every theme is tested at 7:1 in light and dark; Profile previews a
+  theme as soon as it is picked (admin.js) and keeps it on save. The admin's language is the user's choice, else
   `admin_language` (Settings, or `site/config.php`), else the browser's
   `Accept-Language`, else English; the login page uses the last three.
   Translations are plain PHP arrays in `src/Admin/lang/<code>.php`, keyed by
