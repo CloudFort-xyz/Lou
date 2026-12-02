@@ -15,6 +15,15 @@ text of its GitHub release (`php lou release-notes --version=X`).
   through the site link in the top bar; previews, forms and the admin keep working. Apache and
   LiteSpeed need nothing extra; nginx and Caddy need a one-time snippet shown in the admin. Also
   `php lou maintenance on|off [--minutes=N]`.
+- **Dark mode for the admin.** The admin, editor sidebar, Review, login, installer and the assistant
+  consent screen have a dark version. It follows the device's light or dark setting, and each user can
+  pick Light or Dark instead under Profile → Appearance. The choice is applied by the server, so
+  pages don't flash light first. The site preview in the editor keeps the site's own colours.
+- **Colour themes for the admin.** Profile → Preferences has a colour theme: Blue (as before), Teal,
+  Purple or Graphite. It changes buttons, links and the side menu, works with light and dark, and is
+  only seen by that user. Every theme keeps text at WCAG AAA (7:1) in both light and dark.
+- **Stronger contrast.** All admin text now meets WCAG AAA (at least 7:1) in both light and dark, so
+  grey hints, links and status colours are a little darker in light mode. A test keeps it that way.
 - **Error pages in the site's design.** Every live build writes 403, 404, 500 and 503 pages in each
   language, and `.htaccess` points `ErrorDocument` at them, so visitors no longer see the web server's
   bare "Forbidden" page. 404 stays the editable not-found page; the others use the site's

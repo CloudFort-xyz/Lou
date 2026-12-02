@@ -52,13 +52,32 @@ $sampleAt = (new DateTimeImmutable('@' . $sample))->setTimezone(new DateTimeZone
         </select>
       </label>
     </div>
-    <label><?= $t('After logging in, open') ?>
-      <select name="start_page">
-        <option value=""<?= $sel($prefs->startPage, '') ?>><?= $t('Dashboard') ?></option>
-        <option value="pages"<?= $sel($prefs->startPage, 'pages') ?>><?= $t('Pages') ?></option>
-        <option value="review"<?= $sel($prefs->startPage, 'review') ?>><?= $t('Review') ?></option>
-      </select>
-    </label>
+    <div class="cols">
+      <label><?= $t('After logging in, open') ?>
+        <select name="start_page">
+          <option value=""<?= $sel($prefs->startPage, '') ?>><?= $t('Dashboard') ?></option>
+          <option value="pages"<?= $sel($prefs->startPage, 'pages') ?>><?= $t('Pages') ?></option>
+          <option value="review"<?= $sel($prefs->startPage, 'review') ?>><?= $t('Review') ?></option>
+        </select>
+      </label>
+      <label><?= $t('Appearance') ?>
+        <select name="theme">
+          <option value=""<?= $sel($prefs->theme, '') ?>><?= $t('Same as this device') ?></option>
+          <option value="light"<?= $sel($prefs->theme, 'light') ?>><?= $t('Light') ?></option>
+          <option value="dark"<?= $sel($prefs->theme, 'dark') ?>><?= $t('Dark') ?></option>
+        </select>
+      </label>
+    </div>
+    <p class="muted"><?= $t('With the device setting, the admin turns dark when your computer or phone is in dark mode. The site preview in the editor keeps the site\'s own colours.') ?></p>
+    <fieldset class="plain accent-picker">
+      <legend><?= $t('Colour theme') ?></legend>
+      <div class="swatches">
+        <?php foreach (['' => $t('Blue'), 'teal' => $t('Teal'), 'purple' => $t('Purple'), 'graphite' => $t('Graphite')] as $key => $label): ?>
+        <label class="swatch swatch-<?= $e($key === '' ? 'blue' : $key) ?>"><input type="radio" name="accent" value="<?= $e($key) ?>"<?= $prefs->accent === $key ? ' checked' : '' ?>><span class="swatch-dots" aria-hidden="true"><i></i><i></i></span><?= $label ?></label>
+        <?php endforeach ?>
+      </div>
+      <small class="muted"><?= $t('Changes the colour of buttons, links and the side menu, in both light and dark. Only you see it.') ?></small>
+    </fieldset>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save preferences') ?></button></p>
   </form>
 </section>

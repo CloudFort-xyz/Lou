@@ -1380,6 +1380,11 @@ return [
     'nginx and Caddy don’t read <code>.htaccess</code>. Add these lines to the server’s configuration once; after that the switch works without a reload. They don’t check the end time: the admin or <code>php lou maintenance</code> (for example from cron) turns it off after that time.' => 'Az nginx és a Caddy nem olvassa a <code>.htaccess</code> fájlt. Egyszer add hozzá ezeket a sorokat a szerver beállításaihoz; utána a kapcsoló újratöltés nélkül működik. A befejezés idejét nem figyelik: azután az admin vagy a <code>php lou maintenance</code> (például cronból) kapcsolja ki.',
     'This site runs on {server}, which doesn’t read <code>.htaccess</code>.' => 'Ez az oldal {server} szerveren fut, amely nem olvassa a <code>.htaccess</code> fájlt.',
     'Maintenance mode only takes the site down after a developer adds a few lines to the server’s configuration once. They are under Technical details below. Without them, visitors keep seeing the site.' => 'A karbantartási mód csak akkor rejti el az oldalt, ha egy fejlesztő egyszer hozzáad néhány sort a szerver beállításaihoz. Ezeket lent, a Technikai részleteknél találod. Nélkülük a látogatók továbbra is látják az oldalt.',
+    'Appearance' => 'Megjelenés',
+    'Same as this device' => 'Az eszköz beállítása szerint',
+    'Light' => 'Világos',
+    'Dark' => 'Sötét',
+    'With the device setting, the admin turns dark when your computer or phone is in dark mode. The site preview in the editor keeps the site\'s own colours.' => 'Az eszköz beállítása szerint az admin sötét lesz, ha a számítógépe vagy telefonja sötét módban van. A szerkesztőben az oldal előnézete megtartja az oldal saját színeit.',
 
     // ------------------------------------------------------------------ Settings → MCP
     '1 hour' => '1 órára',
@@ -1444,4 +1449,10 @@ return [
     'MCP is switched off in .env.php (\'mcp\' => false). Remove that line to turn it on here.' => 'Az MCP a .env.php fájlban ki van kapcsolva (\'mcp\' => false). Töröld azt a sort, ha itt szeretnéd bekapcsolni.',
     'Assistants can\'t connect right now: MCP or signing in is switched off. Turn it on under Settings → MCP, then connect the assistant again.' => 'Az asszisztensek most nem tudnak csatlakozni: az MCP vagy a bejelentkezés ki van kapcsolva. Kapcsold be a Beállítások → MCP oldalon, majd csatlakoztasd újra az asszisztenst.',
     'Assistants can\'t connect right now: MCP or signing in is switched off. Ask an administrator to turn it on.' => 'Az asszisztensek most nem tudnak csatlakozni: az MCP vagy a bejelentkezés ki van kapcsolva. Kérd meg egy adminisztrátort, hogy kapcsolja be.',
+    'Colour theme' => 'Színtéma',
+    'Blue' => 'Kék',
+    'Teal' => 'Kékeszöld',
+    'Purple' => 'Lila',
+    'Graphite' => 'Grafit',
+    'Changes the colour of buttons, links and the side menu, in both light and dark. Only you see it.' => 'A gombok, a linkek és az oldalsó menü színét változtatja meg, világos és sötét módban is. Csak Ön látja.',
 ];

@@ -9,7 +9,7 @@ use Lou\Support\Html;
 /**
  * One admin user's preferences, stored with the user in var/users.json under "prefs".
  * An empty value means "the default": the site's admin language, the browser's time zone,
- * the language's usual date format, the site's default content language.
+ * the language's usual date format, the site's default content language, the device's light or dark setting, the Blue colour theme.
  */
 final class Prefs
 {
@@ -27,12 +27,20 @@ final class Prefs
 
     public const START_PAGES = ['dashboard', 'pages', 'review'];
 
+    /** Admin colour themes. Empty follows the device (prefers-color-scheme in admin.css). */
+    public const THEMES = ['light', 'dark'];
+
+    /** Admin colour themes besides the default Blue (data-accent blocks in admin.css). Each works in light and dark. */
+    public const ACCENTS = ['teal', 'purple', 'graphite'];
+
     public function __construct(
         public readonly string $lang = '',
         public readonly string $timezone = '',
         public readonly string $dateFormat = '',
         public readonly string $editLang = '',
         public readonly string $startPage = '',
+        public readonly string $theme = '',
+        public readonly string $accent = '',
     ) {
     }
 
@@ -46,6 +54,8 @@ final class Prefs
             isset(self::DATE_FORMATS[$s('date_format')]) ? $s('date_format') : '',
             preg_match('/^[a-z]{2,3}(-[a-z0-9]+)?$/', $s('edit_lang')) ? $s('edit_lang') : '',
             in_array($s('start_page'), self::START_PAGES, true) ? $s('start_page') : '',
+            in_array($s('theme'), self::THEMES, true) ? $s('theme') : '',
+            in_array($s('accent'), self::ACCENTS, true) ? $s('accent') : '',
         );
     }
 
@@ -54,7 +64,8 @@ final class Prefs
     {
         return array_filter([
             'lang' => $this->lang, 'timezone' => $this->timezone, 'date_format' => $this->dateFormat,
-            'edit_lang' => $this->editLang, 'start_page' => $this->startPage,
+            'edit_lang' => $this->editLang, 'start_page' => $this->startPage, 'theme' => $this->theme,
+            'accent' => $this->accent,
         ], static fn (string $v): bool => $v !== '');
     }
 
