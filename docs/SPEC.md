@@ -805,7 +805,9 @@ expiry).
   The server writes `data-theme` and a matching `<meta name="color-scheme">`
   for a user's explicit choice, so the page is drawn in it from the first
   paint without a script. Login, installer and other signed-out pages follow
-  the device. The editor's site preview keeps the site's own colours. The admin's language is the user's choice, else
+  the device. The editor's site preview keeps the site's own colours. Both
+  palettes keep every text colour at WCAG AAA (7:1) against the backgrounds
+  it is used on; a test checks the pairs. The admin's language is the user's choice, else
   `admin_language` (Settings, or `site/config.php`), else the browser's
   `Accept-Language`, else English; the login page uses the last three.
   Translations are plain PHP arrays in `src/Admin/lang/<code>.php`, keyed by

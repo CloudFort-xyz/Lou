@@ -1,30 +1,30 @@
 /* Lou admin. Layout: fixed top bar, dark left menu, content on a light grey canvas. No external assets. */
 :root{
   color-scheme:light;
-  --ink:#1d2330;--muted:#646b78;--line:#dcdfe5;--line-soft:#eef0f3;--bg:#f1f2f4;--card:#fff;--accent:#2b59c3;--accent-dark:#21479f;--on-accent:#fff;
-  --ok:#067647;--ok-bg:#ecfdf3;--warn:#b54708;--warn-bg:#fffaeb;--err:#b42318;--err-bg:#fef3f2;--ins-ink:#05603a;--del-ink:#912018;
+  --ink:#1d2330;--muted:#494e58;--line:#dcdfe5;--line-soft:#eef0f3;--bg:#f1f2f4;--card:#fff;--accent:#23499f;--accent-dark:#1a3a82;--on-accent:#fff;
+  --ok:#055b37;--ok-bg:#ecfdf3;--warn:#8b3706;--warn-bg:#fffaeb;--err:#9d1f15;--err-bg:#fef3f2;--ins-ink:#05603a;--del-ink:#912018;
   --field:#fff;--field-line:#b9bfca;--btn-bg:#f6f8fd;--btn-hover:#eaf0fb;--info-line:#d4def5;--stripe:#f8f9fa;--row-hover:#f1f5fd;--chip:#eceef2;--code-bg:#f6f7f9;
   --brand:#1c2230;--serp-ink:#4d5156;--serp-link:#1a0dab;--shade:rgba(0,0,0,.03);--del-strike:rgba(145,32,24,.45);--ins-line:rgba(6,118,71,.35);--backdrop:rgba(16,24,40,.4);
-  --side:#1c2230;--side-hover:#2a3243;--side-ink:#c6ccd8;--side-active:#2b59c3;--side-sub:#151a25;--side-sep:#2f3748;--top:#11151e;
+  --side:#1c2230;--side-hover:#2a3243;--side-ink:#c6ccd8;--side-active:#2852b4;--side-sub:#151a25;--side-sep:#2f3748;--top:#11151e;
   --top-h:2.75rem;--side-w:12.5rem;--radius:.4rem
 }
 /* Dark: follows the device unless the user picked Light or Dark on Profile (data-theme on <html>, set by the server, so there is no flash).
    The two blocks are the same palette: one for the device setting, one for the explicit choice. */
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){
   color-scheme:dark;
-  --ink:#e3e6eb;--muted:#9ba3b1;--line:#343c4b;--line-soft:#2a313d;--bg:#141921;--card:#1c222c;--accent:#86a8f7;--accent-dark:#adc4fa;--on-accent:#0e1628;
-  --ok:#5cd59a;--ok-bg:#12302a;--warn:#fdb34d;--warn-bg:#352612;--err:#fb8a80;--err-bg:#3b1a19;--ins-ink:#8de8ba;--del-ink:#ffb0a8;
+  --ink:#f1f3f6;--muted:#c0c5ce;--line:#343c4b;--line-soft:#2a313d;--bg:#141921;--card:#1c222c;--accent:#afc5fa;--accent-dark:#d0ddfd;--on-accent:#0e1628;
+  --ok:#5cd59a;--ok-bg:#12302a;--warn:#fdb34d;--warn-bg:#352612;--err:#fb9a91;--err-bg:#3b1a19;--ins-ink:#8de8ba;--del-ink:#ffb0a8;
   --field:#151a22;--field-line:#636d82;--btn-bg:#202a3c;--btn-hover:#283551;--info-line:#34466d;--stripe:#20262f;--row-hover:#232c3c;--chip:#2c3340;--code-bg:#161b23;
-  --brand:#e3e6eb;--serp-ink:#bdc1c6;--serp-link:#8ab4f8;--shade:rgba(0,0,0,.3);--del-strike:rgba(255,176,168,.7);--ins-line:rgba(92,213,154,.45);--backdrop:rgba(0,0,0,.6);
-  --side:#0e1218;--side-hover:#1f2633;--side-ink:#b9c0cc;--side-active:#2b59c3;--side-sub:#0a0d12;--side-sep:#262d3a;--top:#090b10;
+  --brand:#f1f3f6;--serp-ink:#bdc1c6;--serp-link:#8ab4f8;--shade:rgba(0,0,0,.3);--del-strike:rgba(255,176,168,.7);--ins-line:rgba(92,213,154,.45);--backdrop:rgba(0,0,0,.6);
+  --side:#0e1218;--side-hover:#1f2633;--side-ink:#c9ced8;--side-active:#2852b4;--side-sub:#0a0d12;--side-sep:#262d3a;--top:#090b10;
 }}
 :root[data-theme=dark]{
   color-scheme:dark;
-  --ink:#e3e6eb;--muted:#9ba3b1;--line:#343c4b;--line-soft:#2a313d;--bg:#141921;--card:#1c222c;--accent:#86a8f7;--accent-dark:#adc4fa;--on-accent:#0e1628;
-  --ok:#5cd59a;--ok-bg:#12302a;--warn:#fdb34d;--warn-bg:#352612;--err:#fb8a80;--err-bg:#3b1a19;--ins-ink:#8de8ba;--del-ink:#ffb0a8;
+  --ink:#f1f3f6;--muted:#c0c5ce;--line:#343c4b;--line-soft:#2a313d;--bg:#141921;--card:#1c222c;--accent:#afc5fa;--accent-dark:#d0ddfd;--on-accent:#0e1628;
+  --ok:#5cd59a;--ok-bg:#12302a;--warn:#fdb34d;--warn-bg:#352612;--err:#fb9a91;--err-bg:#3b1a19;--ins-ink:#8de8ba;--del-ink:#ffb0a8;
   --field:#151a22;--field-line:#636d82;--btn-bg:#202a3c;--btn-hover:#283551;--info-line:#34466d;--stripe:#20262f;--row-hover:#232c3c;--chip:#2c3340;--code-bg:#161b23;
-  --brand:#e3e6eb;--serp-ink:#bdc1c6;--serp-link:#8ab4f8;--shade:rgba(0,0,0,.3);--del-strike:rgba(255,176,168,.7);--ins-line:rgba(92,213,154,.45);--backdrop:rgba(0,0,0,.6);
-  --side:#0e1218;--side-hover:#1f2633;--side-ink:#b9c0cc;--side-active:#2b59c3;--side-sub:#0a0d12;--side-sep:#262d3a;--top:#090b10;
+  --brand:#f1f3f6;--serp-ink:#bdc1c6;--serp-link:#8ab4f8;--shade:rgba(0,0,0,.3);--del-strike:rgba(255,176,168,.7);--ins-line:rgba(92,213,154,.45);--backdrop:rgba(0,0,0,.6);
+  --side:#0e1218;--side-hover:#1f2633;--side-ink:#c9ced8;--side-active:#2852b4;--side-sub:#0a0d12;--side-sep:#262d3a;--top:#090b10;
 }
 *{box-sizing:border-box}
 body.shell{background:linear-gradient(to right,var(--side) var(--side-w),var(--bg) 0)}
@@ -55,7 +55,7 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .sidebar a:hover{background:var(--side-hover);color:#fff}
 .sidebar a[aria-current]{background:var(--side-active);color:#fff;border-left-color:#9db7f5}
 .sidebar .sep{height:1px;margin:.5rem .9rem;background:var(--side-sep)}
-.sidebar .count{margin-left:auto;min-width:1.3rem;padding:0 .4rem;border-radius:1rem;background:#f79009;color:#1d2330;font-size:11px;font-weight:700;text-align:center;line-height:1.3rem}
+.sidebar .count{margin-left:auto;min-width:1.3rem;padding:0 .4rem;border-radius:1rem;background:#f79009;color:#11151e;font-size:11px;font-weight:700;text-align:center;line-height:1.3rem}
 /* sub-pages: listed under the open section; other sections show theirs in a flyout on hover or keyboard focus */
 .sidebar .sub{display:none}
 .sidebar .sub a{padding:.32rem .9rem .32rem 2.65rem;font-size:13px}
@@ -153,7 +153,7 @@ blockquote{margin:.5rem 0;padding:.5rem .9rem;border-left:3px solid var(--line);
 .steps{list-style:none;margin:0;padding:0;counter-reset:s}
 .steps li{position:relative;padding:.1rem 0 .7rem 2.1rem;counter-increment:s}
 .steps li::before{content:counter(s);position:absolute;left:0;top:.1rem;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--chip);color:var(--muted);font-size:12px;font-weight:700;display:grid;place-items:center}
-.steps li.is-active::before{background:#f79009;color:#1d2330}
+.steps li.is-active::before{background:#f79009;color:#11151e}
 .steps strong,.steps span{display:block}.steps span{color:var(--muted)}
 
 /* login */

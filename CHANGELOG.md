@@ -11,6 +11,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
   consent screen have a dark version. It follows the device's light or dark setting, and each user can
   pick Light or Dark instead under Profile → Appearance. The choice is applied by the server, so
   pages don't flash light first. The site preview in the editor keeps the site's own colours.
+- **Stronger contrast.** All admin text now meets WCAG AAA (at least 7:1) in both light and dark, so
+  grey hints, links and status colours are a little darker in light mode. A test keeps it that way.
 - **Admin address.** Settings → Security can give the admin an address of its own, such as
   `admin.example.com` (a cPanel subdomain or alias on the same web folder). The admin then answers
   only there and is a plain 404 on the site address. Optionally, every admin request must carry a valid
