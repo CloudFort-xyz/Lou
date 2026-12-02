@@ -10,11 +10,40 @@ $snippet = static function (string $id, string $text, string $label) use ($e, $t
         . '<button class="btn btn-copy" type="button" data-copy="' . $id . '" aria-label="' . $t('Copy {what}', ['what' => $label]) . '">' . $t('Copy') . '</button></div>';
 };
 $json = static fn (array $a): string => (string) json_encode($a, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+$mcpOff = !$mcpState['enabled'];   // Settings → MCP (from the layout's variables)
+// "also turn on MCP" next to the create buttons, while it is off
+$enableToo = static function (string $id) use ($e, $t, $mcpOff, $mcpLocked): string {
+    if (!$mcpOff || $mcpLocked) {
+        return '';
+    }
+    $durationField = $id;
+    ob_start();
+    require __DIR__ . '/_mcp-duration.php';
+    return '<input type="hidden" name="mcp_on" value="0"><label class="check"><input type="checkbox" name="mcp_on" value="1" checked> ' . $t('Turn on MCP') . '</label>' . ob_get_clean();
+};
 $instructions = 'You edit a website through the Lou tools. Always call describe_site first and follow its rules. Build a preview, share the preview link, and only submit for review when the user is happy with it.';
 ?>
 <h1><?= $t('Users') ?></h1>
 <?php require __DIR__ . '/_users-tabs.php' ?>
 <p class="lead"><?= $t('Let an AI assistant such as Claude or ChatGPT change your site\'s layout, design, menus and content. Nothing it does goes live by itself: its changes wait for you on the {!review} page.', ['review' => '<a href="' . $self . '?r=review">' . $t('Review') . '</a>']) ?></p>
+
+<?php if ($mcpLocked): ?>
+  <div class="alert alert-error"><?= $t('MCP is switched off in <code>.env.php</code> (<code>\'mcp\' => false</code>). Remove that line to turn it on here.') ?></div>
+<?php elseif ($mcpOff): ?>
+  <div class="alert alert-error" id="mcp-off">
+    <strong><?= $t('MCP is off, so assistants can’t connect.') ?></strong> <?= $t('Turn it on before you connect an assistant, or while one works on the site.') ?>
+    <form method="post" action="<?= $self ?>?r=mcp-switch" class="actions">
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <input type="hidden" name="mcp" value="on">
+      <input type="hidden" name="back" value="r=assistants">
+      <?php $durationField = 'mcp-duration-top'; require __DIR__ . '/_mcp-duration.php' ?>
+      <button class="btn btn-primary" type="submit"><?= $t('Turn on') ?></button>
+      <a href="<?= $self ?>?r=mcp"><?= $t('MCP settings') ?></a>
+    </form>
+  </div>
+<?php else: ?>
+  <p class="muted"><?= $mcpState['until'] ? $t('MCP is on until {!time}.', ['time' => $time($mcpState['until'])]) : $t('MCP is on until you turn it off.') ?> <a href="<?= $self ?>?r=mcp"><?= $t('MCP settings') ?></a></p>
+<?php endif ?>
 
 <?php if ($newToken): ?>
   <div class="alert alert-ok">
@@ -98,6 +127,7 @@ $instructions = 'You edit a website through the Lou tools. Always call describe_
 <form method="post" action="<?= $self ?>?r=token-add" class="actions">
   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
   <input name="name" placeholder="<?= $t('e.g. Claude – Bence') ?>" required maxlength="60" aria-label="<?= $t('Token name') ?>">
+  <?= $enableToo('mcp-duration-token') ?>
   <button class="btn btn-primary" type="submit"><?= $t('Create token') ?></button>
 </form>
 <?php if (!$newToken): ?>
@@ -160,6 +190,7 @@ $instructions = 'You edit a website through the Lou tools. Always call describe_
   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
   <input name="name" placeholder="<?= $t('e.g. Copilot Studio – website agent') ?>" required maxlength="60" aria-label="<?= $t('App name') ?>">
   <input name="redirect_uri" placeholder="<?= $t('Redirect URL (optional)') ?>" aria-label="<?= $t('Redirect URL') ?>">
+  <?= $enableToo('mcp-duration-client') ?>
   <button class="btn btn-primary" type="submit"><?= $t('Create app credentials') ?></button>
 </form>
 </details>

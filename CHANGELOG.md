@@ -44,8 +44,21 @@ text of its GitHub release (`php lou release-notes --version=X`).
   on the Site details page or by clicking it in the editor. A new file is used in every language,
   and the description is per language.
 
+- **Settings → MCP.** Turn the assistants' connection on for 1 hour, 4 hours, a day, a week or until
+  turned off, and off again in one click, from the page or from the new MCP status in the admin's top
+  bar. The page also switches the assistants' tools that change the draft (off = read-only) and the
+  publish history, and which ways to connect are allowed: signing in, tokens, tokens in the address
+  (`?key=`) and the plain HTTP fallback. Creating a token or app credentials while MCP is off offers to
+  turn it on. `php lou mcp status|on [--for=2h]|off` does the same on the command line, and
+  `'mcp' => false` in `.env.php` keeps it off for good.
+
 ### Changed
 
+- **MCP is off by default.** On a new site, `mcp.php`, `oauth.php` and `/.well-known/oauth-*` answer
+  with the site's own 404 page until an admin turns MCP on, so nobody can tell an assistant bridge is
+  there. **Updated sites that already have assistants** (a token, a signed-in app or app credentials)
+  keep MCP on, so nothing an assistant relies on stops working; Settings → MCP says so and suggests a
+  time limit. Turning it off deletes nothing: tokens and sign-ins work again once it is back on.
 - **Form addresses without `.php`.** Forms and newsletter sign-ups now post to `/<endpoint folder>/submit`,
   and the endpoint responses no longer send PHP's `X-Powered-By` header, so the public site doesn't show
   what it runs on. The endpoint folder's `.htaccess` rewrites the new address; the old `submit.php`

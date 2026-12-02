@@ -969,6 +969,36 @@ without approval.
    change, optionally commits to Git, and builds live. **Reject** discards
    staging.
 
+### On and off (Settings → MCP)
+
+- **Off by default.** While it is off, `mcp.php`, `oauth.php` and the
+  `/.well-known/oauth-*` addresses answer every request with the live
+  site's own `404.html`, like an address that doesn't exist, so the public
+  site doesn't reveal that it has an assistant bridge. Nothing is deleted:
+  tokens, grants and app credentials work again once it is back on.
+- An admin turns it on for 1 hour, 4 hours, 1 day, 7 days or until turned
+  off (Settings → MCP, the AI assistants page, or "turn on MCP" next to
+  Create token / Create app credentials), and off in one click from the
+  top bar, which shows the status to admins (and to editors while it is
+  on). The time limit is checked on every request (`Lou\Bridge\McpSwitch`),
+  so no cron is needed. Every change is audit-logged.
+- Options, applied while it is on: tools that change the draft (off makes
+  assistants read-only: `write_site_file`, `delete_site_file`,
+  `upload_site_image`, `build_preview`, `submit_for_review`,
+  `discard_changes`), the publish history tools, signing in (OAuth),
+  tokens, tokens in the address (`?key=`) and the REST fallback. At least
+  one of signing in and tokens stays on. Switched-off tools are left out of
+  `tools/list` and the OpenAPI document, and calling one returns an error
+  result.
+- Stored as `mcp` in `var/settings.json` (a server setting; `site/config.php`
+  can't set it). `'mcp' => false` in `.env.php` keeps it off for good.
+  CLI: `php lou mcp status|on [--for=2h]|off`.
+- **Updates.** Installs from before this setting have no `mcp` entry. The
+  first time it is read it is written once: on (with `kept_on`, explained
+  on the page) when the site already has a bridge token, a grant or app
+  credentials, so an update never cuts off an assistant in use; off
+  otherwise.
+
 ### Protocols
 
 - **MCP (primary).** `public/_lou/mcp.php` implements the Model Context
@@ -1104,8 +1134,10 @@ without approval.
 - Updates are verified against `release.json` and its Ed25519 signature
   before any file is replaced (6).
 - Settings that would weaken security (`csp`, `require_2fa`, `endpoint_dir`,
-  `admin_host`, `cloudflare_access`, unsigned updates, the update channel) live in `var/settings.json` or
+  `admin_host`, `cloudflare_access`, `mcp`, unsigned updates, the update channel) live in `var/settings.json` or
   `.env.php`, never in `site/`, so an assistant's draft can't change them.
+- The assistant bridge is off until an admin turns it on (9), optionally
+  for a limited time, and answers like a missing page while off.
 - Every write path (editor, bridge, forms) is authenticated or
   rate-limited, validated and logged.
 - Preview tokens are 128-bit random, expire, can be revoked, and are sent

@@ -55,7 +55,7 @@ Then fill in:
 
 - Log in at `https://your-domain/_app/admin.php`. **Settings → General → Admin folder** can rename `_app`.
 - Under **Users**, invite the other people who edit the site, and consider turning on **Require two-step login for everyone** under **Settings → Security**.
-- To let an assistant work on the site, give it the bridge address `https://your-domain/_app/mcp.php` (see **Users → AI assistants**).
+- To let an assistant work on the site, turn MCP on (**Settings → MCP**, off on a new site) and give it the bridge address `https://your-domain/_app/mcp.php` (see **Users → AI assistants**).
 - Add cron jobs if the host has them (use the full PHP path, see `docs/deploy-cpanel.md`):
 
   ```

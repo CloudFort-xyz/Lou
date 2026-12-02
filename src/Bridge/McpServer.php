@@ -22,6 +22,9 @@ use Lou\LouException;
  * Every request except ?openapi needs "Authorization: Bearer …": an OAuth access token (louat_…, from signing
  * in, see OAuth) or a bridge token (lou_…, also as ?key=lou_… for clients that cannot send headers). Bridge
  * tokens are created in the admin (Users → AI assistants) or with `php lou token add`.
+ *
+ * Settings → MCP (McpSwitch) decides whether any of this answers: while it is off, every request gets the site's
+ * 404 page. It also switches sign-in, tokens, ?key=, the REST fallback and groups of tools on and off.
  */
 final class McpServer
 {
@@ -37,15 +40,24 @@ final class McpServer
     }
 
     private string $siteUrl = '';
+    /** @var array<string, mixed> McpSwitch::state() for this request */
+    private array $mcp = [];
 
     public function handle(Request $req): Response
     {
+        $switch = new McpSwitch($this->app, $this->db, $this->now);
+        $this->mcp = $switch->state();
+        if (!$this->mcp['enabled']) {
+            // switched off (Settings → MCP): look exactly like an address that doesn't exist
+            return McpSwitch::notFound($this->app);
+        }
         $this->siteUrl = $this->app->siteUrl($req);
         if (!$this->originAllowed($req->header('origin'))) {
             return Response::json(403, ['error' => 'Origin not allowed']);
         }
+        $restOff = Response::json(404, ['ok' => false, 'error' => 'The plain HTTP endpoints are switched off on this site. Use MCP.']);
         if ($req->method === 'GET' && array_key_exists('openapi', $req->query)) {
-            return Response::json(200, $this->openApi());
+            return $this->mcp['rest'] ? Response::json(200, $this->openApi()) : $restOff;
         }
         if ($req->method !== 'POST') {
             // no server-initiated SSE stream: the spec says answer 405 to GET
@@ -59,23 +71,31 @@ final class McpServer
         $token = $this->bearer($req);
         $caller = match (true) {
             $token === '' => null,
-            str_starts_with($token, 'louat_') => (new OAuth($this->db, new Users($this->app->varDir . '/users.json'), $this->now))->verify($token),
-            default => (new Tokens($this->app->varDir . '/tokens.json'))->verify($token),
+            str_starts_with($token, 'louat_') => $this->mcp['oauth'] ? (new OAuth($this->db, new Users($this->app->varDir . '/users.json'), $this->now))->verify($token) : null,
+            default => $this->mcp['tokens'] ? (new Tokens($this->app->varDir . '/tokens.json'))->verify($token) : null,
         };
         if ($caller === null) {
             if ($token !== '') {
                 $this->hit($ipKey);   // no token at all is how sign-in starts, not a guess
             }
-            // RFC 9728: tells MCP clients where to sign in (OAuth). Token clients just see a 401.
-            $meta = OAuthServer::urls($this->app, $req)['resource_metadata'];
-            return new Response(401, (string) json_encode(['error' => $token === '' ? 'Sign in or send a bridge token' : 'The token is not valid (revoked or expired)']), [
+            // RFC 9728: tells MCP clients where to sign in (OAuth), unless signing in is switched off. Token clients just see a 401.
+            $meta = $this->mcp['oauth'] ? ', resource_metadata="' . OAuthServer::urls($this->app, $req)['resource_metadata'] . '"' : '';
+            $how = match (true) {
+                $this->mcp['oauth'] && $this->mcp['tokens'] => 'Sign in or send a bridge token',
+                $this->mcp['oauth'] => 'Sign in',
+                default => 'Send a bridge token',
+            };
+            return new Response(401, (string) json_encode(['error' => $token === '' ? $how : 'The token is not valid (revoked, expired or switched off)']), [
                 'Content-Type' => 'application/json',
-                'WWW-Authenticate' => 'Bearer realm="api", resource_metadata="' . $meta . '"' . ($token === '' ? '' : ', error="invalid_token"')]);
+                'WWW-Authenticate' => 'Bearer realm="api"' . $meta . ($token === '' ? '' : ', error="invalid_token"')]);
         }
         $caller = 'llm:' . $caller;
 
         $input = json_decode($req->body, true);
         if (isset($req->query['tool'])) {
+            if (!$this->mcp['rest']) {
+                return $restOff;
+            }
             return $this->rest($caller, (string) $req->query['tool'], trim($req->body) === '' ? [] : ($input ?? $req->body));
         }
         if (!is_array($input)) {
@@ -122,20 +142,37 @@ final class McpServer
                 'capabilities' => ['tools' => ['listChanged' => false]],
                 'serverInfo' => ['name' => 'lou', 'title' => 'Lou: ' . $this->app->config['name'], 'version' => App::VERSION],
                 'instructions' => 'This is the Lou CMS bridge for "' . $this->app->config['name'] . '". Call describe_site first. '
-                    . 'All changes are staged; the site owner reviews a preview and approves before anything goes live.',
+                    . ($this->mcp['edit'] ? 'All changes are staged; the site owner reviews a preview and approves before anything goes live.'
+                        : 'The site owner has switched editing off for assistants: you can read the site, but not change it.'),
             ]),
             'ping' => self::result($id, (object) []),
-            'tools/list' => self::result($id, ['tools' => Tools::definitions()]),
+            'tools/list' => self::result($id, ['tools' => $this->tools()]),
             'tools/call' => $this->toolsCall($caller, $id, $params),
             default => self::error($id, -32601, "Method not found: $method"),
         };
     }
+
+    /** The tool definitions this site has switched on (Settings → MCP). */
+    private function tools(): array
+    {
+        return array_values(array_filter(Tools::definitions(), fn (array $t): bool => $this->allowed($t['name'])));
+    }
+
+    private function allowed(string $tool): bool
+    {
+        return McpSwitch::toolAllowed($tool, $this->mcp);
+    }
+
+    private const TOOL_OFF = 'The site owner has switched this tool off for assistants (Settings → MCP in the admin).';
 
     private function toolsCall(string $caller, mixed $id, array $params): array
     {
         $name = Tools::resolve($params['name'] ?? null);
         if ($name === null) {
             return self::error($id, -32602, 'Unknown tool: ' . (is_string($params['name'] ?? null) ? $params['name'] : '(none)'));
+        }
+        if (!$this->allowed($name)) {
+            return self::result($id, ['content' => [['type' => 'text', 'text' => self::TOOL_OFF]], 'isError' => true]);
         }
         // the spec says params.arguments; tolerate clients that use another key or put them next to name
         $args = $params['arguments'] ?? $params['input'] ?? $params['parameters'] ?? $params['args']
@@ -179,8 +216,12 @@ final class McpServer
 
     private function rest(string $caller, string $tool, mixed $args): Response
     {
-        if (Tools::resolve($tool) === null) {
+        $name = Tools::resolve($tool);
+        if ($name === null) {
             return Response::json(404, ['ok' => false, 'error' => "Unknown tool '$tool'"]);
+        }
+        if (!$this->allowed($name)) {
+            return Response::json(403, ['ok' => false, 'error' => self::TOOL_OFF]);
         }
         try {
             return Response::json(200, ['ok' => true, 'result' => $this->call($caller, $tool, $args)]);
@@ -192,7 +233,7 @@ final class McpServer
     private function openApi(): array
     {
         $paths = [];
-        foreach (Tools::definitions() as $t) {
+        foreach ($this->tools() as $t) {
             $paths[$this->app->endpoint('mcp.php') . '?tool=' . $t['name']] = ['post' => [
                 'operationId' => $t['name'],
                 'summary' => $t['description'],
@@ -222,7 +263,8 @@ final class McpServer
         if (preg_match('/^Bearer\s+(\S+)$/i', $req->header('authorization'), $m)) {
             return $m[1];
         }
-        return is_string($req->query['key'] ?? null) ? $req->query['key'] : '';
+        // ?key= can be switched off (Settings → MCP): addresses end up in logs and browser histories
+        return $this->mcp['key_param'] && is_string($req->query['key'] ?? null) ? $req->query['key'] : '';
     }
 
     /** Browsers send Origin; desktop/CLI clients don't. Block foreign web pages (DNS rebinding, CSRF). */

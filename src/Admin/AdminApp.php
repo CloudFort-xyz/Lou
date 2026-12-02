@@ -12,6 +12,7 @@ use Lou\Mail\Message;
 use Lou\Backup\Backup;
 use Lou\Bridge\OAuth;
 use Lou\Bridge\OAuthError;
+use Lou\Bridge\McpSwitch;
 use Lou\Bridge\OAuthServer;
 use Lou\Bridge\Tokens;
 use Lou\Captcha\ProofOfWork;
@@ -193,6 +194,9 @@ final class AdminApp
         'GET spam-protection' => 'admin',
         'POST spam-protection' => 'admin',
         'POST spam-keys'      => 'admin',
+        'GET mcp'             => 'admin',
+        'POST mcp-switch'     => 'admin',
+        'POST mcp-settings'   => 'admin',
     ];
 
     private Request $req;
@@ -3003,6 +3007,7 @@ final class AdminApp
             'tokens' => $this->tokens()->all(), 'newToken' => is_string($new) ? $new : null,
             'grants' => $this->oauth()->grants(), 'clients' => $this->oauth()->manualClients(),
             'newClient' => is_array($client) ? $client : null, 'oauthUrls' => OAuthServer::urls($this->app, $this->req),
+            'mcpLocked' => $this->mcp()->lockedOff(),
         ]);
     }
 
@@ -3023,6 +3028,9 @@ final class AdminApp
     {
         $fields = ['client_id', 'redirect_uri', 'state', 'response_type', 'code_challenge', 'code_challenge_method', 'resource'];
         $q = array_intersect_key($this->req->post, array_flip($fields));
+        if ($off = $this->mcpOffForConsent()) {
+            return $off;
+        }
         $urls = OAuthServer::urls($this->app, $this->req);
         try {
             $request = $this->oauth()->checkRequest($q, $urls['mcp']);
@@ -3040,6 +3048,9 @@ final class AdminApp
 
     private function consent(array $q): Response
     {
+        if ($off = $this->mcpOffForConsent()) {
+            return $off;
+        }
         $urls = OAuthServer::urls($this->app, $this->req);
         try {
             $request = $this->oauth()->checkRequest($q, $urls['mcp']);
@@ -3088,6 +3099,7 @@ final class AdminApp
         ['client' => $c, 'secret' => $secret] = $this->oauth()->register(['client_name' => $this->req->input('name'),
             'redirect_uris' => $redirect === '' ? [] : [$redirect]], false, $this->user());
         $this->db->audit('admin', 'oauth-client-add', (string) $c['name'], $this->user());
+        $this->enableMcpFromForm();
         $this->session->set('new_client', ['id' => $c['id'], 'secret' => $secret, 'name' => $c['name']]);
         return Response::redirect($this->self() . '?r=assistants#app-credentials');
     }
@@ -3119,6 +3131,7 @@ final class AdminApp
     {
         $token = $this->tokens()->create($this->req->input('name'), $this->user());
         $this->db->audit('admin', 'token-add', $this->req->input('name'), $this->user());
+        $this->enableMcpFromForm();
         $this->session->set('new_token', $token);
         return Response::redirect($this->self() . '?r=assistants');
     }
@@ -3133,6 +3146,102 @@ final class AdminApp
     private function tokens(): Tokens
     {
         return new Tokens($this->app->varDir . '/tokens.json');
+    }
+
+    // ---------------------------------------------------------------- MCP on/off (Settings → MCP)
+
+    private function mcp(): McpSwitch
+    {
+        return new McpSwitch($this->app, $this->db, $this->now);
+    }
+
+    /** Settings → MCP: on or off (for how long), and what assistants may use. */
+    private function rGetMcp(): Response
+    {
+        $mcp = $this->mcp();
+        return $this->page($this->tr('MCP'), 'mcp', [
+            'mcp'        => $mcp->state(),
+            'mcpLocked'  => $mcp->lockedOff(),
+            'assistants' => $mcp->hasAssistants(),
+            'oauthUrls'  => OAuthServer::urls($this->app, $this->req),
+        ]);
+    }
+
+    /** Turn on (for a while, or until turned off) or off. One click from the top bar, Settings → MCP or AI assistants. */
+    private function rPostMcpSwitch(): Response
+    {
+        // back to the page the button was on (its query string; only admin pages that need a login)
+        parse_str($this->req->input('back'), $q);
+        $route = is_string($q['r'] ?? null) ? $q['r'] : '';
+        $back = array_key_exists("GET $route", self::ROUTES) && self::ROUTES["GET $route"] !== null
+            ? http_build_query(array_filter($q, 'is_string'), '', '&', PHP_QUERY_RFC3986) : 'r=mcp';
+        if ($this->req->input('mcp') === 'off') {
+            $this->mcp()->disable((string) $this->user());
+            return $this->doneAt($back, $this->tr('MCP is off. Assistants can\'t reach the site until it is turned on again.'));
+        }
+        $seconds = $this->enableMcp();
+        return $this->doneAt($back, $seconds > 0
+            ? $this->tr('MCP is on for {duration}. It turns itself off after that.', ['duration' => $this->durationName($seconds)])
+            : $this->tr('MCP is on until you turn it off.'));
+    }
+
+    /** Saves which connection methods and tool groups assistants may use. */
+    private function rPostMcpSettings(): Response
+    {
+        $options = [];
+        foreach (array_keys(McpSwitch::OPTIONS) as $k) {
+            $options[$k] = $this->req->input($k) === '1';
+        }
+        if (!$options['oauth'] && !$options['tokens']) {
+            throw new LouException($this->tr('Leave at least one way to connect on: signing in or tokens. To keep every assistant out, turn MCP off instead.'));
+        }
+        $changed = $this->mcp()->configure($options, (string) $this->user());
+        return $this->done('mcp#options', $changed ? $this->tr('Saved.') : $this->tr('Nothing changed.'));
+    }
+
+    /** Turns MCP on for the duration chosen in the form. @return int seconds, 0 = until turned off */
+    private function enableMcp(): int
+    {
+        $mcp = $this->mcp();
+        if ($mcp->lockedOff()) {
+            throw new LouException($this->tr('MCP is switched off in .env.php (\'mcp\' => false). Remove that line to turn it on here.'));
+        }
+        $duration = $this->req->input('duration');
+        if (!array_key_exists($duration, McpSwitch::DURATIONS)) {
+            throw new LouException($this->tr('Unknown setting'));
+        }
+        $seconds = McpSwitch::DURATIONS[$duration];
+        $mcp->enable($seconds, (string) $this->user());
+        return $seconds;
+    }
+
+    /** "Also turn on MCP" on the token and app credential forms. */
+    private function enableMcpFromForm(): void
+    {
+        if ($this->req->input('mcp_on') === '1' && !$this->mcp()->on()) {
+            $this->enableMcp();
+        }
+    }
+
+    private function durationName(int $seconds): string
+    {
+        return match ($seconds) {
+            3600 => $this->tr('1 hour'), 14400 => $this->tr('4 hours'), 86400 => $this->tr('1 day'), 604800 => $this->tr('7 days'),
+            default => McpSwitch::durationLabel($seconds),
+        };
+    }
+
+    /** The consent screen while MCP or signing in is off (oauth.php is a 404 then, so this is only reached by hand). */
+    private function mcpOffForConsent(): ?Response
+    {
+        $state = $this->mcp()->state();
+        if ($state['enabled'] && $state['oauth']) {
+            return null;
+        }
+        $message = $this->role() === 'admin'
+            ? $this->tr('Assistants can\'t connect right now: MCP or signing in is switched off. Turn it on under Settings → MCP, then connect the assistant again.')
+            : $this->tr('Assistants can\'t connect right now: MCP or signing in is switched off. Ask an administrator to turn it on.');
+        return $this->page($this->tr('Connect an assistant'), 'message', ['message' => $message, 'error' => true], 403);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -3159,6 +3268,13 @@ final class AdminApp
     {
         $this->session->set('flash', $message);
         return Response::redirect($this->self() . '?r=' . $route);
+    }
+
+    /** Like done(), for a whole query string (r=edit&page=about). */
+    private function doneAt(string $query, string $message): Response
+    {
+        $this->session->set('flash', $message);
+        return Response::redirect($this->self() . '?' . $query);
     }
 
     /** A timestamp as <time> with the default preferences (UTC, admin.js localises it). See Prefs::stamp(). */
@@ -3213,6 +3329,8 @@ final class AdminApp
             'updateCheckDue'  => $this->role() === 'admin' && $this->updater()->autoCheckDue($this->time()),
             'flash'       => $this->takeFlash(),
             'customCode'  => $this->session->get('user') && in_array($view, ['edit', 'review'], true) && $this->customCodeInUse(),
+            // the top bar's MCP status: admins always (they can switch it), editors while it is on (they approve connections)
+            'mcpState'    => Users::atLeast($this->role(), 'editor') ? $this->mcp()->state() : null,
         ];
         $t = $this->i18n();
         $prefs = $this->prefs();

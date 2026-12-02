@@ -82,6 +82,8 @@ To show a client your edits as you make them, use **Create a live viewer link** 
 
 ## Connecting an assistant
 
+The bridge is off on a new site: until an admin turns it on under **Admin → Settings → MCP** (for an hour, a day… or until turned off), its address answers like a page that doesn't exist. The admin's top bar shows whether it is on, with a button to turn it off.
+
 Most assistants (Claude, ChatGPT, Copilot Studio, VS Code, Gemini CLI) only need the bridge address, `https://example.com/_app/mcp.php`: they open a sign-in page where an editor or admin logs in and approves them (OAuth 2.1). Connected apps are listed, and can be disconnected, under **Admin → Users → AI assistants**.
 
 For clients that can't sign in, create a token on the same page. It shows ready-to-paste snippets. For Claude Code:
