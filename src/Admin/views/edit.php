@@ -11,7 +11,15 @@
         <?php endif ?>
       <?php endforeach ?>
     </div>
-    <details class="fold fold-panel" open><summary><h2><?= $t('Page settings') ?></h2></summary>
+    <div class="draft-bar">
+      <div class="row undo-row">
+        <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>">↶ <?= $t('Undo') ?></button>
+        <button class="btn" type="button" id="redo"<?= $history['redo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['redo'] ?? '') ?>">↷ <?= $t('Redo') ?></button>
+        <a class="btn btn-primary" href="<?= $self ?>?r=review"><?= $t('Review and submit') ?></a>
+      </div>
+      <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
+    </div>
+    <details class="fold fold-panel"><summary><h2><?= $t('Page settings') ?></h2></summary>
     <form id="meta-form" class="stack">
       <label><?= $t('Title') ?> <input name="title" maxlength="200" value="<?= $e($page->title) ?>"></label>
       <label><?= $t('Menu label') ?> <input name="menu_label" maxlength="80" value="<?= $e($page->data['menu_label'] ?? '') ?>"></label>
@@ -57,14 +65,7 @@
       <p class="muted"><?= $t('Title pattern, share tags and structured data are set under <code>seo</code> in <code>site/config.php</code>.') ?></p>
     </details>
     </details>
-    <h2><?= $t('Your draft') ?></h2>
-    <div class="row undo-row">
-      <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>">↶ <?= $t('Undo') ?></button>
-      <button class="btn" type="button" id="redo"<?= $history['redo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['redo'] ?? '') ?>">↷ <?= $t('Redo') ?></button>
-    </div>
-    <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
-    <p><a class="btn btn-primary" href="<?= $self ?>?r=review"><?= $t('Review and submit') ?></a></p>
-    <details class="fold fold-panel" id="share-box"><summary><h2><?= $t('Show it to someone') ?></h2></summary>
+    <details class="fold fold-panel" id="share-box"><summary><h2><?= $t('Share') ?></h2></summary>
     <p><button class="btn btn-link" type="button" id="share"><?= $t('Create a shareable preview link') ?></button><br>
       <button class="btn btn-link" type="button" id="share-live"><?= $t('Create a live viewer link') ?></button>
       <small class="muted"><?= $t('The client sees your changes appear as you save them. Valid for a day.') ?></small></p>
