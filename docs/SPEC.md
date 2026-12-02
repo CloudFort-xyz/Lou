@@ -157,11 +157,15 @@ site/content/pages/about/hu.json
 ### Global content, menu and strings
 
 - `site/content/site/<lang>.json`: company name, address, footer text,
-  social links.
+  social links, and shared images such as the logo (an object with a `src`,
+  like page image fields). Templates print texts with `$v->global('footer')`,
+  mark them for the editor with `$v->editableGlobal('footer')`, and print
+  images with `$v->globalImage('logo')`.
 - `site/menu.json`: the **structure** only, as a list of page ids (nested
   for dropdowns). Labels come from each page's `menu_label` per language,
   so translating never touches the structure, and an LLM restructuring the
-  menu never touches the translations.
+  menu never touches the translations. Editors change the structure on the
+  admin's Menu page; assistants edit the file.
 - `site/content/strings/<lang>.json`: UI strings used by templates and
   forms (`$v->t('form.send')`).
 
@@ -539,7 +543,7 @@ expiry).
   is one list in `src/Admin/views/_menu.php`; items carry the lowest role
   that sees them.
   - Dashboard: Home, Updates (admins; Lou itself, see 6)
-  - Pages: All pages, Site details, Shared links
+  - Pages: All pages, Menu, Site details, Shared links
   - Review (with the number of staged changes)
   - History: Changes, Undo a publish
   - Submissions, Subscribers
@@ -620,7 +624,20 @@ expiry).
   (labels and buttons). The page says plainly that these texts appear on
   every page. Only existing text values change (nested one level at most,
   e.g. `social.facebook`), as plain text, into the person's draft; Review and
-  publish work as for page edits, and a publish rebuilds every page.
+  publish work as for page edits, and a publish rebuilds every page. Shared
+  images (objects with a `src`) get an upload and a description field: a new
+  file replaces the image in every language, the description is per language.
+  Texts marked with `$v->editableGlobal()` and images printed with
+  `$v->globalImage()` can also be clicked in the editor (purple outline, with a
+  note that the change shows on every page); those edits have undo like page
+  edits.
+- **Menu** (editors, Pages → Menu): the menu as a list with buttons to move an
+  item up or down, put it under the item above (a submenu, at most two levels
+  unless `menu.json` already nests deeper, three at most), take it out of a
+  submenu, remove it from the menu or add a page back. The same page edits
+  the `menu_label` of each page for one language. Saving writes `menu.json`
+  into the person's draft (pages must exist and appear once; extra keys on
+  items are kept) and goes through Review.
 - **Custom code** (admins only): HTML that live builds put just before
   `</head>` and just before `</body>` on every page, for analytics, tag
   managers, cookie banners and chat widgets. Stored in `site/code.json`

@@ -3,6 +3,24 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### New
+
+- **Menu editor.** Pages → Menu lists the menu with buttons to move items up and down, put an item
+  under the one above it (a submenu) or take it out again, and remove pages from the menu or add
+  them back. The menu labels of one language can be edited on the same page. The menu is saved to
+  `menu.json` in your draft and goes live through Review like any other change. Extra keys a
+  template uses on menu items are kept.
+- **Header and footer texts in the editor.** Templates can mark a Site details text with
+  `$v->editableGlobal('footer')`. In the editor it gets a purple outline, and clicking it edits the
+  shared text, which changes on every page. Undo works as for page edits.
+- **Shared images.** An object with a `src` in `content/site/<lang>.json` (for example
+  `"logo": {"src": "/assets/img/logo.png", "alt": "…"}`) is a shared image. Templates print it with
+  `$v->globalImage('logo')`, and `$v->hasGlobal('logo')` checks whether it is set. It can be replaced
+  on the Site details page or by clicking it in the editor. A new file is used in every language,
+  and the description is per language.
+
 ## 0.3.0
 
 ### New

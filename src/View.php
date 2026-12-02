@@ -169,6 +169,12 @@ final class View
         if (!is_array($img) || empty($img['src'])) {
             return '';
         }
+        return $this->imgTag($img, $class, $lazy) . $this->editable($path, 'image') . '>';
+    }
+
+    /** "<img …" without the closing ">", so callers can add the editor's attributes. */
+    private function imgTag(array $img, string $class, bool $lazy): string
+    {
         $attrs = [
             'src' => $this->assetUrl((string) $img['src']),
             'alt' => (string) ($img['alt'] ?? ''),
@@ -188,7 +194,7 @@ final class View
         foreach ($attrs as $k => $val) {
             $out .= ' ' . $k . '="' . Html::escape($val) . '"';
         }
-        return $out . $this->editable($path, 'image') . '>';
+        return $out;
     }
 
     // ------------------------------------------------------------ forms
@@ -300,6 +306,44 @@ final class View
     {
         $v = Arr::get($this->site->globals($this->page->lang), $path, $default);
         return Html::escape(is_scalar($v) ? (string) $v : $default);
+    }
+
+    /**
+     * Marks an element that shows a Site details text ($v->global('footer')) as inline-editable.
+     * In the editor, clicking it edits the shared text, which changes on every page. Prints nothing in live builds.
+     * Only plain text values of content/site/<lang>.json, at the top level or one level down (e.g. 'social.facebook').
+     */
+    public function editableGlobal(string $path): string
+    {
+        if (!preg_match('/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)?$/', $path)) {
+            throw new LouException("\$v->editableGlobal('$path'): expected a key of the site details, e.g. 'footer' or 'social.facebook'");
+        }
+        if ($this->mode !== self::MODE_EDIT) {
+            return '';
+        }
+        return ' data-lou-field="site:' . Html::escape($path) . '" data-lou-site="1"';
+    }
+
+    /** Whether a Site details value exists and isn't empty (e.g. to show a logo image or the company name instead). */
+    public function hasGlobal(string $path): bool
+    {
+        $v = Arr::get($this->site->globals($this->page->lang), $path);
+        return $v !== null && $v !== '' && $v !== [] && (!is_array($v) || !array_key_exists('src', $v) || (string) $v['src'] !== '');
+    }
+
+    /**
+     * <img> from a Site details image ({src, alt, width?, height?} in content/site/<lang>.json), such as the logo.
+     * Editors can replace it from Site details or by clicking it in the editor; the new file is used in every language.
+     * Not lazy by default: shared images usually sit in the header.
+     */
+    public function globalImage(string $path, string $class = '', bool $lazy = false): string
+    {
+        $img = Arr::get($this->site->globals($this->page->lang), $path);
+        if (!is_array($img) || empty($img['src'])) {
+            return '';
+        }
+        return $this->imgTag($img, $class, $lazy) . ($this->mode === self::MODE_EDIT
+            ? ' data-lou-field="site:' . Html::escape($path) . '" data-lou-type="image" data-lou-site="1">' : '>');
     }
 
     /** UI string (site/content/strings/<lang>.json), escaped. {name} placeholders are replaced. */
