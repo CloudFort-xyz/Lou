@@ -26,6 +26,8 @@
     "newsletter.title": "Newsletter",
     "newsletter.subscribe": "Subscribe",
     "newsletter.success": "Thanks for subscribing!",
+    "maintenance.title": "We’ll be back soon",
+    "maintenance.text": "The site is down for maintenance for a short while. Please come back a little later.",
     "error.home": "Go to the home page",
     "error.403.title": "Access denied",
     "error.403.text": "You don’t have permission to open this page.",

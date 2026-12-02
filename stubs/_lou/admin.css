@@ -82,6 +82,18 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .topbar-site .ico{width:.9rem;height:.9rem;opacity:.7}
 .topbar-status{color:#fec84b!important;gap:0!important}
 .topbar-spacer{flex:1}
+/* maintenance mode: a small switch, red and labelled while the site is down for visitors */
+.topbar-maint{display:flex;align-items:center;gap:.4rem;white-space:nowrap;height:var(--top-h);padding:0 .65rem;color:var(--side-ink)}
+.topbar-maint .switch{position:relative;flex:none;width:1.6rem;height:.9rem;border-radius:1rem;background:#3a4356;transition:background .15s}
+.topbar-maint .switch::after{content:"";position:absolute;top:.15rem;left:.15rem;width:.6rem;height:.6rem;border-radius:50%;background:#c6ccd8;transition:left .15s}
+.topbar-maint.is-on{color:#fff;font-weight:600;background:#912018}
+.topbar a.topbar-maint.is-on:hover{background:#b42318}
+.topbar-maint.is-on .switch{background:#f97066}
+.topbar-maint.is-on .switch::after{left:.85rem;background:#fff}
+.maint-state{margin-top:1rem}
+.topbar-mcp{white-space:nowrap}
+/* phones: the red switch alone says it (its title and the page say more), so the bar keeps room */
+@media (max-width:30rem){.topbar-maint .maint-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 .topbar-role{font-size:11px;padding:0 .4rem;border-radius:1rem;background:var(--side-hover);color:var(--side-ink)}
 .topbar-btn{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .topbar-mcp{display:flex;align-items:center;color:var(--side-ink)}

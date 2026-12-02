@@ -111,7 +111,8 @@ final class Builder
             if ($live) {
                 // stubs/.htaccess goes to the web root, stubs/_lou/ to the endpoint folder (setting endpoint_dir)
                 $endpoints = $tmp . $this->app->endpoint();
-                Fs::write($tmp . '/.htaccess', str_replace(['# LOU:ADMIN_HOST', '__ENDPOINT_DIR__'], [$this->adminHostRule(), (string) $this->app->config['endpoint_dir']],
+                Fs::write($tmp . '/.htaccess', str_replace(['# LOU:ADMIN_HOST', '# LOU:MAINTENANCE', '__ENDPOINT_DIR__'],
+                    [$this->adminHostRule(), (new Maintenance($this->app))->region(), (string) $this->app->config['endpoint_dir']],
                     (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
                 Fs::copyDir($this->app->stubsDir . '/_lou', $endpoints);
                 foreach (glob($endpoints . '/*.php') ?: [] as $stub) {
@@ -119,6 +120,11 @@ final class Builder
                     Fs::write($stub, str_replace('__LOU_ROOT__', var_export($this->app->root, true), (string) file_get_contents($stub)));
                 }
                 (new ErrorPages($site))->write($tmp, ErrorPages::css($this->app));
+                $maintenance = new Maintenance($this->app);
+                $maintenance->heal();
+                if ($maintenance->isOn()) {
+                    $maintenance->writePages($site, $tmp);   // the maintenance page follows the published design
+                }
                 $this->writeHtaccess($tmp, $site, $rules, $out, $code, $warnings);
                 foreach ($rules as $r) {
                     $target = $tmp . rtrim($r['from'], '/') . '/index.html';

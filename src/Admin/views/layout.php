@@ -24,6 +24,8 @@ $icons = [
 $menu = Lou\Admin\Menu::build(require __DIR__ . '/_menu.php', (string) ($role ?? ''), $requestQuery ?? ['r' => $route]);
 $svg = static fn (string $name): string => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $icons[$name] . '</svg>';
 $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
+// in maintenance mode the site link hands out a pass, so signed-in people still see the live site
+$siteLink = !empty($maintenance) ? $maintenance['siteUrl'] : $siteUrl;
 // the admin's frame (menu, notices) for signed-in people; oauth.php's sign-in screens show none of it
 $shell = !empty($user) && empty($flow);
 ?>
@@ -42,9 +44,19 @@ $shell = !empty($user) && empty($flow);
 <header class="topbar">
   <button class="topbar-toggle" type="button" id="menu-toggle" aria-controls="sidebar" aria-expanded="false"><?= $svg('menu') ?><span class="sr"><?= $t('Menu') ?></span></button>
   <a class="topbar-brand" href="<?= $self ?>?r=dashboard" title="<?= $t('Dashboard') ?>">Lou</a>
-  <a class="topbar-site" href="<?= $e($siteUrl) ?>" target="_blank" rel="noopener"><?= $e($siteName) ?> <?= $svg('ext') ?><span class="sr"><?= $t('(opens the live site)') ?></span></a>
+  <a class="topbar-site" href="<?= $e($siteLink) ?>" target="_blank" rel="noopener"><?= $e($siteName) ?> <?= $svg('ext') ?><span class="sr"><?= $t('(opens the live site)') ?></span></a>
   <?php if ($staged || $drafted): ?>
     <a class="topbar-status" href="<?= $self ?>?r=review"><?= $staged ? $t('{n} staged', ['n' => $staged]) : $t('Draft') ?><span class="hide-sm"><?= $staged ? ',&nbsp;' . $t('waiting to publish') : '&nbsp;' . $t('not submitted') ?></span></a>
+  <?php endif ?>
+  <?php if (!empty($maintenance)): ?>
+    <?php $maintTitle = $t('The site is down for visitors: they see the maintenance page.') ?>
+    <?php if ($role === 'admin'): ?>
+      <a class="topbar-maint is-on" href="<?= $self ?>?r=maintenance" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><span class="maint-label"><?= $t('Maintenance on') ?></span></a>
+    <?php else: ?>
+      <span class="topbar-maint is-on" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><span class="maint-label"><?= $t('Maintenance on') ?></span></span>
+    <?php endif ?>
+  <?php elseif ($role === 'admin'): ?>
+    <a class="topbar-maint hide-sm" href="<?= $self ?>?r=maintenance" title="<?= $t('Take the site down for visitors for a while') ?>"><span class="switch" aria-hidden="true"></span><?= $t('Maintenance') ?></a>
   <?php endif ?>
   <?php if (!empty($mcpState) && ($mcpState['enabled'] || $role === 'admin')): $mcpOn = $mcpState['enabled']; ?>
     <?php // MCP status (Settings → MCP): admins can open the page or turn it off in one click; editors only see it while it is on ?>

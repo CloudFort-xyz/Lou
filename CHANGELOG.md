@@ -7,6 +7,14 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### New
 
+- **Maintenance mode.** A switch in the admin's top bar takes the site down for visitors for a while,
+  until it is turned off or for a set time (it then comes back by itself, without cron on Apache and
+  LiteSpeed). Visitors and search engines get a static page with status 503 and Retry-After, with a
+  short, editable message in the site's design (`templates/maintenance.php`, texts `maintenance.title`
+  and `maintenance.text`). No PHP runs for them. People signed in to the admin still see the live site
+  through the site link in the top bar; previews, forms and the admin keep working. Apache and
+  LiteSpeed need nothing extra; nginx and Caddy need a one-time snippet shown in the admin. Also
+  `php lou maintenance on|off [--minutes=N]`.
 - **Unread form submissions.** Submissions in the side menu shows how many are unread. Opening one marks
   it read, each can be marked read or unread from the list or its own page, and "Mark all as read"
   clears them (only the form the list is filtered to, when it is). The list can show unread only. Read
@@ -33,7 +41,6 @@ text of its GitHub release (`php lou release-notes --version=X`).
   prints or changes it. Every other address, `admin.php` included, shows the site's 404 page. AI
   assistants keep their MCP address and now sign in on `oauth.php`, which never shows the admin's
   address.
-
 - **Admin address.** Settings → Security can give the admin an address of its own, such as
   `admin.example.com` (a cPanel subdomain or alias on the same web folder). The admin then answers
   only there and is a plain 404 on the site address. Optionally, every admin request must carry a valid

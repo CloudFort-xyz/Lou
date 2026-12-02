@@ -26,6 +26,8 @@
     "newsletter.title": "Hírlevél",
     "newsletter.subscribe": "Feliratkozom",
     "newsletter.success": "Köszönjük a feliratkozást!",
+    "maintenance.title": "Hamarosan visszatérünk",
+    "maintenance.text": "Az oldalt rövid ideig karbantartjuk. Kérjük, nézzen vissza egy kicsit később.",
     "error.home": "Ugrás a kezdőlapra",
     "error.403.title": "Hozzáférés megtagadva",
     "error.403.text": "Ehhez az oldalhoz nincs jogosultsága.",
