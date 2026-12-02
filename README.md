@@ -14,9 +14,9 @@ More screenshots are in [docs/screenshots](docs/screenshots): Review, redirects 
 
 ## What's in it
 
-- **Static builder.** Pages in every configured language, pretty URLs, automatic 301 redirects when a page moves, `sitemap.xml`, and atomic swaps so visitors never see a half-built site.
+- **Static builder.** Pages in every configured language, pretty URLs, automatic 301 redirects when a page moves, `sitemap.xml`, error pages (403, 404, 500, 503) in the site's own design, and atomic swaps so visitors never see a half-built site.
 - **Forms.** One submit endpoint for every form, SQLite storage, SMTP via bundled PHPMailer, Mailchimp/MailerLite/webhook newsletter sign-ups, layered spam protection with optional Turnstile or reCAPTCHA, and progressive-enhancement JS.
-- **Admin and inline editor** (`admin.php` in the endpoint folder): click-to-edit text, rich text and images in a live preview, undo/redo, repeatable items and pages, Site details for shared texts, drafts, Review, History with undo, shareable preview and live viewer links.
+- **Admin and inline editor** (at a secret address in the endpoint folder): click-to-edit text, rich text and images in a live preview, undo/redo, repeatable items and pages, Site details for shared texts, drafts, Review, History with undo, shareable preview and live viewer links.
 - **Users.** Admin, editor and contributor roles, email invites, password reset, optional or required two-step login (TOTP), per-user language and time zone.
 - **LLM bridge.** An MCP server (`mcp.php`, plus a REST/OpenAPI fallback) that lets any assistant edit its own draft, build a private preview and submit it for review. Assistants sign in with OAuth or use a bridge token. Nothing goes live until a person publishes it.
 - **Design.** Upload a site design as a zip on the Theme page, keep earlier themes in a library, preview them on live content and switch through Review.
@@ -27,7 +27,7 @@ More screenshots are in [docs/screenshots](docs/screenshots): Review, redirects 
 
 ## Install
 
-Download `lou-<version>.zip` from the [releases](https://github.com/CloudFort-xyz/Lou/releases), upload the `lou/` folder next to your web root, point the domain at `lou/public` (or copy `install.php` into a fixed `public_html`) and open the site. The web installer checks the server, sets up the site, your admin account and email, and builds. The admin is then at `/_app/admin.php`. (`_app` is the endpoint folder; installs set up from a checkout use `_lou`, and **Settings → General → Admin folder** renames it. The examples below use `_app`.) Updates come from **Admin → Dashboard → Updates** or `php lou update`, verified against the release signature. No Git, SSH or Composer is needed. See [docs/install.md](docs/install.md).
+Download `lou-<version>.zip` from the [releases](https://github.com/CloudFort-xyz/Lou/releases), upload the `lou/` folder next to your web root, point the domain at `lou/public` (or copy `install.php` into a fixed `public_html`) and open the site. The web installer checks the server, sets up the site, your admin account and email, and builds. The admin is then at a secret address the installer shows you, such as `/_app/k3jx9q2mzt7v4pw8ra1c` (bookmark it; `php lou admin-url` prints it again). (`_app` is the endpoint folder; installs set up from a checkout use `_lou`, and **Settings → General → Admin folder** renames it. The examples below use `_app`.) Updates come from **Admin → Dashboard → Updates** or `php lou update`, verified against the release signature. No Git, SSH or Composer is needed. See [docs/install.md](docs/install.md).
 
 > **Web server: Apache or LiteSpeed works out of the box.** Lou's security headers, redirects, error pages,
 > the admin address, the clean form address and maintenance mode all live in the `.htaccess` files every

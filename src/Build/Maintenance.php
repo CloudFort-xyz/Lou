@@ -11,7 +11,6 @@ use Lou\Content\Site;
 use Lou\Env;
 use Lou\LouException;
 use Lou\Support\Fs;
-use Lou\Support\Html;
 use Lou\View;
 
 /**
@@ -254,14 +253,9 @@ final class Maintenance
                 return (new View($site, $page))->render();
             }
         }
-        $e = static fn (string $v): string => Html::escape($v);
-        $name = (new Seo($site))->siteName($lang);
-        return "<!doctype html>\n<html lang=\"{$e($lang)}\">\n<head>\n<meta charset=\"utf-8\">\n"
-            . "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-            . '<title>' . $e($s['title']) . ($name !== '' ? ' | ' . $e($name) : '') . "</title>\n"
-            . '<link rel="stylesheet" href="' . $e($this->app->endpoint('message.css') . '?v=' . App::VERSION) . "\">\n</head>\n<body>\n<main>\n"
-            . ($name !== '' ? "<p>{$e($name)}</p>\n" : '')
-            . "<h1>{$e($s['title'])}</h1>\n<p>{$e($s['text'])}</p>\n</main>\n</body>\n</html>\n";
+        // the error pages' plain page (ErrorPages), without the status number and the home link
+        $html = ErrorPages::plain($lang, 503, $s + ['home' => ''], '', (new Seo($site))->siteName($lang), ErrorPages::css($this->app));
+        return (string) preg_replace(['#<p class="error-code">503</p>\n#', '#<p><a class="error-home"[^\n]*</p>\n#'], '', $html);
     }
 
     /**

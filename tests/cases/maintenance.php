@@ -102,9 +102,11 @@ test('maintenance: the static folder answers 503 with Retry-After and the page i
 test('maintenance: without a maintenance template it falls back to error.php, then to a plain page', function () {
     $app = maint_setup();
     unlink($app->siteDir . '/templates/maintenance.php');
+    unlink($app->siteDir . '/templates/error.php');
     (new Maintenance($app))->turnOn('bence', null);
     $plain = (string) file_get_contents($app->outputDir() . '/_lou/m/hu/index.html');
-    contains($plain, '/_lou/message.css', 'plain page with the endpoint\'s stylesheet');
+    contains($plain, '/_lou/error.css', 'plain page with the error pages\' stylesheet');
+    check(!str_contains($plain, 'error-home') && !str_contains($plain, 'error-code'), 'no home link or status number');
     check(!str_contains($plain, 'style=') && !str_contains($plain, '<script'), 'nothing the CSP blocks');
     contains($plain, 'Hamarosan visszatérünk');
     Fs::write($app->siteDir . '/templates/error.php', '<?php /** @var Lou\View $v */ ?><p class="err"><?= $v->text(\'status\') ?> <?= $v->text(\'title\') ?></p>');

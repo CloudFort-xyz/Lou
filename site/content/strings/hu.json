@@ -27,5 +27,12 @@
     "newsletter.subscribe": "Feliratkozom",
     "newsletter.success": "Köszönjük a feliratkozást!",
     "maintenance.title": "Hamarosan visszatérünk",
-    "maintenance.text": "Az oldalt rövid ideig karbantartjuk. Kérjük, nézzen vissza egy kicsit később."
+    "maintenance.text": "Az oldalt rövid ideig karbantartjuk. Kérjük, nézzen vissza egy kicsit később.",
+    "error.home": "Ugrás a kezdőlapra",
+    "error.403.title": "Hozzáférés megtagadva",
+    "error.403.text": "Ehhez az oldalhoz nincs jogosultsága.",
+    "error.500.title": "Hiba történt",
+    "error.500.text": "A szerver hibába ütközött. Kérjük, próbálja újra néhány perc múlva.",
+    "error.503.title": "Átmenetileg nem elérhető",
+    "error.503.text": "Az oldal most túlterhelt, vagy éppen frissül. Kérjük, próbálja újra néhány perc múlva."
 }

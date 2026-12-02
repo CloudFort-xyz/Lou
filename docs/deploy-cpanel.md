@@ -129,7 +129,7 @@ php lou user add admin --role=admin
 php lou build
 ```
 
-Then open `https://example.com/_lou/admin.php` and set the site address under **Settings → General**. It's used for the sitemap, language links, preview links and the bridge URL. Until you set it, the admin shows a red banner, and `php lou check` reports it as FAIL. The same page can rename the admin folder (`_lou`) to something less obvious.
+Then open `https://example.com/_lou/admin.php` (or the secret address `php lou admin-url` prints, see below) and set the site address under **Settings → General**. It's used for the sitemap, language links, preview links and the bridge URL. Until you set it, the admin shows a red banner, and `php lou check` reports it as FAIL. The same page can rename the admin folder (`_lou`) to something less obvious, and **Settings → Security → Admin address** moves the login page to a secret address (`php lou admin-url --new` does the same from SSH).
 
 Under **Settings → Email**, choose **Send with SMTP** and enter the sender address and the SMTP login (cPanel → Email Accounts → Connect Devices shows the server, port and user). Then use **Send test email**. Until SMTP is set up, form emails only go to `var/mail.log`.
 

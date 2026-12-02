@@ -27,5 +27,12 @@
     "newsletter.subscribe": "Subscribe",
     "newsletter.success": "Thanks for subscribing!",
     "maintenance.title": "We’ll be back soon",
-    "maintenance.text": "The site is down for maintenance for a short while. Please come back a little later."
+    "maintenance.text": "The site is down for maintenance for a short while. Please come back a little later.",
+    "error.home": "Go to the home page",
+    "error.403.title": "Access denied",
+    "error.403.text": "You don’t have permission to open this page.",
+    "error.500.title": "Something went wrong",
+    "error.500.text": "The server ran into a problem. Please try again in a few minutes.",
+    "error.503.title": "Temporarily unavailable",
+    "error.503.text": "The site is busy or being updated. Please try again in a few minutes."
 }

@@ -15,6 +15,18 @@ text of its GitHub release (`php lou release-notes --version=X`).
   through the site link in the top bar; previews, forms and the admin keep working. Apache and
   LiteSpeed need nothing extra; nginx and Caddy need a one-time snippet shown in the admin. Also
   `php lou maintenance on|off [--minutes=N]`.
+- **Error pages in the site's design.** Every live build writes 403, 404, 500 and 503 pages in each
+  language, and `.htaccess` points `ErrorDocument` at them, so visitors no longer see the web server's
+  bare "Forbidden" page. 404 stays the editable not-found page; the others use the site's
+  `templates/error.php` (fields `status`, `title`, `text`, `home`) when it has one, otherwise a plain,
+  neutral page. Wording comes from `error.*` strings, with English and Hungarian defaults. The PHP
+  endpoints send the same pages when they fail.
+- **Secret admin address.** The admin's login page moves to `/_app/<secret>`. New installs get a random
+  one, shown on the installer's last page. Settings → Security → Admin address makes a new one, takes
+  one you type, or turns it off; `'admin_slug'` in `.env.php` wins over it, and `php lou admin-url`
+  prints or changes it. Every other address, `admin.php` included, shows the site's 404 page. AI
+  assistants keep their MCP address and now sign in on `oauth.php`, which never shows the admin's
+  address.
 - **Admin address.** Settings → Security can give the admin an address of its own, such as
   `admin.example.com` (a cPanel subdomain or alias on the same web folder). The admin then answers
   only there and is a plain 404 on the site address. Optionally, every admin request must carry a valid
@@ -52,6 +64,18 @@ text of its GitHub release (`php lou release-notes --version=X`).
   on the Site details page or by clicking it in the editor. A new file is used in every language,
   and the description is per language.
 
+### Fixed
+
+- On Apache, `/.well-known/oauth-authorization-server` (and the other discovery addresses) answered 403,
+  because the rule that hides dot files also matched `.well-known`. Dot files stay hidden.
+
+### Upgrading
+
+- Existing installs keep `/_app/admin.php` (or `/_lou/admin.php`) until an admin turns the secret
+  address on under Settings → Security. The Dashboard suggests it. Rebuild once after updating so the
+  error pages and the new `.htaccess` rules are written.
+- Sites with their own design can add `templates/error.php` and the `error.*` strings for themed
+  403, 500 and 503 pages; without them the plain pages are used.
 ### Changed
 
 - **Form addresses without `.php`.** Forms and newsletter sign-ups now post to `/<endpoint folder>/submit`,
