@@ -1202,7 +1202,7 @@ return [
     'Stored as <code>protection</code> in <code>var/settings.json</code>, a setting of this server: site files and assistants can’t change it. Locked out? <code>php lou protection unblock</code> lifts every pause, and <code>php lou protection login-captcha off</code> turns the check off.' => '<code>protection</code> néven tároljuk a <code>var/settings.json</code> fájlban, ez a szerver beállítása: az oldal fájljai és az asszisztensek nem módosíthatják. Kizártad magad? A <code>php lou protection unblock</code> felold minden szünetet, a <code>php lou protection login-captcha off</code> kikapcsolja az ellenőrzést.',
     'Save login protection' => 'Belépés védelmének mentése',
     'No extra check' => 'Nincs extra ellenőrzés',
-    'Built-in check (no outside service)' => 'Beépített ellenőrzés (külső szolgáltatás nélkül)',
+    'Built-in check (default, no outside service)' => 'Beépített ellenőrzés (alapértelmezett, külső szolgáltatás nélkül)',
     'In the Cloudflare dashboard, open Turnstile, add a widget for the site\'s domain and copy its site key and secret key. It is free, and the site doesn\'t have to use Cloudflare otherwise.' => 'A Cloudflare irányítópulton nyisd meg a Turnstile-t, adj hozzá egy widgetet az oldal domainjéhez, és másold ki a site key-t és a secret key-t. Ingyenes, és az oldalnak egyébként nem kell Cloudflare-t használnia.',
     'In the reCAPTCHA admin console, register the site with reCAPTCHA v3 (score based) and the site\'s domain, then copy the site key and secret key.' => 'A reCAPTCHA admin konzolban regisztráld az oldalt reCAPTCHA v3-mal (pontszám alapú) és az oldal domainjével, majd másold ki a site key-t és a secret key-t.',
     'Forms and sign-ups' => 'Űrlapok és feliratkozások',

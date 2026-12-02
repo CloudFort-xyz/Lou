@@ -68,11 +68,17 @@ final class Protection
         ];
     }
 
-    /** The spam check a form uses: the admin's choice if there is one, else 'captcha' in site/config.php. Null: none. */
+    /** Spam check of forms that don't choose one. */
+    public const FORM_DEFAULT_CAPTCHA = 'builtin';
+
+    /**
+     * The spam check a form uses: the admin's choice if there is one, else 'captcha' in site/config.php, else the
+     * built-in check. 'none' (or false) turns it off. Null: none.
+     */
     public function formCaptcha(string $formId): ?string
     {
         $admin = $this->settings()['forms'][$formId]['captcha'] ?? null;
-        $type = is_string($admin) ? $admin : ($this->app->config['forms'][$formId]['captcha'] ?? null);
+        $type = is_string($admin) ? $admin : ($this->app->config['forms'][$formId]['captcha'] ?? self::FORM_DEFAULT_CAPTCHA);
         return is_string($type) && $type !== '' && $type !== 'none' ? $type : null;
     }
 

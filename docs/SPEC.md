@@ -459,7 +459,7 @@ definition up. Unknown ids are rejected.
   'contact' => [
     'fields'  => ['name' => 'required|max:100', 'email' => 'required|email',
                   'message' => 'required|max:5000', 'consent' => 'accepted'],
-    'captcha' => 'turnstile',            // or 'builtin', 'recaptcha', or null (Settings → Spam protection wins)
+    'captcha' => 'turnstile',            // or 'recaptcha', 'none'; left out: 'builtin' (Settings → Spam protection wins)
     'actions' => [
       ['store'],                         // always first: saved even if email fails
       ['email', 'to' => ['info@example.com'], 'subject' => '[{site}] New message: {name}'],
@@ -469,7 +469,7 @@ definition up. Unknown ids are rejected.
   ],
   'newsletter' => [
     'fields'  => ['email' => 'required|email', 'consent' => 'accepted'],
-    'captcha' => null,
+    'captcha' => 'none',                // no extra check
     'actions' => [['store'], ['subscribe', 'provider' => 'mailerlite', 'group' => '…']],
   ],
 ],
@@ -493,7 +493,9 @@ definition up. Unknown ids are rejected.
   settings (`protection` in `var/settings.json`); once a form is saved there,
   its `captcha` and `rate_limit` in `site/config.php` no longer count, so an
   assistant's draft can't turn spam protection off. Without an admin choice the
-  form's `captcha`, its own `rate_limit` or the site-wide `rate_limit` apply.
+  form's `captcha` (left out or null: the built-in check, the default for
+  every form; `'none'` turns it off), its own `rate_limit` or the site-wide
+  `rate_limit` apply.
   Site keys are settings, secrets go to `var/secrets.json` (`turnstile_secret`,
   `recaptcha_secret`; `.env.php` still works). A new secret is checked with the
   service (a made-up answer fails with `invalid-input-secret` only when the

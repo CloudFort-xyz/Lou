@@ -17,7 +17,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
   strict admin and site security policies. Cloudflare Turnstile and Google reCAPTCHA v3 can be used
   instead, on the login too.
 - **Spam protection page** (Settings → Spam protection). Each form (contact, newsletter…) gets its own
-  security check and per-visitor limit, and the Turnstile and reCAPTCHA keys can be entered in the
+  security check and per-visitor limit. **Every form uses the built-in check by default** (a form's
+  `'captcha' => 'none'` in `site/config.php`, or the admin page, turns it off). Forms need JavaScript
+  to be sent once a check is on, and the Turnstile and reCAPTCHA keys can be entered in the
   admin. A new secret key is checked with the service before it is saved, and secrets go to
   `var/secrets.json`.
 - `php lou protection show|unblock|login-captcha off|after|always`, for when you are locked out.

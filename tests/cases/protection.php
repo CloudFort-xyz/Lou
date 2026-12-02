@@ -90,6 +90,7 @@ test('protection: site files can\'t change login protection; the admin\'s form s
     $p = new Protection($app);
     check($p->login() === Protection::LOGIN_DEFAULTS, 'protection in site/config.php is ignored');
     check($p->formCaptcha('contact') === 'turnstile' && !$p->formCaptchaFromAdmin('contact'), 'the site file decides until the admin does');
+    check($p->formCaptcha('newsletter') === 'builtin', 'forms that choose nothing get the built-in check');
     check($p->formRateLimit('contact') === ['max' => 50, 'window' => 60] && $p->formRateLimit('newsletter') === ['max' => 5, 'window' => 600], 'per-form rate limit from config, else the site-wide one');
     $app = protection_settings($app, ['forms' => ['contact' => ['captcha' => 'none', 'max' => 2, 'window' => 300]]]);
     $p = new Protection($app);
@@ -279,7 +280,7 @@ test('cli: protection show, unblock and login-captcha', function () {
     check($code2 === 0 && (new Protection(new App($root)))->login()['captcha'] === 'off', implode("\n", $out2));
     exec("$lou protection 2>&1", $out3);
     contains(implode("\n", $out3), 'Login: security check off');
-    contains(implode("\n", $out3), 'Form contact: security check none, 5 per 10 min per visitor');
+    contains(implode("\n", $out3), 'Form contact: security check builtin, 5 per 10 min per visitor');
     exec("$lou protection login-captcha maybe 2>&1", $out4, $code4);
     check($code4 === 1, 'unknown mode');
 });

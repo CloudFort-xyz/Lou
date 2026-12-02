@@ -4,8 +4,8 @@
 /** @var callable $captchaName */
 $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
 $options = [
+    'builtin'   => $t('Built-in check (default, no outside service)'),
     'none'      => $t('No extra check'),
-    'builtin'   => $t('Built-in check (no outside service)'),
     'turnstile' => 'Cloudflare Turnstile',
     'recaptcha' => 'Google reCAPTCHA v3',
 ];

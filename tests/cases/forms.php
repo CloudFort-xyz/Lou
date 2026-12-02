@@ -56,6 +56,10 @@ function forms_setup(array $forms = [], array $env = [], array $config = [], ?in
     $cfgFile = "$root/site/config.php";
     $cfg = array_replace(require $cfgFile, $config);
     $cfg['forms'] = array_replace($cfg['forms'], $forms);
+    foreach ($cfg['forms'] as $id => $def) {
+        // these tests cover the rest of the pipeline; the built-in check (every form's default) is tested in protection.php
+        $cfg['forms'][$id]['captcha'] ??= 'none';
+    }
     file_put_contents($cfgFile, '<?php return ' . var_export($cfg, true) . ';');
     file_put_contents("$root/.env.php", '<?php return ' . var_export($env + ['app_key' => str_repeat('k', 40)], true) . ';');
     $app = new App($root);
