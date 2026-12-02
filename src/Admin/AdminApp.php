@@ -86,6 +86,9 @@ final class AdminApp
         'GET pages'           => 'contributor',
         'GET site-details'    => 'contributor',
         'POST site-details'   => 'contributor',
+        'POST site-image'     => 'contributor',
+        'GET site-menu'       => 'contributor',
+        'POST site-menu'      => 'contributor',
         'GET edit'            => 'contributor',
         'GET meta'            => 'contributor',
         'POST save'           => 'contributor',
@@ -781,6 +784,9 @@ final class AdminApp
             'lang'      => $lang,
             'details'   => $store->shared('site', $lang),
             'strings'   => $store->shared('strings', $lang),
+            'images'    => $images = $store->sharedImages($lang),
+            // thumbnails come from the person's editor preview, which also has images that are only in the draft
+            'assets'    => $images ? Previews::urlPrefix($this->app, (new Previews($this->app))->editor($this->owner())) : '',
         ]);
     }
 
@@ -804,6 +810,127 @@ final class AdminApp
             ? $this->tr('Saved {n} change to your draft. It shows on every page once it is published: submit it on the Review page.|Saved {n} changes to your draft. They show on every page once they are published: submit them on the Review page.', ['n' => count($changed)])
             : $this->tr('Nothing changed.'));
         return Response::redirect($this->self() . '?r=site-details&lang=' . rawurlencode($lang));
+    }
+
+    /** Site details: replace a shared image (logo…) and/or its description. A new file is used in every language. */
+    private function rPostSiteImage(): Response
+    {
+        $lang = $this->req->input('lang');
+        $key = $this->req->input('key');
+        $image = $this->sharedImageInput();
+        $this->inDraft(fn (ContentStore $c) => $c->setSharedImage($lang, $key, $image));
+        $this->db->audit('editor', 'site-image', "$lang $key", $this->user());
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->session->set('flash', isset($image['src'])
+            ? $this->tr('Image replaced in your draft, in every language. It shows on every page once it is published.')
+            : $this->tr('Saved to your draft. It shows on every page once it is published.'));
+        return Response::redirect($this->self() . '?r=site-details&lang=' . rawurlencode($lang) . '#images');
+    }
+
+    /** The uploaded image (re-encoded into the draft) and alt text of an image form, as setImage/setSharedImage take it. */
+    private function sharedImageInput(): array
+    {
+        $image = array_key_exists('alt', $this->req->post) ? ['alt' => $this->req->input('alt')] : [];
+        $file = $this->req->files['file'] ?? null;
+        if (is_array($file) && ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            if ($file['error'] !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
+                throw new LouException($this->tr('Upload failed (the file may be too large for the server)'));
+            }
+            $image += (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
+                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
+        }
+        if ($image === []) {
+            throw new LouException($this->tr('Choose an image to upload'));
+        }
+        return $image;
+    }
+
+    /**
+     * Menu editor (Pages → Menu): the order and nesting of menu.json, which pages are in it, and the menu labels
+     * of one language. The structure is the same in every language; labels are each page's menu_label.
+     */
+    private function rGetSiteMenu(): Response
+    {
+        $this->draft()->rebase();
+        $app = $this->draft()->app();
+        $site = Site::load($app);
+        $lang = (string) ($this->req->query['lang'] ?? $this->editLang($site));
+        if (!in_array($lang, $site->languages(), true)) {
+            $lang = $this->editLang($site);
+        }
+        $store = new ContentStore($app);
+        $menu = $store->menu();
+        $inMenu = [];
+        $walk = function (array $items) use (&$walk, &$inMenu): void {
+            foreach ($items as $i) {
+                $inMenu[$i['page']] = true;
+                $walk($i['children']);
+            }
+        };
+        $walk($menu);
+        $pages = [];
+        foreach ($site->allPages() as $p) {
+            if ($p->id === Page::NOT_FOUND || isset($pages[$p->id])) {
+                continue;
+            }
+            $shown = $site->page($p->id, $lang);
+            $pages[$p->id] = [
+                'title'   => $shown?->title ?? $p->title,
+                'label'   => $shown !== null ? (string) ($shown->data['menu_label'] ?? '') : '',
+                'missing' => $shown === null,
+            ];
+        }
+        $depth = function (array $items) use (&$depth): int {
+            $max = 0;
+            foreach ($items as $i) {
+                $max = max($max, 1 + $depth($i['children']));
+            }
+            return $max;
+        };
+        return $this->page($this->tr('Menu'), 'site-menu', [
+            'languages' => $site->languages(),
+            'lang'      => $lang,
+            'menu'      => $menu,
+            'pages'     => $pages,
+            'outside'   => array_values(array_diff(array_keys($pages), array_keys($inMenu))),
+            'maxDepth'  => min(ContentStore::MENU_MAX_DEPTH, max(2, $depth($menu))),
+        ]);
+    }
+
+    private function rPostSiteMenu(): Response
+    {
+        $lang = $this->req->input('lang');
+        $menu = json_decode($this->req->input('menu'), true);
+        if (!is_array($menu)) {
+            throw new LouException($this->tr('The menu could not be read. Reload the page and try again.'));
+        }
+        $labels = $this->req->post['labels'] ?? [];
+        $labels = is_array($labels) ? $labels : [];
+        $changed = [];
+        $this->inDraft(function (ContentStore $c) use ($menu, $labels, $lang, &$changed): void {
+            $before = $c->menu();
+            $c->setMenu($menu);
+            if ($c->menu() !== $before) {
+                $changed[] = 'menu';
+            }
+            foreach ($labels as $id => $label) {
+                $id = (string) $id;
+                $label = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $label)) ?? '');
+                $current = $c->read($id, $lang);
+                if ($label !== (string) ($current['menu_label'] ?? '')) {
+                    $c->setMeta($id, $lang, ['menu_label' => $label], false);
+                    $changed[] = $id;
+                }
+            }
+        });
+        $this->db->audit('editor', 'site-menu', "$lang " . implode(',', $changed), $this->user());
+        if ($changed) {
+            (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        }
+        $this->session->set('flash', $changed
+            ? $this->tr('The menu is saved in your draft. It shows on every page once it is published: submit it on the Review page.')
+            : $this->tr('Nothing changed.'));
+        return Response::redirect($this->self() . '?r=site-menu&lang=' . rawurlencode($lang));
     }
 
     /**
@@ -1065,6 +1192,14 @@ final class AdminApp
     {
         [$id, $lang] = $this->pageParams();
         $field = $this->req->input('field');
+        if (str_starts_with($field, 'site:')) {
+            // a Site details text marked with $v->editableGlobal(): shared by every page
+            $key = substr($field, 5);
+            $this->inDraft(fn (ContentStore $c) => $c->setShared('site', $lang, [$key => $this->req->input('value')]),
+                [$id, $lang, 'Text on every page']);
+            $this->db->audit('editor', 'site-details', "$lang $key", $this->user());
+            return $this->afterChange(['field' => $field], $id);
+        }
         $this->inDraft(fn (ContentStore $c) => $c->setField($id, $lang, $field, $this->req->input('type') ?: 'text', $this->req->input('value')),
             [$id, $lang, 'Text edit']);
         $this->db->audit('editor', 'save', "$id/$lang $field", $this->user());
@@ -1075,6 +1210,15 @@ final class AdminApp
     {
         [$id, $lang] = $this->pageParams();
         $field = $this->req->input('field');
+        if (str_starts_with($field, 'site:')) {
+            // a Site details image ($v->globalImage()): the new file is used on every page, in every language
+            $key = substr($field, 5);
+            $image = $this->sharedImageInput();
+            $this->inDraft(fn (ContentStore $c) => $c->setSharedImage($lang, $key, $image),
+                [$id, $lang, isset($image['src']) ? 'Image on every page' : 'Image description']);
+            $this->db->audit('editor', 'site-image', "$lang $key", $this->user());
+            return $this->afterChange([], $id);
+        }
         $image = ['alt' => $this->req->input('alt')];
         $file = $this->req->files['file'] ?? null;
         if (is_array($file) && ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {

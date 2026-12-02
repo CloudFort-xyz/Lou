@@ -41,4 +41,4 @@ $live = rtrim((string) ($baseUrl ?? ''), '/');
   <?php endforeach ?>
   </tbody>
 </table>
-<p class="muted"><?= $t('Pages marked repeatable in the site config (such as job ads) can be duplicated and deleted here. Other new pages, layout and menu changes are made through the assistant bridge or by a developer.') ?></p>
+<p class="muted"><?= $t('Pages marked repeatable in the site config (such as job ads) can be duplicated and deleted here. The order of the menu is set on the {!menu} page. Other new pages and layout changes are made through the assistant bridge or by a developer.', ['menu' => '<a href="' . $self . '?r=site-menu">' . $t('Menu') . '</a>']) ?></p>
