@@ -29,6 +29,16 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **Releases tag themselves.** Merging a change of `App::VERSION` to main now publishes that version:
   the Release workflow tests, builds and signs the zip, creates the `vX.Y.Z` tag and the GitHub release.
   Pushing a tag by hand still works. See docs/install.md.
+- **Main builds say which release they equal.** When the main build is made from a released commit, it
+  counts from that release (`0.5.1-main.…`, not the version before) and Admin → Updates shows "same as
+  release 0.5.0" next to its number. Release and main zips record their Git commit (`App::COMMIT`, in
+  the signed `release.json`); the commit is under Technical details.
+
+### Fixed
+
+- **No needless update on the main channel.** An install that follows main is no longer offered a main
+  build of the commit it already runs (for example right after switching from the release made from
+  it). Main installs are still never offered a release, since main always has everything a release has.
 
 ## 0.5.0
 

@@ -2,7 +2,7 @@
 <div class="page-head"><h1><?= $t('Updates') ?></h1></div>
 
 <section class="widget settings-section">
-  <h2>Lou <?= $e($version) ?></h2>
+  <h2>Lou <?= $e($version) ?><?php if ($sameAs !== ''): ?> <small class="muted"><?= $t('same as release {version}', ['version' => $sameAs]) ?></small><?php endif ?></h2>
   <?php if ($updated): ?>
     <div class="alert alert-ok"><?= $t('Updated from {from} to {to} on {!time}.', ['from' => $updated['from'], 'to' => $updated['to'], 'time' => $time((string) $updated['at'])]) ?><?= empty($updated['signed']) ? ' ' . $t('The zip was not signed.') : '' ?></div>
   <?php endif ?>
@@ -15,6 +15,12 @@
     <p class="muted"><?= $t('Updating changes Lou itself only. Your content, images, design, form submissions, settings and passwords stay as they are, and the site keeps running.') ?> <a href="<?= $self ?>?r=theme"><?= $t('The site\'s look is changed under Theme.') ?></a></p>
     <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
       <p class="muted"><?= $t('The update replaces Lou\'s code, then the site is rebuilt with it.') ?> <?= $signed ? $t('Every update zip is checked against Lou’s release signature.') : $t('This install does not check release signatures yet (no release key), only that the files match the zip’s own list.') ?></p>
+      <?php if ($commit !== ''): ?>
+        <p class="muted"><?= $t('Built from commit {commit}.', ['commit' => substr($commit, 0, 12)]) ?><?php if ($sameAs !== ''): ?> <?= $t('Release {version} was made from the same commit, so this build has exactly its code.', ['version' => $sameAs]) ?><?php endif ?></p>
+      <?php endif ?>
+      <?php if ($channel === 'main'): ?>
+        <p class="muted"><?= $t('Releases are made from the main branch, so the newest main build always has everything a release has. This install is never offered a release, only newer main builds, and not a build of the commit it already runs.') ?></p>
+      <?php endif ?>
     </details>
 
     <?php if ($checkError): ?><div class="alert alert-error"><?= $e($checkError) ?></div><?php endif ?>

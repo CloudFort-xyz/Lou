@@ -85,7 +85,7 @@ jobs:
           # Created once with `php lou release-key`. Required as soon as src/Setup/release-key.pub is committed.
           LOU_SIGNING_KEY: ${{ secrets.LOU_SIGNING_KEY }}
           VERSION: ${{ steps.v.outputs.version }}
-        run: php lou release --version="$VERSION" --out=dist
+        run: php lou release --version="$VERSION" --out=dist --commit="$GITHUB_SHA"
       - name: Attach the test zip to this run
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4

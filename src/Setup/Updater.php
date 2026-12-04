@@ -31,13 +31,31 @@ final class Updater
 
     private readonly HttpClient $http;
 
-    /** @param string|false|null $publicKey null: this install's release-key.pub, false: don't check signatures */
+    /**
+     * @param string|false|null $publicKey null: this install's release-key.pub, false: don't check signatures
+     * @param string            $commit    the commit this code was built from (App::COMMIT; tests pass another)
+     * @param string            $sameAs    the release a main build's commit equals (App::SAME_AS_RELEASE)
+     */
     public function __construct(
         private readonly App $app,
         ?HttpClient $http = null,
         private readonly string|false|null $publicKey = null,
+        private readonly string $commit = App::COMMIT,
+        private readonly string $sameAs = App::SAME_AS_RELEASE,
     ) {
         $this->http = $http ?? new CurlHttpClient(60, true);
+    }
+
+    /** The Git commit the running code was built from, '' in a checkout or an older zip. */
+    public function commit(): string
+    {
+        return $this->commit;
+    }
+
+    /** For a main build of a released commit: that release's version ("same as release 0.5.0"), else ''. */
+    public function sameAsRelease(): string
+    {
+        return $this->sameAs;
     }
 
     public function repo(): string
@@ -90,6 +108,13 @@ final class Updater
     public static function isMainBuild(string $version): bool
     {
         return (bool) preg_match('/^\d+\.\d+\.\d+-main\.\d{14}$/', $version);
+    }
+
+    /** Whether a commit id (the GitHub release's target, a full SHA for builds made by CI) is the one this code was built from. */
+    public static function sameCommit(mixed $commit, string $installed): bool
+    {
+        return is_string($commit) && $installed !== '' && preg_match('/^[0-9a-f]{7,40}$/', $commit = strtolower($commit)) === 1
+            && (str_starts_with($commit, $installed) || str_starts_with($installed, $commit));
     }
 
     private static function buildTime(string $mainVersion): string
@@ -146,8 +171,12 @@ final class Updater
             'channel'   => $main ? 'main' : 'stable',
             'current'   => App::VERSION,
             'version'   => $version,
-            // main: any other build is the one to have (switching from stable, or a newer push); stable: semver
-            'newer'     => $main ? $version !== App::VERSION && (!self::isMainBuild(App::VERSION) || self::buildTime($version) > self::buildTime(App::VERSION))
+            // main: any other build is the one to have (switching from stable, or a newer push), unless it is the
+            // commit this install already runs (a rebuild of main, or the release this install has); stable: semver.
+            // Main installs never get a stable release offered: releases are made from main, so the newest
+            // main build already holds everything a release does.
+            'newer'     => $main ? $version !== App::VERSION && !self::sameCommit($data['target_commitish'] ?? null, $this->commit)
+                                   && (!self::isMainBuild(App::VERSION) || self::buildTime($version) > self::buildTime(App::VERSION))
                                  : version_compare($version, App::VERSION, '>'),
             'url'       => $url,
             'page'      => is_string($data['html_url'] ?? null) ? $data['html_url'] : "https://github.com/$repo/releases",

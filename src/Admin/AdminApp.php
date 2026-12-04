@@ -2790,6 +2790,8 @@ final class AdminApp
         $updated = is_file($this->app->varDir . '/updated.json') ? Fs::readJson($this->app->varDir . '/updated.json') : null;
         return $this->page($this->tr('Updates'), 'updates', $extra + [
             'version'    => App::VERSION,
+            'sameAs'     => $u->sameAsRelease(),
+            'commit'     => $u->commit(),
             'blocked'    => $u->blocked(),
             'signed'     => $u->signaturesChecked(),
             'check'      => $u->lastCheck(),

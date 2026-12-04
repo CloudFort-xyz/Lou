@@ -378,7 +378,10 @@ Deploy options:
   `'update_channel' => 'main'` in `.env.php` makes an install follow the
   rolling `latest-main` pre-release instead, which the Main build workflow
   rebuilds and signs on every push to main (versions
-  `<next>-main.<UTC time>`, newest build wins). See `docs/install.md`.
+  `<next>-main.<UTC time>`, newest build wins; never a release, and never a
+  build of the commit already installed). Zips record their commit
+  (`App::COMMIT`); a main build of a released commit records that release
+  (`App::SAME_AS_RELEASE`), shown as "same as release X.Y.Z". See `docs/install.md`.
 - **Client site design from a zip (fallback, no Git).** Admin → Theme
   takes a zip of a client repository (Admin → Updates only updates Lou
   itself). The Theme page also shows the last upload (from the audit log)
