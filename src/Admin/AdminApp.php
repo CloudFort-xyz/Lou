@@ -1629,8 +1629,9 @@ final class AdminApp
 
     /**
      * What the page settings' "Search engines" box shows: the result and share card previews and the technical details.
-     * @return array{title: string, seo_title: string, noindex: bool, site_name: string, pattern: string, url: string,
-     *               image: string, image_from: string, social: bool, structured: string}
+     * @return array{title: string, seo_title: string, noindex: bool, nosearch: bool, site_search: bool, site_name: string,
+     *               pattern: string, url: string, image: string, image_from: string, social: bool, structured: string}
+     * site_search: the site's templates have a search box, so "Leave out of the site search" means something.
      */
     private function seoInfo(Site $site, Page $page): array
     {
@@ -1642,6 +1643,8 @@ final class AdminApp
             'title'      => $seo->title($page),
             'seo_title'  => $seo->ownTitle($page),
             'noindex'    => $seo->noindex($page),
+            'nosearch'   => ($page->data['search'] ?? true) === false,
+            'site_search' => self::siteHasSearch($site->app->siteDir),
             'site_name'  => $seo->siteName($page->lang),
             'pattern'    => (string) $seo->config()['title_pattern'],
             'url'        => rtrim((string) $site->app->config['base_url'], '/') . $site->path($page->id, $page->lang),
@@ -1650,6 +1653,17 @@ final class AdminApp
             'social'     => $seo->enabled('social_tags'),
             'structured' => implode(', ', $types),
         ];
+    }
+
+    /** Whether any template calls $v->search() or $v->searchResults(). */
+    private static function siteHasSearch(string $siteDir): bool
+    {
+        foreach (is_dir("$siteDir/templates") ? Fs::files("$siteDir/templates") : [] as $rel) {
+            if (str_ends_with($rel, '.php') && preg_match('/->search(Results)?\s*\(/', (string) file_get_contents("$siteDir/templates/$rel"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function rPostSave(): Response
@@ -1707,7 +1721,7 @@ final class AdminApp
     {
         [$id, $lang] = $this->pageParams();
         $meta = [];
-        foreach (['title', 'description', 'menu_label', 'seo_title', 'noindex', 'slug'] as $k) {
+        foreach (['title', 'description', 'menu_label', 'seo_title', 'noindex', 'nosearch', 'slug'] as $k) {
             if (array_key_exists($k, $this->req->post)) {
                 $meta[$k] = $this->req->input($k);
             }

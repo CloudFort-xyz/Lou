@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lou;
 
+use Lou\Build\SearchIndex;
 use Lou\Captcha\ProofOfWork;
 use Lou\Captcha\Protection;
 use Lou\Content\Page;
@@ -26,6 +27,8 @@ final class View
     private ?string $layout = null;
     private bool $needsFormsJs = false;
     private bool $needsCaptchaJs = false;
+    private bool $needsSearchJs = false;
+    private int $searchBoxes = 0;
     private string $content = '';
     /** @var array<string, string> */
     private array $assetHashes = [];
@@ -264,14 +267,81 @@ final class View
         return $attrs;
     }
 
-    /** Script tags needed by the page (only pages with forms load forms.js). Call at the end of the layout. */
+    /**
+     * Script tags needed by the page: forms.js only on pages with forms, search.js only on pages with a search box or
+     * results. Call at the end of the layout.
+     */
     public function scripts(): string
     {
-        if (!$this->needsFormsJs) {
-            return '';
+        $out = '';
+        if ($this->needsFormsJs) {
+            $out .= $this->needsCaptchaJs ? '<script src="' . Html::escape($this->site->app->endpoint('captcha.js')) . '" defer></script>' : '';
+            $out .= '<script src="' . Html::escape($this->site->app->endpoint('forms.js')) . '" defer></script>';
         }
-        $out = $this->needsCaptchaJs ? '<script src="' . Html::escape($this->site->app->endpoint('captcha.js')) . '" defer></script>' : '';
-        return $out . '<script src="' . Html::escape($this->site->app->endpoint('forms.js')) . '" defer></script>';
+        if ($this->needsSearchJs) {
+            $out .= '<script src="' . Html::escape($this->site->app->endpoint('search.js')) . '" defer></script>';
+        }
+        return $out;
+    }
+
+    // ------------------------------------------------------------ search
+
+    /**
+     * The site search box (SPEC 6.4): a form with a combobox that search.js fills with results as the visitor types.
+     * Nothing is downloaded until the box is used. With a page that uses the "search" template, Enter opens it with
+     * all results; without one, Enter opens the highlighted (or first) result. Texts: search.* strings.
+     */
+    public function search(): string
+    {
+        $this->needsSearchJs = true;
+        $s = SearchIndex::strings($this->site, $this->page->lang);
+        $id = 'search-' . ++$this->searchBoxes;
+        $results = $this->searchPageUrl();
+        return '<form class="search" role="search" method="get"' . ($results !== '' ? ' action="' . Html::escape($results) . '"' : '')
+            . $this->searchData() . ">\n"
+            . '  <label class="search__label" for="' . $id . '">' . Html::escape($s['label']) . "</label>\n"
+            . '  <input class="search__input" id="' . $id . '" name="q" type="search" autocomplete="off" spellcheck="false"'
+            . ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="' . $id . "-list\">\n"
+            . '  <button class="search__submit" type="submit">' . Html::escape($s['submit']) . "</button>\n"
+            . '  <ul class="search__list" id="' . $id . '-list" role="listbox" aria-label="' . Html::escape($s['label']) . "\" hidden></ul>\n"
+            . "  <p class=\"search__status\" aria-live=\"polite\"></p>\n</form>";
+    }
+
+    /**
+     * All results for ?q=, for a page with the "search" template (left out of the index itself). search.js fills the
+     * list; without JavaScript the page says that search needs it.
+     */
+    public function searchResults(): string
+    {
+        $this->needsSearchJs = true;
+        $s = SearchIndex::strings($this->site, $this->page->lang);
+        return '<div class="search-results" data-search-results' . $this->searchData() . ">\n"
+            . "  <p class=\"search-results__status\" role=\"status\"></p>\n"
+            . "  <ol class=\"search-results__list\"></ol>\n"
+            . '  <noscript><p>' . Html::escape($s['nojs']) . "</p></noscript>\n</div>";
+    }
+
+    /** data-* attributes search.js reads: the index (filled in by the builder) and the texts it shows. */
+    private function searchData(): string
+    {
+        $out = ' data-search="' . SearchIndex::marker($this->page->lang) . '"';
+        foreach (SearchIndex::strings($this->site, $this->page->lang) as $key => $text) {
+            if (!in_array($key, ['label', 'submit', 'nojs'], true)) {
+                $out .= ' data-' . str_replace('_', '-', $key) . '="' . Html::escape($text) . '"';
+            }
+        }
+        return $out;
+    }
+
+    /** URL of the first page in this language that uses the "search" template, or ''. */
+    private function searchPageUrl(): string
+    {
+        foreach ($this->site->allPages() as $p) {
+            if ($p->lang === $this->page->lang && $p->template === 'search') {
+                return $this->site->url($p->id, $p->lang);
+            }
+        }
+        return '';
     }
 
     // ------------------------------------------------------------ site-wide

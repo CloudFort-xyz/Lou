@@ -1,0 +1,11 @@
+{
+    "slug": "search",
+    "title": "Search",
+    "noindex": true,
+    "template": "search",
+    "fields": {
+        "hero": {
+            "title": "Search"
+        }
+    }
+}

@@ -9,6 +9,7 @@
       <?php endforeach ?>
     </ul>
   </nav>
+  <?= $v->search() ?>
   <?php $alts = $v->alternates(); if (count($alts) > 1): ?>
   <ul class="langs" aria-label="<?= $v->t('nav.languages') ?>">
     <?php foreach ($alts as $a): ?>

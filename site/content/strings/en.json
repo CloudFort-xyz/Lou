@@ -34,5 +34,13 @@
     "error.500.title": "Something went wrong",
     "error.500.text": "The server ran into a problem. Please try again in a few minutes.",
     "error.503.title": "Temporarily unavailable",
-    "error.503.text": "The site is busy or being updated. Please try again in a few minutes."
+    "error.503.text": "The site is busy or being updated. Please try again in a few minutes.",
+    "search.label": "Search",
+    "search.submit": "Search",
+    "search.count": "{n} results",
+    "search.count_one": "1 result",
+    "search.none": "No results",
+    "search.min": "Type at least 2 letters",
+    "search.error": "Search is not available right now.",
+    "search.nojs": "Search needs JavaScript. Please use the menu to find your way."
 }

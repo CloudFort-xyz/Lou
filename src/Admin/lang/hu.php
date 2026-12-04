@@ -1023,6 +1023,8 @@ return [
     'Leave it empty to use the page title with the site name.' => 'Ha üresen hagyod, az oldal címe és a webhely neve jelenik meg.',
     'Hide this page from search engines' => 'Az oldal elrejtése a keresők elől',
     'For pages such as a thank-you page. The page stays on the site, but it is left out of the sitemap and search engines are asked not to list it.' => 'Például köszönőoldalhoz. Az oldal megmarad a webhelyen, de kimarad az oldaltérképből, és a keresők azt a kérést kapják, hogy ne listázzák.',
+    'Leave this page out of the site search' => 'Az oldal kihagyása a webhely keresőjéből',
+    'For long pages such as terms and conditions, which would otherwise show up for many searches. Pages hidden from search engines are always left out.' => 'Hosszú oldalakhoz, például az ÁSZF-hez, amely különben sok keresésnél megjelenne. A keresők elől elrejtett oldalak mindig kimaradnak.',
     'Canonical address' => 'Kanonikus cím',
     'Robots' => 'Robots',
     'Share image' => 'Megosztási kép',
@@ -1037,6 +1039,7 @@ return [
     'Search engine suggestions ({n})' => 'Javaslatok a keresőkhöz ({n})',
     'Things that help search engines and social networks show the site well. They don’t stop publishing.' => 'Ezekkel a keresők és a közösségi oldalak jobban meg tudják jeleníteni a webhelyet. A közzétételt nem akadályozzák.',
     'Hidden from search engines' => 'Rejtve a keresők elől',
+    'In the site search' => 'A webhely keresőjében',
 
     // ------------------------------------------------------------------ Settings → Search engines (IndexNow)
     'Search engines find the site through its sitemap. Add the site to their webmaster tools once and submit the sitemap address below. They then come back by themselves.' => 'A keresők az oldaltérképen keresztül találják meg a webhelyet. Egyszer add hozzá a webhelyet a webmestereszközeikhez, és küldd be az alábbi oldaltérkép-címet. Utána maguktól visszatérnek.',

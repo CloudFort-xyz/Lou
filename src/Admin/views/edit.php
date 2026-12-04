@@ -53,6 +53,11 @@
       <input type="hidden" name="noindex" value="0" form="meta-form">
       <label class="check"><input type="checkbox" name="noindex" value="1" form="meta-form"<?= $seo['noindex'] ? ' checked' : '' ?>> <?= $t('Hide this page from search engines') ?></label>
       <p class="muted"><?= $t('For pages such as a thank-you page. The page stays on the site, but it is left out of the sitemap and search engines are asked not to list it.') ?></p>
+      <div id="nosearch-box"<?= $seo['site_search'] ? '' : ' hidden' ?>>
+        <input type="hidden" name="nosearch" value="0" form="meta-form">
+        <label class="check"><input type="checkbox" name="nosearch" value="1" form="meta-form"<?= $seo['nosearch'] ? ' checked' : '' ?>> <?= $t('Leave this page out of the site search') ?></label>
+        <p class="muted"><?= $t('For long pages such as terms and conditions, which would otherwise show up for many searches. Pages hidden from search engines are always left out.') ?></p>
+      </div>
       <button class="btn" type="submit" form="meta-form"><?= $t('Save settings') ?></button>
     </div>
     <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>

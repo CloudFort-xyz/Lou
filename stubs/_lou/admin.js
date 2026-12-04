@@ -391,6 +391,9 @@
         seo = m.seo;
         metaForm.elements.seo_title.value = seo.seo_title || '';
         noindexBox.checked = !!seo.noindex;
+        if (metaForm.elements.nosearch) {
+          document.querySelector('#seo-box input[type=checkbox][name=nosearch]').checked = !!seo.nosearch;
+        }
         renderSeo();
       }
       setHistory(m.history);
