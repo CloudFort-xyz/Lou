@@ -14,8 +14,9 @@ final class MailSettings
     /**
      * @param \Closure(string): string $input   reads one posted field
      * @param array<string, mixed>     $current the stored SMTP settings (an empty password keeps the stored one)
-     * @return array{mail: array{transport: string, from: string, from_name: string}, smtp: ?array<string, mixed>}
-     *         smtp is null when no SMTP server was entered (and none is needed)
+     * @return array{mail: array{transport: string, from?: string, from_name: string}, smtp: ?array<string, mixed>}
+     *         from is left out when empty (only allowed with the log transport), so a mail.from in site/config.php
+     *         still applies; smtp is null when no SMTP server was entered (and none is needed)
      * @throws LouException
      */
     public static function fromInput(\Closure $input, array $current = []): array
@@ -24,8 +25,9 @@ final class MailSettings
         if (!in_array($transport, ['smtp', 'log'], true)) {
             throw new LouException('Choose how emails are sent');
         }
+        // logged emails are never delivered, so the sender address may wait until SMTP is chosen
         $from = trim($input('from'));
-        if (!filter_var($from, FILTER_VALIDATE_EMAIL)) {
+        if (($from !== '' || $transport === 'smtp') && !filter_var($from, FILTER_VALIDATE_EMAIL)) {
             throw new LouException('The sender address must be a valid email address');
         }
         $fromName = trim((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $input('from_name')));
@@ -60,6 +62,7 @@ final class MailSettings
             }
             $smtp = ['host' => $host, 'port' => $port, 'user' => $user, 'pass' => $pass, 'secure' => $secure];
         }
-        return ['mail' => ['transport' => $transport, 'from' => $from, 'from_name' => $fromName], 'smtp' => $smtp];
+        $mail = ['transport' => $transport] + ($from !== '' ? ['from' => $from] : []) + ['from_name' => $fromName];
+        return ['mail' => $mail, 'smtp' => $smtp];
     }
 }

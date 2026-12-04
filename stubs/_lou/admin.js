@@ -190,6 +190,15 @@
     });
   }
 
+  // Email settings: the sender address is only required when emails are really sent (MailSettings::fromInput)
+  var transport = document.getElementById('mail-transport');
+  var from = document.getElementById('mail-from');
+  if (transport && from) {
+    var syncFrom = function () { from.required = transport.value !== 'log'; };
+    transport.addEventListener('change', syncFrom);
+    syncFrom();
+  }
+
   document.querySelectorAll('[data-select]').forEach(function (i) {
     i.addEventListener('focus', function () { i.select(); });
   });

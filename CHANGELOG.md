@@ -20,6 +20,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **Email and Custom code fold their sections too.** Email has a Sending card (badge: On or Not sending)
   and a Send a test email card. Custom code has cards for the head code, the end-of-page code (In use or
   Empty) and the security policy addresses (Strict, Report only or Off), with one Save button below.
+- **The sender address can wait while emails only go to the log file.** In the installer and under
+  Settings → Email it is required only with "Send with SMTP". Logged emails show a `From:` line, with
+  `noreply@` and the site's domain standing in until an address is set.
 
 ### Security
 

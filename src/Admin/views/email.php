@@ -24,13 +24,13 @@ $sender = $mail['from_name'] !== '' ? $e($mail['from_name']) . ' &lt;' . $e($mai
   <form method="post" action="<?= $self ?>?r=mail-settings" class="stack" autocomplete="off">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
     <label><?= $t('Sending') ?>
-      <select name="transport">
+      <select name="transport" id="mail-transport">
         <option value="smtp"<?= $sel($mail['transport'], 'smtp') ?>><?= $t('Send with SMTP') ?></option>
         <option value="log"<?= $sel($mail['transport'], 'log') ?>><?= $t('Don’t send, write to a log file (for testing)') ?></option>
       </select>
     </label>
     <div class="cols">
-      <label><?= $t('Sender address') ?> <input type="email" name="from" value="<?= $e($mail['from']) ?>" required maxlength="200" placeholder="web@example.hu"></label>
+      <label><?= $t('Sender address') ?> <input type="email" name="from" id="mail-from" value="<?= $e($mail['from']) ?>"<?= $mail['transport'] === 'log' ? '' : ' required' ?> maxlength="200" placeholder="web@example.hu"></label>
       <label><?= $t('Sender name') ?> <input name="from_name" value="<?= $e($mail['from_name']) ?>" maxlength="100" placeholder="<?= $e($siteName) ?>"></label>
     </div>
     <p class="muted"><?= $t('Use an address on your own domain that the SMTP account is allowed to send from, or mail may land in spam. Visitors\' addresses are set as Reply-To.') ?></p>
