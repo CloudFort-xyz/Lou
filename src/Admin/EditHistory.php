@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Lou\Admin;
 
 use Lou\App;
+use Lou\Content\ContentStore;
+use Lou\Content\Page;
 use Lou\Content\Site;
 use Lou\Content\Workspace;
 use Lou\LouException;
@@ -37,13 +39,14 @@ final class EditHistory
     /** @return array<string, string> relative path → contents of the page's content files as this person sees them */
     public function snapshot(string $page): array
     {
-        if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $page)) {
+        if (!preg_match(ContentStore::PAGE_ID_RE, Page::stripPageNo($page))) {
             return [];
         }
         $out = [];
         $base = $this->draft->app()->siteDir;
-        foreach (glob("$base/content/pages/$page/*.json") ?: [] as $f) {
-            $out["content/pages/$page/" . basename($f)] = (string) file_get_contents($f);
+        $dir = Site::contentDir($page); // an entry's folder also holds its shared.json
+        foreach (glob("$base/$dir/*.json") ?: [] as $f) {
+            $out["$dir/" . basename($f)] = (string) file_get_contents($f);
         }
         foreach (glob("$base/content/site/*.json") ?: [] as $f) {
             $out['content/site/' . basename($f)] = (string) file_get_contents($f);

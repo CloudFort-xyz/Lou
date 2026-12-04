@@ -28,14 +28,16 @@ final class LastMod
                 continue;
             }
             $key = "{$page->id}|{$page->lang}";
-            $hash = sha1((string) json_encode($page->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+            // a list page changes when what it lists changes, not only when its own file does
+            $listed = array_map(fn ($e) => [$e->key(), $e->title], $site->listed($page));
+            $hash = sha1((string) json_encode($listed === [] ? $page->data : [$page->data, $listed], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
             if (isset($prev[$key]['hash'], $prev[$key]['date']) && $prev[$key]['hash'] === $hash) {
                 $out[$key] = ['hash' => $hash, 'date' => (string) $prev[$key]['date']];
                 continue;
             }
             $date = $today;
             if ($first) {
-                $mtime = @filemtime($site->app->siteDir . "/content/pages/{$page->id}/{$page->lang}.json");
+                $mtime = @filemtime($site->app->siteDir . '/' . Site::contentDir($page->id) . "/{$page->lang}.json");
                 if ($mtime !== false && gmdate('Y-m-d', $mtime) < $today) {
                     $date = gmdate('Y-m-d', $mtime);
                 }

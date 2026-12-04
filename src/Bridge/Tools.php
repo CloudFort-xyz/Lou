@@ -47,6 +47,39 @@ final class Tools
                 'since' => ['type' => 'string', 'description' => 'Only updates published at or after this time, e.g. 2026-11-20, 2026-11-20T08:00:00Z or "7 days ago"'],
                 'path'  => ['type' => 'string', 'description' => 'Only updates that changed this file (relative to site/), e.g. content/pages/about/en.json'],
             ]),
+            self::def('list_entries', 'Read-only. Entries of a collection (posts, jobs, products…): id, title and URL per language, terms, the sort field, missing languages. Also returns the collection\'s field schema.', [
+                'collection' => ['type' => 'string', 'description' => 'Collection id, e.g. news (describe_site lists them)'],
+                'lang'       => ['type' => 'string', 'description' => 'Language whose order is used (default: the default language)'],
+                'term'       => ['type' => 'string', 'description' => 'Only entries with this term, as "taxonomy:term", e.g. topic:company'],
+                'search'     => ['type' => 'string', 'description' => 'Only entries whose title or id contains this'],
+                'limit'      => ['type' => 'integer', 'description' => 'At most this many (default 50, max 200)'],
+                'offset'     => ['type' => 'integer', 'description' => 'Skip this many (for paging)'],
+            ], ['collection']),
+            self::def('get_entry', 'Read-only. One entry in every language (the language files as stored), its shared.json (fields that are the same in every language, terms, order) and its URLs.', [
+                'collection' => ['type' => 'string'],
+                'id'         => ['type' => 'string', 'description' => 'Entry id from list_entries'],
+            ], ['collection', 'id']),
+            self::def('save_entry', 'Create or update an entry in your draft. Only what you send changes (a field set to null is removed). Fields marked "translate": false go to shared.json even when sent inside a language. Checked against the collection\'s schema; a call that would break the site is not saved and lists the problems. Without an id a new entry is created (id and slugs from the title).', [
+                'collection' => ['type' => 'string'],
+                'id'         => ['type' => 'string', 'description' => 'Existing entry id, or a new id; leave out to create one from the title'],
+                'languages'  => ['type' => 'object', 'description' => 'Language code => {"title": "…", "slug"?: "…", "description"?: "…", "fields"?: {…}, "seo_title"?, "noindex"?}, e.g. {"en": {"title": "Our new office", "fields": {"lead": "…"}}}'],
+                'shared'     => ['type' => 'object', 'description' => 'Optional {"fields": {…}, "terms": {…}, "order": 1}: kept once for every language'],
+                'terms'      => ['type' => 'object', 'description' => 'Optional taxonomy => list of term ids, e.g. {"topic": ["company"]} (same as shared.terms)'],
+            ], ['collection']),
+            self::def('delete_entry', 'Delete an entry (every language) from your draft. Once published, its addresses redirect to the collection\'s page.', [
+                'collection' => ['type' => 'string'],
+                'id'         => ['type' => 'string'],
+            ], ['collection', 'id']),
+            self::def('save_terms', 'Add, rename, translate, nest or delete terms of a taxonomy (categories, tags) in your draft. Deleted terms are taken off every entry.', [
+                'taxonomy' => ['type' => 'string'],
+                'terms'    => ['type' => 'object', 'description' => 'Term id => {"<lang>": {"name": "…", "slug"?: "…", "description"?: "…"}, "parent"?: "<term id>", "fields"?: {…}}, e.g. {"company": {"en": {"name": "Company"}, "hu": {"name": "Cég"}}}'],
+                'delete'   => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Term ids to delete'],
+            ], ['taxonomy']),
+            self::def('save_schema', 'Create or change a collection (like a WordPress post type, with its custom fields) or a taxonomy (categories, tags) in your draft. The guide in describe_site explains the format. Returns the problems existing entries would have with the new definition.', [
+                'kind'       => ['type' => 'string', 'enum' => ['collection', 'taxonomy']],
+                'id'         => ['type' => 'string', 'description' => 'Lowercase id, e.g. news, jobs, topic'],
+                'definition' => ['type' => 'object', 'description' => 'The whole definition, e.g. {"label": {"en": "News"}, "base": "news", "template": "news-item", "sort": "-date", "taxonomies": ["topic"], "fields": {"date": {"type": "date", "required": true, "translate": false}, "lead": "textarea", "body": "rich"}}'],
+            ], ['kind', 'id', 'definition']),
             self::def('get_site_update', 'Read-only. Details of one published update from list_site_updates: who submitted and published it, and each changed file in plain words (page title and language, the fields that changed, old → new). Set diff to true for line diffs.', [
                 'id'   => ['type' => 'string', 'description' => 'Update id from list_site_updates, e.g. 20261126-101500-123456, or "latest"'],
                 'path' => ['type' => 'string', 'description' => 'Optional: only this file of the update'],
@@ -92,6 +125,11 @@ final class Tools
         'limit' => ['count', 'max', 'maxresults', 'top', 'n', 'number'],
         'since' => ['from', 'after', 'start', 'startdate', 'fromdate', 'date'],
         'diff' => ['diffs', 'includediff', 'includediffs', 'withdiff', 'showdiff', 'details'],
+        'collection' => ['collectionid', 'type', 'posttype', 'contenttype'],
+        'languages' => ['translations', 'langs'],
+        'taxonomy' => ['taxonomyid', 'tax'],
+        'definition' => ['schema', 'def', 'config'],
+        'offset' => ['skip', 'start'],
     ];
 
     /**
@@ -202,15 +240,23 @@ final class Tools
             'list_site_updates' => (new SiteUpdates($this->app, $this->db))->list(SiteUpdates::limit($args['limit'] ?? null),
                 SiteUpdates::since(is_string($args['since'] ?? null) ? $args['since'] : null), self::optional($args, 'path')),
             'get_site_update'   => (new SiteUpdates($this->app, $this->db))->get($str('id'), self::optional($args, 'path'), self::flag($args['diff'] ?? false)),
+            'list_entries'      => (new EntryTools($staging))->list($args),
+            'get_entry'         => (new EntryTools($staging))->get($args),
+            'save_entry'        => (new EntryTools($staging))->save($args),
+            'delete_entry'      => (new EntryTools($staging))->delete($args),
+            'save_terms'        => (new EntryTools($staging))->saveTerms($args),
+            'save_schema'       => (new EntryTools($staging))->saveSchema($args),
             default             => throw new LouException("Unknown tool '$name'"),
         };
         if (!in_array($name, self::READ_ONLY, true)) {
-            $this->db->audit('llm', $name, isset($args['path']) ? (string) $args['path'] : null, $this->caller);
+            $this->db->audit('llm', $name, isset($args['path']) ? (string) $args['path']
+                : (isset($args['collection']) ? $args['collection'] . (isset($args['id']) ? '/' . $args['id'] : '') : ($args['taxonomy'] ?? $args['id'] ?? null)), $this->caller);
         }
         return $result;
     }
 
-    private const READ_ONLY = ['describe_site', 'list_site_files', 'read_site_file', 'get_changes', 'list_site_updates', 'get_site_update'];
+    private const READ_ONLY = ['describe_site', 'list_site_files', 'read_site_file', 'get_changes', 'list_site_updates', 'get_site_update',
+        'list_entries', 'get_entry'];
 
     private static function optional(array $args, string $key): ?string
     {
@@ -335,7 +381,20 @@ final class Tools
             $site = Site::load($app);
             $pages = [];
             foreach ($site->allPages() as $p) {
-                $pages[] = ['id' => $p->id, 'lang' => $p->lang, 'url' => $site->path($p->id, $p->lang), 'template' => $p->template, 'title' => $p->title];
+                if ($p->kind === \Lou\Content\Page::KIND_PAGE) {
+                    $pages[] = ['id' => $p->id, 'lang' => $p->lang, 'url' => $site->path($p->id, $p->lang), 'template' => $p->template, 'title' => $p->title]
+                        + (isset($p->data['list']) ? ['list' => $p->data['list']] : []);
+                }
+            }
+            $c = $site->collections();
+            foreach ($c->collections() as $col) {
+                $collections[$col->id] = ['label' => $col->label, 'base' => $col->base, 'template' => $col->base !== null ? $col->template : null,
+                    'sort' => $col->sort, 'taxonomies' => $col->taxonomies, 'fields' => $col->fields->defs,
+                    'entries' => array_map(fn ($l) => count($c->entries($col->id, $l)), array_combine($site->languages(), $site->languages()))];
+            }
+            foreach ($c->taxonomies() as $tax) {
+                $taxonomies[$tax->id] = ['label' => $tax->label, 'base' => $tax->base, 'archive' => $tax->archive, 'nested' => $tax->nested,
+                    'terms' => array_map(fn ($l) => array_map(fn ($t) => $t->name, $c->terms($tax->id, $l)), array_combine($site->languages(), $site->languages()))];
             }
             $siteError = null;
         } catch (LouException $e) {
@@ -348,6 +407,8 @@ final class Tools
             'languages'     => $app->config['languages'],
             'default_language' => $app->config['default_language'],
             'pages'         => $pages,
+            'collections'   => $collections ?? [],
+            'taxonomies'    => $taxonomies ?? [],
             'templates'     => $templates,
             'forms'         => array_map(fn ($f) => array_keys((array) ($f['fields'] ?? [])), (array) ($app->config['forms'] ?? [])),
             'site_error'    => $siteError,
@@ -375,6 +436,8 @@ final class Tools
           sitemap), search (false leaves it out of the site search), share_image (/assets/ path of the social share image, otherwise the first image field is used).
           The page id (folder name) is stable; slugs are per language. "home" is the root, "not-found" the 404 page.
           Every page should exist in every language.
+        - collections/<id>.json, taxonomies/<id>.json, content/entries/…, content/terms/… : collections (posts, jobs, products, team…),
+          taxonomies (categories, tags) and custom fields. See "Collections" below; use the entry tools rather than writing these by hand.
         - content/site/<lang>.json   : global content (company name, address, footer…). Plain text values, nested one level
                                        at most, show on the admin's Site details page. An object with "src" (e.g.
                                        "logo": {"src": "/assets/img/logo.png", "alt": "…", "width": 200, "height": 60}) is a
@@ -390,6 +453,27 @@ final class Tools
                                        head/body go before </head> and </body> (analytics, tag managers). Read-only for you:
                                        only an administrator can change it, in the admin under Settings → Custom code.
 
+        ## Collections, taxonomies and custom fields
+        A collection is a list of entries of one kind (news, jobs, products, team members), like a WordPress post type. Its
+        definition, collections/<id>.json (write it with save_schema), holds:
+          label / singular (text or {"en": …, "hu": …}), base (page id: entries are built at /<base page URL>/<entry slug>/ with
+          the "template"; leave base out for entries that are only listed, e.g. testimonials), sort ("-date", "title", "order"
+          or a field, - = descending), taxonomies (ids), search (false keeps entries out of the site search), and
+          fields: name => {"type", "label"?, "help"?, "required"?, "translate"?, …}. Types: text, textarea, rich, number (min, max,
+          step), date (2026-12-31), datetime, boolean, select ("options": ["a", "b"] or {"a": {"en": "A"}}, "multiple"), image
+          ({src, alt}), gallery, link ({page} or {href} + label), url, email, entry ("collection": id, "multiple"), list ("fields"
+          for its rows, "min", "max"). "translate": false = the same in every language (date, price, photo): kept once in shared.json.
+          A string is a shortcut: "body": "rich".
+        Entries: content/entries/<collection>/<id>/<lang>.json ({slug, title, description, fields, seo_title?, noindex?}) and
+        shared.json ({fields, terms, order}). Use list_entries, get_entry, save_entry (merges what you send) and delete_entry.
+        The base page lists them: give it "list": {"collection": "news", "per_page": 10} and its template uses $v->entries() and
+        $v->pagination(); pages 2+ are built at /<base>/page/2/ (word from the string pagination.path).
+        Taxonomies, taxonomies/<id>.json: label, base (page id) + path (text or per language): each term with entries gets a
+        page at /<base>/<path>/<term slug>/ rendered with templates/term-<id>.php or term.php ($v->term(), $v->entries());
+        archive: false skips those pages; nested: true allows parent terms; per_page; fields for terms. Terms per language in
+        content/terms/<id>/<lang>.json, written with save_terms; entries name them by id in terms: {"topic": ["company"]}.
+        Check templates with build_preview: a missing template or a schema problem is reported there.
+
         ## Template helper $v (output is escaped unless noted)
         $v->layout('layout'), $v->content(), $v->partial('name', [vars])
         $v->text('hero.title'), $v->html('body') (sanitised rich text), $v->field('features', []) (raw value for loops), $v->has('x')
@@ -401,6 +485,12 @@ final class Tools
         $v->head() (in the layout's <head>: <title>, meta description, canonical, hreflang, robots, Open Graph, JSON-LD)
         $v->search() (site search box, e.g. in the header; static index, no server code), $v->searchResults() (all results, in a
         page whose "template" is "search"). Texts: search.* strings. data-search="off" on an element keeps its text out of the index.
+        Collections: $v->entries('news', limit: 3, term: 'topic:company', sort: '-date', where: ['featured' => true]) (anywhere;
+        without arguments on a list or term page: the entries of the current page), each {id, collection, title, url, description,
+        fields (raw), terms: {topic: [{id, name, url}]}}; $v->pagination() ({current, total, prev, next, pages: [{n, url, current}]});
+        $v->terms('topic') (the entry's terms; true as 2nd argument: all terms with count), $v->term() (on a term page),
+        $v->entry('author') / $v->related('authors') (linked entries), $v->prev(), $v->next(), $v->date('date', 'long'|'short'|'iso').
+        In an entry's template the usual $v->text('lead'), $v->html('body'), $v->editable('lead') work on its fields.
         $v->lang(), $v->title() (page title, e.g. for an <h1>), $v->metaTitle(), $v->description(), $v->e($string)
         Forms: <form<?= $v->formAttrs('contact') ?>><?= $v->formFields('contact') ?> … <?= $v->captcha('contact') ?></form>
 

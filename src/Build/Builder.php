@@ -51,7 +51,7 @@ final class Builder
 
         // 1. URL manifest + redirects (validated before anything is written)
         $manifest = [];
-        foreach ($site->allPages() as $page) {
+        foreach ([...$site->allPages(), ...$site->pagedPages()] as $page) {
             if (!$page->isSpecial()) {
                 $manifest["{$page->id}|{$page->lang}"] = $site->path($page->id, $page->lang);
             }
@@ -70,9 +70,12 @@ final class Builder
         $entries = is_file($redirectsFile) ? Fs::readJson($redirectsFile) : [];
         $manifestFile = $this->app->varDir . '/manifest.json';
         $prev = is_file($manifestFile) ? Fs::readJson($manifestFile) : [];
-        [$entries, $report] = Redirects::update($prev, $manifest, $entries, $site->defaultLanguage());
+        [$entries, $report] = Redirects::update($prev, $manifest, $entries, $site->defaultLanguage(), self::fallback($site));
         $rules = Redirects::resolve($site, $entries, $manifest);
         foreach ($report['gone'] as $g) {
+            if (($g['to'] ?? Page::HOME) !== Page::HOME) {
+                continue; // a removed entry or list page goes to its collection's or list's page: expected, no warning
+            }
             $warnings[] = "Removed page '{$g['page']}' ({$g['lang']}): {$g['from']} now redirects to the home page. "
                 . 'Change the target or set status 410 in site/redirects.json.';
         }
@@ -92,10 +95,12 @@ final class Builder
         $search = new SearchIndex($site, self::shardOverKb($this->app));
         try {
             $count = 0;
-            foreach ($site->allPages() as $page) {
+            foreach ([...$site->allPages(), ...$site->pagedPages()] as $page) {
                 $html = (new View($site, $page, $mode))->render();
-                $audit->page($page, $html);
-                $search->add($page, $html, $site->url($page->id, $page->lang));
+                if ($page->pageNo === 1) {
+                    $audit->page($page, $html);
+                    $search->add($page, $html, $site->url($page->id, $page->lang));
+                }
                 $html = $code->inject($html, $warnings);
                 if ($inject !== '') {
                     $snippet = strtr($inject, ['{page}' => Html::escape($page->id), '{lang}' => Html::escape($page->lang)]);
@@ -180,7 +185,28 @@ final class Builder
             'indexnow' => $pinged ?? null];
     }
 
-    /** Fingerprint of everything that affects the build, to detect unpublished changes. */
+    /**
+     * Where the old address of a removed page goes instead of the home page: a list's dropped page 3 to its page 1,
+     * a removed entry to its collection's page, a term page without entries any more to its taxonomy's page.
+     * @return \Closure(string, string): ?string
+     */
+    public static function fallback(Site $site): \Closure
+    {
+        $c = $site->collections();
+        return static function (string $id, string $lang) use ($c): ?string {
+            if (Page::stripPageNo($id) !== $id) {
+                return Page::stripPageNo($id);
+            }
+            if (str_contains($id, '/')) {
+                return $c->collection(explode('/', $id, 2)[0])?->base;
+            }
+            if (str_contains($id, ':')) {
+                return $c->taxonomy(explode(':', $id, 2)[0])?->base;
+            }
+            return null;
+        };
+    }
+
     /**
      * Form hooks were renamed so the public site doesn't name Lou: data-lou-status → data-status,
      * .lou-error → .form-error, .lou-status--ok/--error → .form-status--ok/--error, and the honeypot (.lou-hp)

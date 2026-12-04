@@ -222,7 +222,9 @@ $diffList = static function (array $list, array $diffs) use ($e, $t, $diffPre): 
       <div class="alert"><strong><?= $t('Web addresses that change') ?></strong> <?= $t('(visitors and search engines using the old address are sent on automatically):') ?>
         <ul>
           <?php foreach ($preview['redirects']['moved'] as $m): ?><li><code><?= $e($m['from']) ?></code> → <code><?= $e($m['to']) ?></code></li><?php endforeach ?>
-          <?php foreach ($preview['redirects']['gone'] as $g): ?><li><?= $t('<code>{from}</code> is removed and sends visitors to the home page', ['from' => $g['from']]) ?></li><?php endforeach ?>
+          <?php foreach ($preview['redirects']['gone'] as $g): ?><li><?= ($g['to'] ?? 'home') === 'home'
+              ? $t('<code>{from}</code> is removed and sends visitors to the home page', ['from' => $g['from']])
+              : $t('<code>{from}</code> is removed and sends visitors to the list it was on', ['from' => $g['from']]) ?></li><?php endforeach ?>
         </ul></div>
     <?php endif ?>
     <?php if ($preview && !empty($preview['seo'])): ?>

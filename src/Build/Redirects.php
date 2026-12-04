@@ -28,8 +28,21 @@ final class Redirects
      * @param list<array<string, mixed>> $entries
      * @return array{0: list<array<string, mixed>>, 1: array{moved: list<array>, gone: list<array>}}
      */
-    public static function update(array $prev, array $curr, array $entries, string $defaultLang): array
+    /**
+     * @param (callable(string, string): ?string)|null $fallback where a removed page's old address should go instead of
+     *        the home page: (page id, language) → page id (a removed entry goes to its collection's page, a list's
+     *        dropped page 3 to its page 1). Those are reported with "to" set; Builder warns only about the home page.
+     */
+    public static function update(array $prev, array $curr, array $entries, string $defaultLang, ?callable $fallback = null): array
     {
+        $live = array_flip($curr);
+        $target = static function (string $id, string $lang) use ($curr, $defaultLang, $fallback): array {
+            $to = $fallback !== null ? $fallback($id, $lang) : null;
+            if ($to !== null && isset($curr["$to|$lang"])) {
+                return ['page' => $to, 'lang' => $lang];
+            }
+            return ['page' => Page::HOME, 'lang' => isset($curr[Page::HOME . "|$lang"]) ? $lang : $defaultLang];
+        };
         $report = ['moved' => [], 'gone' => []];
         $byFrom = [];
         foreach ($entries as $e) {
@@ -43,10 +56,11 @@ final class Redirects
                     $byFrom[$oldUrl] = ['from' => $oldUrl, 'to' => ['page' => $id, 'lang' => $lang], 'auto' => 'moved'];
                     $report['moved'][] = ['from' => $oldUrl, 'to' => $curr[$key], 'page' => $id, 'lang' => $lang];
                 }
-            } elseif (!isset($byFrom[$oldUrl])) {
-                $home = isset($curr[Page::HOME . "|$lang"]) ? $lang : $defaultLang;
-                $byFrom[$oldUrl] = ['from' => $oldUrl, 'to' => ['page' => Page::HOME, 'lang' => $home], 'auto' => 'gone'];
-                $report['gone'][] = ['from' => $oldUrl, 'page' => $id, 'lang' => $lang];
+            } elseif (!isset($byFrom[$oldUrl]) && !isset($live[$oldUrl])) {
+                // (an address another page id serves now, e.g. a page that became a collection entry, needs nothing)
+                $to = $target($id, $lang);
+                $byFrom[$oldUrl] = ['from' => $oldUrl, 'to' => $to, 'auto' => 'gone'];
+                $report['gone'][] = ['from' => $oldUrl, 'page' => $id, 'lang' => $lang, 'to' => $to['page']];
             }
         }
 
@@ -54,14 +68,13 @@ final class Redirects
         foreach ($byFrom as $from => $e) {
             if (is_array($e['to'] ?? null) && !isset($curr[$e['to']['page'] . '|' . $e['to']['lang']])) {
                 $lang = $e['to']['lang'];
-                $byFrom[$from]['to'] = ['page' => Page::HOME, 'lang' => isset($curr[Page::HOME . "|$lang"]) ? $lang : $defaultLang];
+                $byFrom[$from]['to'] = $target((string) $e['to']['page'], (string) $lang);
                 $byFrom[$from]['auto'] = 'gone';
-                $report['gone'][] = ['from' => $from, 'page' => $e['to']['page'], 'lang' => $lang];
+                $report['gone'][] = ['from' => $from, 'page' => $e['to']['page'], 'lang' => $lang, 'to' => $byFrom[$from]['to']['page']];
             }
         }
 
         // a URL that is live again (e.g. a rename was undone) no longer needs an automatic redirect
-        $live = array_flip($curr);
         foreach ($byFrom as $from => $e) {
             if (isset($live[$from]) && isset($e['auto'])) {
                 unset($byFrom[$from]);

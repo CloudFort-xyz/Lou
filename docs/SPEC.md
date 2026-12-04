@@ -174,9 +174,111 @@ site/content/pages/about/hu.json
 
 These are corporate pages made of structured sections (hero, features,
 CTA), not long-form articles. JSON fields map 1:1 to editable regions, are
-trivial for an LLM to edit safely, and need no parser. If a blog or news
-section is added later, it gets Markdown entries with a bundled
-single-file parser.
+trivial for an LLM to edit safely, and need no parser. Blogs, news and
+other lists use collections (4.1), whose long text is the same sanitised
+rich text as pages, so no Markdown parser is needed.
+
+### 4.1 Collections, taxonomies and custom fields
+
+Lou's versions of WordPress post types, taxonomies and custom fields, made
+for assistants: an assistant defines a collection and its fields once, then
+creates entries through tools that check them against that schema; editors
+change entries like pages. Everything is JSON under `site/`, read once per
+build, so there is no database and nothing runs per request.
+
+```
+site/collections/<collection>.json                  definition: labels, base page, template, sort, taxonomies, fields
+site/taxonomies/<taxonomy>.json                     definition: labels, base page, path, nested, per_page, fields
+site/content/entries/<collection>/<id>/<lang>.json  an entry in one language
+site/content/entries/<collection>/<id>/shared.json  fields that are the same in every language, terms, order
+site/content/terms/<taxonomy>/<lang>.json           every term of a taxonomy in one language
+```
+
+**Collection** (`collections/news.json`):
+
+```json
+{
+  "label": { "en": "News", "hu": "Hírek" }, "singular": { "en": "News item", "hu": "Hír" },
+  "base": "news", "template": "news-item", "sort": "-date", "taxonomies": ["topic"],
+  "fields": {
+    "date":   { "type": "date", "required": true, "translate": false },
+    "lead":   { "type": "textarea", "max": 300, "label": { "en": "Lead", "hu": "Bevezető" } },
+    "body":   "rich",
+    "author": { "type": "entry", "collection": "people" },
+    "facts":  { "type": "list", "fields": { "label": "text", "value": "text" } }
+  }
+}
+```
+
+- `base` is a page id. Each entry is built as a page under that page's URL
+  in every language it exists in (`/en/news/<slug>/`, `/hirek/<slug>/`)
+  with the collection's `template` (default: the collection id). Without a
+  `base`, entries have no pages and are only listed by templates (team
+  members, testimonials, logos).
+- `sort`: `title` (default), `order`, `date` or any field; `-` in front sorts
+  newest or highest first. Entries without the value go last.
+- `search: false` keeps the entries out of the site search (6.4).
+- **Field types:** `text`, `textarea`, `rich` (the pages' rich text
+  allow-list), `number` (`min`, `max`, `step`), `date` (`2026-12-31`),
+  `datetime`, `boolean`, `select` (`options`: a list, or value → label per
+  language; `multiple`), `image` (`{src, alt}` under `/assets/`), `gallery`,
+  `link` (`{page}` or `{href}`, plus `label`), `url`, `email`, `entry`
+  (`collection`, `multiple`) and `list` (rows with their own `fields`, `min`,
+  `max`; nested two levels at most). Every field can have `label`, `help`
+  (text or per language), `required` and `translate: false`. A string is a
+  shortcut for the type (`"body": "rich"`).
+
+**Entry** (`content/entries/news/new-office/en.json`): `slug`, `title`,
+`description`, `fields`, and the optional page keys (`seo_title`,
+`noindex`, `share_image`, `search`). `shared.json` holds `fields` marked
+`translate: false`, `terms` (`{"topic": ["company"]}`) and `order`, once for
+every language; its values win over a language file's. The entry id (folder
+name) is stable and never in a URL. An entry may exist in fewer languages
+than the site (no warning); an entry whose base page lacks that language is
+an error.
+
+**Taxonomy** (`taxonomies/topic.json`): `label`, `singular`, `base` (page
+id), `path` (`"topic"` or per language), `nested` (terms may have a
+`parent`), `archive` (default true with a base), `template` (default
+`term-<id>` if it exists, else `term`), `per_page` (default 10, 0 = all on
+one page), `fields` (custom fields for terms) and `editors_add_terms`.
+Terms (`content/terms/topic/en.json`) are `{"<id>": {"name", "slug"?,
+"description"?, "parent"?, "fields"?}}`; ids are stable, names and slugs
+translate (slug defaults to the id).
+
+**Pages Lou makes from them:**
+
+- *Entry pages*, page id `<collection>/<id>`, kind `entry`, child pages of
+  the base page (breadcrumbs, redirects and the editor work as for pages).
+- *Term pages*, page id `<taxonomy>:<term>`, kind `term`, at
+  `/<base URL>/<path>/<term slug>/`, only for terms with entries in that
+  language. They list the entries of every collection that uses the
+  taxonomy (of a parent term: its children's too), newest first.
+- *Paged lists:* a page with `"list": {"collection": "news", "per_page": 10,
+  "term"?: "topic:company", "sort"?: "-date", "where"?: {"featured": true}}`
+  (and every term page) is built once per page of entries: page 1 at its own
+  URL, page N at `<URL>/page/N/` (the word is the string `pagination.path`,
+  built in for en/hu/de: page, oldal, seite; the title gets
+  `pagination.title`, "Page {n}"). Page ids `<id>~N`. They are in the URL
+  manifest but not in the sitemap, the search or the SEO checks, and each is
+  its own canonical.
+- Entries and term pages are in the sitemap, the search (term pages are
+  not) and IndexNow like pages; a list page's lastmod changes when what it
+  lists changes. A removed entry's addresses redirect to its base page, a
+  term page without entries to its taxonomy's base page, a dropped page N
+  to page 1, all without a build warning. An address that another page id
+  serves now (a page turned into an entry at the same URL) needs no
+  redirect.
+- `children()` lists ordinary pages only.
+
+**Checks.** `Site::load` checks every definition (unknown keys and types are
+errors), every entry and term against its schema (`Content\Fields`:
+required, types, lengths, select options, links to pages and entries that
+exist, list rows) and every reference (taxonomies, terms, base pages,
+listed collections). Problems stop previews and Review with the file and
+field named; fields not in the schema are kept and listed as build warnings.
+The same checks therefore apply to assistants, the editor, FTP edits and
+backups.
 
 ## 5. Templates
 
@@ -215,6 +317,19 @@ Templates are plain PHP files that receive a `View` helper as `$v`.
   Like `editable()`, it prints nothing in production builds. The template
   decides *what* repeats; editors only decide *how many* and in which order.
   Adding a new kind of section stays an LLM/developer change.
+- **Collections** (4.1): `$v->entries('news', limit: 3, term: 'topic:x',
+  sort: '-date', where: [...])` lists entries anywhere; without arguments on
+  a list or term page it gives the entries of the current page, and
+  `$v->pagination()` gives `{current, total, prev, next, pages}`. Each entry
+  is `{id, collection, title, url, description, fields, terms}` (title, url,
+  description and term names escaped; fields raw). `$v->terms('topic')` (the
+  entry's terms; `true` as second argument: every term with its count),
+  `$v->term()` (on a term page), `$v->entry('author')` and
+  `$v->related('authors')` (linked entries), `$v->prev()` / `$v->next()` and
+  `$v->date('date', 'long'|'short'|'iso')` (month names and formats for
+  en/hu/de built in, overridable with the strings `date.long`, `date.short`,
+  `date.months`; no intl needed). In an entry's template the usual field
+  helpers work on its fields.
 - Templates run **only at build time**, never per request.
 
 ## 6. Build and deploy
@@ -697,7 +812,8 @@ expiry).
   is one list in `src/Admin/views/_menu.php`; items carry the lowest role
   that sees them.
   - Dashboard: Home, Updates (admins; Lou itself, see 6)
-  - Pages: All pages, Menu, Site details, Shared links
+  - Pages: All pages (with each collection's entries below the pages), Menu,
+    Site details, Shared links
   - Review (with the number of staged changes)
   - History: Changes, Undo a publish
   - Submissions, Subscribers
@@ -1203,6 +1319,15 @@ without approval.
   changed file in plain words via `ChangeList`, field old → new; `diff: true`
   adds unified diffs, cut at 20 KB per file; optional `path`). They only show
   site files and actor names, never tokens, secrets or form submissions.
+  Collections (4.1): `list_entries` and `get_entry` (read-only),
+  `save_entry` (creates or merges an entry in every language it is sent:
+  fields not sent stay, `null` removes one, `translate: false` fields go to
+  `shared.json` wherever they are sent, rich text is sanitised, a new id and
+  slugs come from the title; a call that would add a problem to the site is
+  undone and returns the problems), `delete_entry`, `save_terms` (add,
+  rename, translate, nest, delete; deleted terms come off entries) and
+  `save_schema` (a collection or taxonomy definition, checked; problems of
+  existing entries are returned, the draft keeps it).
   Tool failures are returned as results with `isError: true` so the model can
   fix them. The file tools were called `list_files`, `read_file`, `write_file`,
   `delete_file` and `upload_image` until Copilot Studio turned out to route
@@ -1279,7 +1404,7 @@ without approval.
 
 ### Guardrails
 
-- The bridge can only write inside `site/`: `templates/`, `content/`,
+- The bridge can only write inside `site/`: `templates/`, `content/`, `collections/`, `taxonomies/`,
   `assets/`, `config.php`, `menu.json`, `redirects.json`. Paths must be
   ASCII, with no dotfiles and no `..`. PHP is only allowed in `templates/`
   and `config.php`. Text files only (php, json, css, js, svg, txt, md,
@@ -1364,9 +1489,14 @@ Built (0.5):
   and colour themes.
 - Static site search (build-time index, no server code), code samples and
   tables in rich text, and the Lou logo.
+- Collections, taxonomies and custom fields (4.1): entry and term pages,
+  static paged lists, schema checks, MCP entry tools.
 
 Planned or under consideration:
 
+- Admin screens for collections (an entry list and a form built from the
+  schema, terms), then field schemas for page templates, feeds and Article
+  structured data.
 - More mail transports (Amazon SES, SendGrid).
 - Collaborative editing.
 - Search engine extras (6.2, "Later").

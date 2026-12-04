@@ -41,4 +41,39 @@ $live = rtrim((string) ($baseUrl ?? ''), '/');
   <?php endforeach ?>
   </tbody>
 </table>
+<?php foreach ($collections ?? [] as $c): ?>
+<h2><?= $e($c['label']) ?> <span class="muted">(<?= count($c['entries']) ?>)</span></h2>
+<?php if ($c['entries'] === []): ?>
+  <p class="muted"><?= $t('No entries yet. Ask your assistant to add some.') ?></p>
+<?php else: ?>
+<table class="table list">
+  <thead><tr><th><?= $t('Title') ?></th><?php foreach ($site->languages() as $l): ?><th><?= $e(strtoupper($l)) ?></th><?php endforeach ?></tr></thead>
+  <tbody>
+  <?php foreach ($c['entries'] as $id => $translations):
+      $main = $translations[$default] ?? reset($translations); ?>
+    <tr>
+      <td>
+        <a class="row-title" href="<?= $self ?>?r=edit&amp;page=<?= $e($id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $e($main->title) ?></a>
+        <div class="row-actions">
+          <a href="<?= $self ?>?r=edit&amp;page=<?= $e($id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $t('Edit') ?></a>
+          <a href="<?= $e($live . $site->path($id, $main->lang)) ?>" target="_blank" rel="noopener"><?= $t('View live') ?></a>
+          <span class="muted">id: <code><?= $e($id) ?></code></span>
+        </div>
+      </td>
+      <?php foreach ($site->languages() as $l): ?>
+        <td>
+          <?php if (isset($translations[$l])): ?>
+            <a href="<?= $self ?>?r=edit&amp;page=<?= $e($id) ?>&amp;lang=<?= $e($l) ?>"><?= $e($translations[$l]->title) ?></a>
+            <small class="muted"><?= $e($site->path($id, $l)) ?></small>
+          <?php else: ?>
+            <span class="muted">–</span>
+          <?php endif ?>
+        </td>
+      <?php endforeach ?>
+    </tr>
+  <?php endforeach ?>
+  </tbody>
+</table>
+<?php endif ?>
+<?php endforeach ?>
 <p class="muted"><?= $t('Pages marked repeatable in the site config (such as job ads) can be duplicated and deleted here. The order of the menu is set on the {!menu} page. Other new pages and layout changes are made through the assistant bridge or by a developer.', ['menu' => '<a href="' . $self . '?r=site-menu">' . $t('Menu') . '</a>']) ?></p>

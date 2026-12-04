@@ -7,9 +7,12 @@ namespace Lou;
 use Lou\Build\SearchIndex;
 use Lou\Captcha\ProofOfWork;
 use Lou\Captcha\Protection;
+use Lou\Content\Entry;
+use Lou\Content\Fields;
 use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
+use Lou\Content\Term;
 use Lou\Support\Arr;
 use Lou\Support\Html;
 
@@ -518,7 +521,7 @@ final class View
         $parentId ??= $this->page->id;
         $lang = $this->page->lang;
         $pages = array_values(array_filter($this->site->allPages(),
-            fn (Page $p) => $p->lang === $lang && $p->parent === $parentId));
+            fn (Page $p) => $p->lang === $lang && $p->parent === $parentId && $p->kind === Page::KIND_PAGE));
         usort($pages, fn (Page $a, Page $b) => [(int) ($a->data['order'] ?? 0), $a->title] <=> [(int) ($b->data['order'] ?? 0), $b->title]);
         return array_map(fn (Page $p) => [
             'id'          => $p->id,
@@ -528,6 +531,214 @@ final class View
             'description' => Html::escape($p->description),
             'fields'      => $p->fields,
         ], $pages);
+    }
+
+    // ------------------------------------------------------------ collections (SPEC 4.1)
+
+    /**
+     * Entries of a collection, for lists and archives. Without a collection, on an archive page (one with "list") or a
+     * term page: the entries of the current page of that list, so pagination() fits. Filters run at build time:
+     * term "taxonomy:term", where (field => value, or a list of values), sort ("-date", "title", "order", a field).
+     * Title, url and description are escaped; url is '' for collections without pages. fields is raw (escape it
+     * with $v->e()), terms is taxonomy => list of {id, name, url} (escaped).
+     *
+     * @param array<string, mixed> $where
+     * @return list<array{id: string, collection: string, title: string, url: string, description: string, fields: array<string, mixed>, terms: array<string, list<array>>}>
+     */
+    public function entries(string $collection = '', int $limit = 0, string $term = '', string $sort = '', array $where = [], int $offset = 0): array
+    {
+        if ($collection === '' && $term === '' && $where === [] && ($spec = $this->site->listSpec($this->page)) !== null) {
+            $list = $this->site->listed($this->page);
+            if ($spec['per_page'] > 0) {
+                $list = array_slice($list, ($this->page->pageNo - 1) * $spec['per_page'], $spec['per_page']);
+            }
+        } else {
+            $list = $this->site->collections()->query($collection, $this->page->lang, $term, $where, $sort);
+        }
+        $list = array_slice($list, max(0, $offset), $limit > 0 ? $limit : null);
+        return array_map(fn (Entry $e) => $this->entryArray($e), $list);
+    }
+
+    /**
+     * Links for a paged list (archive and term pages): current page, total, prev/next URLs ('' at the ends) and every
+     * page as {n, url, current}. URLs are escaped. With one page, total is 1 and pages is empty.
+     * @return array{current: int, total: int, prev: string, next: string, pages: list<array{n: int, url: string, current: bool}>}
+     */
+    public function pagination(): array
+    {
+        $total = $this->site->pageCount($this->page);
+        $cur = $this->page->pageNo;
+        $base = $this->page->baseId();
+        $url = fn (int $n): string => Html::escape($this->site->url($n === 1 ? $base : "$base~$n", $this->page->lang));
+        $pages = [];
+        for ($n = 1; $total > 1 && $n <= $total; $n++) {
+            $pages[] = ['n' => $n, 'url' => $url($n), 'current' => $n === $cur];
+        }
+        return ['current' => $cur, 'total' => $total, 'prev' => $cur > 1 ? $url($cur - 1) : '', 'next' => $cur < $total ? $url($cur + 1) : '',
+            'pages' => $pages];
+    }
+
+    /**
+     * Terms of the current entry in a taxonomy, as {id, name, url, description, count, parent, fields} (name, url and
+     * description escaped; url is '' without a term page). With $all, every term of the taxonomy in this language
+     * (for a category list), with count = entries that have it.
+     * @return list<array{id: string, name: string, url: string, description: string, count: int, parent: ?string, fields: array<string, mixed>}>
+     */
+    public function terms(string $taxonomy, bool $all = false): array
+    {
+        $c = $this->site->collections();
+        if ($c->taxonomy($taxonomy) === null) {
+            throw new LouException("\$v->terms('$taxonomy'): there is no taxonomies/$taxonomy.json");
+        }
+        $terms = $c->terms($taxonomy, $this->page->lang);
+        $ids = $all ? array_keys($terms) : (array) (($this->page->data['terms'] ?? [])[$taxonomy] ?? []);
+        $out = [];
+        foreach ($ids as $id) {
+            if (isset($terms[$id])) {
+                $out[] = $this->termArray($terms[$id]);
+            }
+        }
+        return $out;
+    }
+
+    /** The term of a term page ({id, taxonomy, name, description, url, fields}), null elsewhere. */
+    public function term(): ?array
+    {
+        if ($this->page->kind !== Page::KIND_TERM) {
+            return null;
+        }
+        [$tax, $id] = explode(':', $this->page->baseId(), 2);
+        $t = $this->site->collections()->term($tax, $id, $this->page->lang);
+        return $t === null ? null : ['taxonomy' => $tax] + $this->termArray($t);
+    }
+
+    /** The entry an entry field links to (e.g. 'author'), in this language; null when empty or not translated. */
+    public function entry(string $path): ?array
+    {
+        return $this->related($path)[0] ?? null;
+    }
+
+    /** The entries an entry field (with "multiple": true) links to, in the field's order. @return list<array> */
+    public function related(string $path): array
+    {
+        $def = $this->fieldDef($path);
+        if ($def === null || $def['type'] !== 'entry') {
+            throw new LouException("\$v->related('$path'): not an entry field of this collection");
+        }
+        $out = [];
+        foreach ((array) $this->field($path, []) as $id) {
+            $e = $this->site->collections()->entry($def['collection'], (string) $id, $this->page->lang);
+            if ($e !== null) {
+                $out[] = $this->entryArray($e);
+            }
+        }
+        return $out;
+    }
+
+    /** The previous entry of the current entry's collection, in the collection's order (null for the first). */
+    public function prev(): ?array
+    {
+        return $this->neighbour(-1);
+    }
+
+    /** The next entry of the current entry's collection, in the collection's order (null for the last). */
+    public function next(): ?array
+    {
+        return $this->neighbour(1);
+    }
+
+    private const MONTHS = [
+        'en' => ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+        'hu' => ['január', 'február', 'március', 'április', 'május', 'június', 'július', 'augusztus', 'szeptember', 'október', 'november', 'december'],
+        'de' => ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
+    ];
+    private const DATE_FORMATS = [
+        'en' => ['long' => '{month} {d}, {Y}', 'short' => '{Y}-{m}-{dd}'],
+        'hu' => ['long' => '{Y}. {month} {d}.', 'short' => '{Y}. {m}. {dd}.'],
+        'de' => ['long' => '{d}. {month} {Y}', 'short' => '{dd}.{m}.{Y}'],
+    ];
+
+    /**
+     * A date field (2026-12-31, or a date and time) in the page's language, escaped. Formats: long ("December 31, 2026"),
+     * short, iso; the site's strings can override date.long, date.short and date.months (12 names, comma-separated).
+     * Empty when the field is empty or not a date. No intl extension needed.
+     */
+    public function date(string $path, string $format = 'long'): string
+    {
+        $v = $this->field($path);
+        if (!is_string($v) || !preg_match('/^(\d{4})-(\d\d)-(\d\d)/', $v, $m) || !Fields::validDate($m[0])) {
+            return '';
+        }
+        if ($format === 'iso') {
+            return Html::escape($m[0]);
+        }
+        $lang = $this->page->lang;
+        $pattern = $this->site->string($lang, "date.$format") ?? (self::DATE_FORMATS[$lang] ?? self::DATE_FORMATS['en'])[$format]
+            ?? throw new LouException("\$v->date(): unknown format '$format' (long, short or iso)");
+        $months = ($s = $this->site->string($lang, 'date.months')) !== null ? array_map('trim', explode(',', $s)) : (self::MONTHS[$lang] ?? self::MONTHS['en']);
+        return Html::escape(strtr($pattern, ['{Y}' => $m[1], '{m}' => $m[2], '{dd}' => $m[3], '{d}' => (string) (int) $m[3],
+            '{month}' => $months[(int) $m[2] - 1] ?? $m[2]]));
+    }
+
+    private function neighbour(int $step): ?array
+    {
+        if ($this->page->kind !== Page::KIND_ENTRY) {
+            return null;
+        }
+        [$col, $id] = explode('/', $this->page->id, 2);
+        $list = $this->site->collections()->entries($col, $this->page->lang);
+        foreach ($list as $i => $e) {
+            if ($e->id === $id) {
+                return isset($list[$i + $step]) ? $this->entryArray($list[$i + $step]) : null;
+            }
+        }
+        return null;
+    }
+
+    /** The schema of a field of the current entry (top level), or null. */
+    private function fieldDef(string $path): ?array
+    {
+        if ($this->page->kind !== Page::KIND_ENTRY) {
+            return null;
+        }
+        $col = $this->site->collections()->collection(explode('/', $this->page->id, 2)[0]);
+        return $col?->fields->defs[explode('.', $path)[0]] ?? null;
+    }
+
+    private function entryArray(Entry $e): array
+    {
+        $page = $this->site->entryPage($e);
+        $terms = [];
+        foreach ($e->terms as $tax => $ids) {
+            foreach ($ids as $id) {
+                if (($t = $this->site->collections()->term($tax, $id, $e->lang)) !== null) {
+                    $terms[$tax][] = $this->termArray($t, false);
+                }
+            }
+        }
+        return [
+            'id'          => $e->id,
+            'collection'  => $e->collection,
+            'title'       => Html::escape($e->title),
+            'url'         => $page !== null ? Html::escape($this->site->url($page->id, $e->lang)) : '',
+            'description' => Html::escape($e->description),
+            'fields'      => $e->fields,
+            'terms'       => $terms,
+        ];
+    }
+
+    private function termArray(Term $t, bool $count = true): array
+    {
+        $page = $this->site->termPage($t);
+        return [
+            'id'          => $t->id,
+            'name'        => Html::escape($t->name),
+            'url'         => $page !== null ? Html::escape($this->site->url($page->id, $t->lang)) : '',
+            'description' => Html::escape($t->description),
+            'count'       => $count ? count($this->site->collections()->withTerm($t->taxonomy, $t->id, $t->lang)) : 0,
+            'parent'      => $t->parent,
+            'fields'      => $t->fields,
+        ];
     }
 
     /**
