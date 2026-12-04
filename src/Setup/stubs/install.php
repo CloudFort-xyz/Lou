@@ -10,7 +10,7 @@
  */
 if (version_compare(PHP_VERSION, '8.3.0', '<')) {
     header('Content-Type: text/plain; charset=utf-8', true, 500);
-    echo 'Lou needs PHP 8.3 or newer, this server runs ' . PHP_VERSION . ".\n"
+    echo 'Lou needs PHP 8.3 or newer, this server runs PHP ' . PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION . ".\n"
         . "Choose PHP 8.3 for this domain in your hosting panel (cPanel: MultiPHP Manager), then reload.\n";
     exit;
 }
@@ -30,11 +30,12 @@ foreach ($candidates as $dir) {
 if ($root === null) {
     header('Content-Type: text/plain; charset=utf-8', true, 500);
     if (is_file($here . '/lou/src/Setup/InstallerApp.php')) {
-        echo "The lou/ folder is inside the web root ($here/lou), where its code and data could be downloaded.\n"
+        // anyone can open this page, so folders are named, never shown by absolute path
+        echo "The lou/ folder is inside the web root (" . basename($here) . "/lou), where its code and data could be downloaded.\n"
             . "Move it one level up, next to " . basename($here) . "/, then reload.\n";
     } else {
         echo "Lou's files were not found. Upload the lou/ folder from the release zip next to " . basename($here) . "/\n"
-            . "(so that " . dirname($here) . "/lou/src exists), then reload.\n";
+            . "(so that lou/src is next to " . basename($here) . "/), then reload.\n";
     }
     exit;
 }

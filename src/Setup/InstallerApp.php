@@ -40,7 +40,9 @@ final class InstallerApp
             (new self($root, $docroot, $script))->handle(Request::fromGlobals())->send();
         } catch (\Throwable $e) {
             @file_put_contents($root . '/var/error.log', gmdate('c') . ' install.php: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
-            Response::html(500, '<!doctype html><title>Error</title><p>The installer failed: ' . Html::escape($e->getMessage()) . '</p>')->send();
+            // anyone can open this page: the details (paths, file names) go to the log only
+            Response::html(500, '<!doctype html><title>Error</title><p>The installer failed. The details are in '
+                . Html::escape((new Installer($root))->display($root . '/var/error.log')) . '.</p>')->send();
         }
     }
 
@@ -88,7 +90,7 @@ final class InstallerApp
         try {
             $r = $this->installer->install(array_map(static fn ($v) => is_string($v) ? $v : '', $req->post), $zip, $this->docroot);
         } catch (LouException $e) {
-            return $this->form($req, $e->getMessage(), $req->post, 422);
+            return $this->form($req, $this->installer->redact($e->getMessage(), $this->docroot), $req->post, 422);
         }
         $this->removeScript();
         return $this->page(200, 'done', ['already' => false, 'warnings' => $r['warnings'], 'site' => $r['site'], 'endpoint' => $r['endpoint'], 'admin' => $r['admin']]);
@@ -108,9 +110,10 @@ final class InstallerApp
             'starters'   => $starters,
             'suggested'  => $req->origin(),
             'intoDocroot' => $this->installer->buildsIntoDocroot($this->docroot),
-            'docroot'    => $this->docroot,
-            'root'       => $this->root,
-            'keyFile'    => $this->installer->keyFile(),
+            // anyone can open this page until it has run: folders are named relative, never by absolute path
+            'docroot'    => $this->installer->display($this->docroot),
+            'root'       => $this->installer->display($this->root),
+            'keyFile'    => $this->installer->display($this->installer->keyFile()),
             'maxUpload'  => (string) ini_get('upload_max_filesize'),
         ]);
         try {
