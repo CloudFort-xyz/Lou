@@ -11,7 +11,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
   next to a "lou" wordmark, on the sign-in screens and in the installer too.
 - **Code samples and tables in rich text.** Rich-text fields keep `<code>`, `<pre>`, `<hr>` and simple
   tables (`<table>`, `<thead>`, `<tbody>`, `<tr>`, `<th>`, `<td>`), so documentation and technical pages
-  can show commands and option lists. Attributes are still stripped, apart from `scope` on `<th>`.
+  can show commands and option lists. Code samples can be syntax highlighted at build time: `<code>` and
+  `<span>` keep classes named `language-…` and `hl-…`. Every other attribute is still stripped, apart from
+  `scope` on `<th>`.
 
 ### Changed
 
