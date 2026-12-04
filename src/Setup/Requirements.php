@@ -61,14 +61,18 @@ final class Requirements
 
     /**
      * PHP checks only: version, extensions, memory.
+     * $forVisitors: for a page anyone can open (the web installer), so no patch version and no binary path.
      * @return list<array{level: string, label: string, detail: string}>
      */
-    public function php(): array
+    public function php(bool $forVisitors = false): array
     {
         $r = [];
-        $v = intdiv($this->phpVersionId, 10000) . '.' . intdiv($this->phpVersionId % 10000, 100) . '.' . $this->phpVersionId % 100;
+        $v = intdiv($this->phpVersionId, 10000) . '.' . intdiv($this->phpVersionId % 10000, 100);
+        if (!$forVisitors) {
+            $v .= '.' . $this->phpVersionId % 100;
+        }
         $r[] = $this->phpVersionId >= 80300
-            ? $this->item(self::OK, "PHP $v", PHP_BINARY)
+            ? $this->item(self::OK, "PHP $v", $forVisitors ? '' : PHP_BINARY)
             : $this->item(self::FAIL, "PHP $v", 'Lou needs PHP 8.3 or newer. Pick ea-php83 in MultiPHP Manager and call it by full path.');
 
         foreach (self::REQUIRED as $ext => $why) {

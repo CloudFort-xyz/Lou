@@ -16,6 +16,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   and a Send a test email card. Custom code has cards for the head code, the end-of-page code (In use or
   Empty) and the security policy addresses (Strict, Report only or Off), with one Save button below.
 
+### Security
+
+- **The installer gives less away.** Anyone can open it before it has run, so it now names folders
+  relative to Lou's parent folder (`lou/var/install-key.txt`, `public_html`) instead of by absolute path,
+  shows PHP as major.minor without the binary's path, lists only what is missing or recommended, and keeps
+  error details (paths, file names) in `var/error.log` instead of on the page.
+
 ## 0.4.0
 
 ### New

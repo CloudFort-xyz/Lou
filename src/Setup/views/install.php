@@ -12,12 +12,15 @@ $starter = $v('starter', (string) array_key_first($starters));
 <section class="card">
   <h2>This server</h2>
   <?php if ($failed): ?><div class="alert alert-error"><strong>Something required is missing.</strong> Fix the lines marked FAIL (usually in the hosting panel's PHP settings), then reload this page.</div><?php endif ?>
-  <ul class="checks<?= $failed ? '' : ' compact' ?>">
-  <?php foreach ($checks as $c): ?>
+  <?php $shown = array_filter($checks, static fn (array $c): bool => $c['level'] !== 'ok'); ?>
+  <?php if ($shown): ?>
+  <ul class="checks">
+  <?php foreach ($shown as $c): ?>
     <li class="<?= $e($c['level']) ?>"><b><?= $marks[$c['level']] ?></b><span><?= $e($c['label']) ?><?= $c['detail'] !== '' ? ' <span class="muted">' . $e($c['detail']) . '</span>' : '' ?></span></li>
   <?php endforeach ?>
   </ul>
-  <?php if (!$failed): ?><p class="muted">PHP <?= $e(PHP_VERSION) ?> has everything Lou needs.</p><?php endif ?>
+  <?php endif ?>
+  <?php if (!$failed): ?><p class="muted">This server has everything Lou needs.</p><?php endif ?>
   <p class="muted">Lou's files: <code><?= $e($root) ?></code><br>
   <?php if ($intoDocroot): ?>The site will be built into this web folder: <code><?= $e($docroot) ?></code>. Lou only replaces the files it writes there, anything else in it stays.
   <?php else: ?>The site will be built into <code><?= $e($root) ?>/public</code>, the domain's document root.<?php endif ?></p>

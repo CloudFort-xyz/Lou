@@ -273,7 +273,6 @@ dialog::backdrop{background:var(--backdrop)}
 .checks{list-style:none;margin:0;padding:0;display:grid;gap:.15rem}
 .checks li{display:flex;gap:.6rem}.checks b{flex:none;width:2.6rem;font-size:12px}
 .checks .ok b{color:var(--ok)}.checks .warn b{color:var(--warn)}.checks .fail b{color:var(--err)}
-.checks.compact .ok{display:none}
 
 /* custom code and security pages */
 .check-top{align-items:flex-start!important}.check-top input{margin-top:.25rem}

@@ -543,6 +543,48 @@ test('installer web page: cookie-bound form, strict CSP, no script; locked after
     check($locked->status === 404 && !str_contains($locked->body, $slug) && !str_contains($locked->body, 'admin.php'), 'locked afterwards, without saying where the admin is');
 });
 
+test('installer web page: names folders relative to Lou\'s parent folder, no absolute paths or PHP build', function () {
+    $root = unpacked_release();
+    $installer = new Installer($root, all_ok($root));
+    $app = new InstallerApp($root, "$root/public", "$root/public/install.php", $installer);
+    $get = $app->handle(new Request('GET', [], [], ['host' => 'pelda.hu']));
+    contains($get->body, 'open <code>lou/var/install-key.txt</code>', 'the key file, relative');
+    contains($get->body, "Lou's files: <code>lou</code>");
+    check(!str_contains($get->body, dirname($root)), 'no absolute path on the page');
+    check(!str_contains($get->body, PHP_VERSION) && !str_contains($get->body, PHP_BINARY), 'no PHP version or binary');
+    check(!str_contains($get->body, 'ext-'), 'extensions that are there are not listed');
+    contains($get->body, 'This server has everything Lou needs.');
+
+    $token = preg_match('/lou_install=([a-f0-9]{64})/', $get->headers['Set-Cookie'], $m) ? $m[1] : '';
+    $wrong = $app->handle(new Request('POST', [], ['key' => 'NOPE-NOPE'] + install_form($installer) + ['_csrf' => $token], ['host' => 'pelda.hu', 'cookie' => "lou_install=$token"]));
+    check($wrong->status === 422, 'wrong key refused');
+    contains($wrong->body, 'Open lou/var/install-key.txt with FTP');
+    check(!str_contains($wrong->body, dirname($root)), 'no absolute path in errors');
+
+    // a web root next to Lou's folder (cPanel's public_html)
+    $html = dirname($root) . '/public_html';
+    mkdir($html);
+    $side = (new InstallerApp($root, $html, "$html/install.php", $installer))->handle(new Request('GET', [], [], ['host' => 'pelda.hu']));
+    contains($side->body, 'this web folder: <code>public_html</code>');
+    check(!str_contains($side->body, dirname($root)), 'no absolute path for the web root either');
+});
+
+test('installer: display() and redact() hide absolute paths; visitor PHP checks drop the patch version and binary', function () {
+    $i = new Installer('/home/acme/lou');
+    check($i->display('/home/acme/lou/var/install-key.txt') === 'lou/var/install-key.txt', 'inside Lou\'s folder');
+    check($i->display('/home/acme/public_html/') === 'public_html', 'next to it');
+    check($i->display('/var/www/html') === 'html', 'elsewhere: only the folder name');
+    check($i->display('/home/acme/lou') === 'lou', 'the folder itself');
+    $msg = $i->redact('cannot write /home/acme/lou/site/x.json or /var/www/html/a or /home/acme/other', '/var/www/html');
+    check($msg === 'cannot write lou/site/x.json or html/a or other', $msg);
+    check((new Installer('/lou'))->display('/lou/var/a.txt') === 'lou/var/a.txt', 'Lou at the file system root');
+    check((new Installer('/lou'))->display('/srv/www') === 'www', 'and a folder elsewhere');
+
+    $php = (new Requirements('/x', fn () => true, fn () => true, 80314, '256M'))->php(true);
+    check(check_item($php, 'PHP 8.3') !== null && check_item($php, 'PHP 8.3')['detail'] === '', 'major.minor only, no binary path');
+    check(check_item((new Requirements('/x', fn () => true, fn () => true, 80314))->php(), 'PHP 8.3.14') !== null, 'the CLI keeps the full version');
+});
+
 // ------------------------------------------------------------------------- site design from a zip
 
 /** A GitHub-style zip of a client repo: <top>/site/… with $changes applied (path => contents, null = delete). */

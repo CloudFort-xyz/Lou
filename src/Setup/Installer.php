@@ -42,6 +42,37 @@ final class Installer
         return $this->root . '/var/install-key.txt';
     }
 
+    /**
+     * How the installer page names a folder or file: relative to the folder Lou's folder is in (what FTP and
+     * file managers usually open), such as lou/var/install-key.txt or public_html. Never the absolute path,
+     * because anyone can open that page before it has run.
+     */
+    public function display(string $path): string
+    {
+        $path = rtrim(str_replace('\\', '/', $path), '/');
+        $root = rtrim(str_replace('\\', '/', $this->root), '/');
+        $base = rtrim(str_replace('\\', '/', dirname($this->root)), '/');
+        // the parent folder, or (Lou at the file system root) only Lou's own folder
+        $inside = $base !== '' ? str_starts_with($path, $base . '/') : ($path === $root || str_starts_with($path, $root . '/'));
+        return $inside ? substr($path, strlen($base) + 1) : basename($path);
+    }
+
+    /** $text with the absolute paths of this install (and of $docroot) replaced by their display() form. */
+    public function redact(string $text, ?string $docroot = null): string
+    {
+        $map = [];
+        foreach ([$this->root, $docroot] as $p) {
+            if ($p !== null && $p !== '') {
+                $map[rtrim(str_replace('\\', '/', $p), '/')] = $this->display($p);
+            }
+        }
+        $base = rtrim(str_replace('\\', '/', dirname($this->root)), '/');
+        if ($base !== '') {
+            $map[$base . '/'] = '';
+        }
+        return strtr(str_replace('\\', '/', $text), $map);
+    }
+
     /** The setup key, created on first use. */
     public function key(): string
     {
@@ -100,7 +131,7 @@ final class Installer
      */
     public function checks(string $docroot): array
     {
-        $r = ($this->requirements ?? new Requirements($this->root))->php();
+        $r = ($this->requirements ?? new Requirements($this->root))->php(true);
         $dirs = ['install folder' => $this->root, 'var/' => $this->root . '/var'];
         if ($this->buildsIntoDocroot($docroot)) {
             $dirs['web root'] = $docroot;
@@ -108,8 +139,8 @@ final class Installer
         foreach ($dirs as $label => $dir) {
             $probe = is_dir($dir) ? $dir : dirname($dir);
             $r[] = is_writable($probe)
-                ? ['level' => Requirements::OK, 'label' => "writable $label", 'detail' => $dir]
-                : ['level' => Requirements::FAIL, 'label' => "writable $label", 'detail' => "$dir must be writable by PHP (set the folder to 755 or ask the host)"];
+                ? ['level' => Requirements::OK, 'label' => "writable $label", 'detail' => $this->display($dir)]
+                : ['level' => Requirements::FAIL, 'label' => "writable $label", 'detail' => $this->display($dir) . ' must be writable by PHP (set the folder to 755 or ask the host)'];
         }
         return $r;
     }
@@ -127,7 +158,7 @@ final class Installer
         }
         $get = static fn (string $k): string => is_string($in[$k] ?? null) ? $in[$k] : '';
         if (!$this->checkKey($get('key'))) {
-            throw new LouException('The setup key is not right. Open var/install-key.txt in the lou folder (FTP or the file manager) and copy it from there.');
+            throw new LouException('The setup key is not right. Open ' . $this->display($this->keyFile()) . ' with FTP or the file manager and copy it from there.');
         }
         if (!Requirements::passed($this->checks($docroot))) {
             throw new LouException('Some requirements are missing (marked FAIL above)');
