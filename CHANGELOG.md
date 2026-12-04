@@ -5,6 +5,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ## Unreleased
 
+### Added
+
+- **Lou has a logo.** An L in a rounded blue tile is the admin's browser-tab icon and sits in the top bar
+  next to a "lou" wordmark, on the sign-in screens and in the installer too.
+
 ### Changed
 
 - **Email and Custom code fold their sections too.** Email has a Sending card (badge: On or Not sending)

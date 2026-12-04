@@ -3,7 +3,7 @@
 /** @var Lou\Admin\I18n $t */
 ?>
 <div class="login-wrap">
-  <p class="login-brand">Lou</p>
+  <?php require __DIR__ . '/_brand.php' ?>
   <?php if ($name === null): ?>
     <div class="card login">
       <h1><?= $t('This link no longer works') ?></h1>

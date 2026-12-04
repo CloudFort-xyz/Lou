@@ -1,5 +1,5 @@
 <div class="login-wrap">
-  <?php if (empty($flow)): ?><p class="login-brand">Lou</p><?php endif ?>
+  <?php if (empty($flow)): ?><?php require __DIR__ . '/_brand.php' ?><?php endif ?>
   <?php $captcha ??= null; ?>
   <form method="post" action="<?= $self ?>?r=login" class="card login"<?php if ($captcha && $captcha['type'] === 'builtin'): ?> data-pow-challenge="<?= $e($captcha['challenge']) ?>"<?php elseif ($captcha && $captcha['type'] === 'recaptcha'): ?> data-recaptcha="<?= $e($captcha['siteKey']) ?>"<?php endif ?>>
     <h1><?= $e($siteName) ?></h1>
