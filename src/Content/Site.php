@@ -27,6 +27,18 @@ final class Site
     private array $warnings = [];
     /** @var array<string, string> memoised urls, "id|lang" => url */
     private array $urls = [];
+    /** @var array<string, array<string, Page>> the further pages of paged lists, paged["news~2"][lang] */
+    private array $paged = [];
+    private ?Collections $collections = null;
+    /** @var array<string, list<Entry>> memoised list contents, "id|lang" => entries */
+    private array $lists = [];
+
+    /** The word in the address of a list's further pages (/news/page/2/), and their title, when strings lack pagination.*. */
+    private const PAGING = [
+        'en' => ['path' => 'page', 'title' => 'Page {n}'],
+        'hu' => ['path' => 'oldal', 'title' => '{n}. oldal'],
+        'de' => ['path' => 'seite', 'title' => 'Seite {n}'],
+    ];
 
     /** @param string $urlPrefix prepended to every URL (preview builds served from a sub-path) */
     private function __construct(public readonly App $app, public readonly string $urlPrefix = '')
@@ -38,6 +50,7 @@ final class Site
         $site = new self($app, rtrim($urlPrefix, '/'));
         $site->loadPages();
         $site->loadGlobals();
+        $site->loadCollections();
         $site->validate();
         return $site;
     }
@@ -57,7 +70,103 @@ final class Site
 
     public function page(string $id, string $lang): ?Page
     {
-        return $this->pages[$id][$lang] ?? null;
+        return $this->pages[$id][$lang] ?? $this->paged[$id][$lang] ?? null;
+    }
+
+    /** Collections, taxonomies, terms and entries (SPEC 4.1). */
+    public function collections(): Collections
+    {
+        return $this->collections ??= Collections::load($this->app->siteDir, $this->languages());
+    }
+
+    /**
+     * The further pages of paged lists (page 2 and up of an archive or term page), in every language.
+     * They are built and get redirects like other pages, but stay out of allPages(): not in the sitemap, search or menus.
+     * @return list<Page>
+     */
+    public function pagedPages(): array
+    {
+        $out = [];
+        foreach ($this->paged as $byLang) {
+            foreach ($byLang as $p) {
+                $out[] = $p;
+            }
+        }
+        return $out;
+    }
+
+    /**
+     * What a page lists: an archive page's "list" ({"collection": "news", "per_page": 10, "term": "topic:x", "sort": …,
+     * "where": {…}}) or a term page's entries. Null for pages that list nothing.
+     * @return array{collection: string, term: string, per_page: int, sort: string, where: array<string, mixed>}|null
+     */
+    public function listSpec(Page $page): ?array
+    {
+        if ($page->kind === Page::KIND_TERM) {
+            [$tax, $term] = explode(':', $page->baseId(), 2);
+            return ['collection' => '', 'term' => "$tax:$term", 'per_page' => $this->collections()->taxonomy($tax)->perPage, 'sort' => '', 'where' => []];
+        }
+        $l = $page->data['list'] ?? null;
+        if (!is_array($l)) {
+            return null;
+        }
+        return ['collection' => (string) ($l['collection'] ?? ''), 'term' => (string) ($l['term'] ?? ''),
+            'per_page' => (int) ($l['per_page'] ?? 10), 'sort' => (string) ($l['sort'] ?? ''),
+            'where' => is_array($l['where'] ?? null) ? $l['where'] : []];
+    }
+
+    /** Every entry a page lists (all its pages together), in order. @return list<Entry> */
+    public function listed(Page $page): array
+    {
+        $key = $page->baseId() . '|' . $page->lang;
+        if (isset($this->lists[$key])) {
+            return $this->lists[$key];
+        }
+        $spec = $this->listSpec($page);
+        return $this->lists[$key] = $spec === null ? []
+            : $this->collections()->query($spec['collection'], $page->lang, $spec['term'], $spec['where'], $spec['sort']);
+    }
+
+    /** How many pages a paged list has (1 when it lists nothing or everything fits). */
+    public function pageCount(Page $page): int
+    {
+        $spec = $this->listSpec($page);
+        if ($spec === null || $spec['per_page'] <= 0) {
+            return 1;
+        }
+        return max(1, (int) ceil(count($this->listed($page)) / $spec['per_page']));
+    }
+
+    /** The page of an entry, or null when its collection has no base page. */
+    public function entryPage(Entry $e): ?Page
+    {
+        return $this->pages[$e->key()][$e->lang] ?? null;
+    }
+
+    /** The archive page of a term, or null when the taxonomy has none (or the term has no entries in that language). */
+    public function termPage(Term $t): ?Page
+    {
+        return $this->pages[$t->pageId()][$t->lang] ?? null;
+    }
+
+    /** The word in the address of a list's further pages and their title suffix: pagination.path / pagination.title. */
+    public function pagingText(string $lang, string $key): string
+    {
+        return $this->string($lang, "pagination.$key") ?? (self::PAGING[$lang] ?? self::PAGING['en'])[$key];
+    }
+
+    /**
+     * The folder (relative to site/) that holds a page's language files: content/pages/<id>, content/entries/<collection>/<id>
+     * for an entry, content/terms/<taxonomy> for a term page (whose <lang>.json holds all of its terms).
+     */
+    public static function contentDir(string $id): string
+    {
+        $id = Page::stripPageNo($id);
+        return match (true) {
+            str_contains($id, '/') => "content/entries/$id",
+            str_contains($id, ':') => 'content/terms/' . explode(':', $id, 2)[0],
+            default                => "content/pages/$id",
+        };
     }
 
     /** @return list<Page> every page in every language */
@@ -125,6 +234,18 @@ final class Site
         }
         $page = $this->page($id, $lang)
             ?? throw new LouException("Link to unknown page '$id' in language '$lang'");
+
+        if ($page->pageNo > 1) {
+            $word = $this->pagingText($lang, 'path');
+            if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $word)) {
+                throw new LouException("The string pagination.path ('$word', $lang) must be lowercase ASCII letters, digits and dashes");
+            }
+            return $this->urls[$key] = $this->path($page->baseId(), $lang) . $word . '/' . $page->pageNo . '/';
+        }
+        if ($page->kind === Page::KIND_TERM) {
+            $tax = $this->collections()->taxonomy(explode(':', $id, 2)[0]);
+            return $this->urls[$key] = $this->path((string) $tax->base, $lang) . Collection::in($tax->path, $lang) . '/' . $page->slug . '/';
+        }
 
         $prefix = $this->languagePrefix($lang);
         if ($id === Page::HOME) {
@@ -200,6 +321,50 @@ final class Site
         );
     }
 
+    /** Entry pages, term pages and the further pages of paged lists (SPEC 4.1). */
+    private function loadCollections(): void
+    {
+        $c = $this->collections();
+        foreach ($c->collections() as $col) {
+            if ($col->base === null) {
+                continue;
+            }
+            foreach ($this->languages() as $lang) {
+                foreach ($c->entries($col->id, $lang) as $e) {
+                    $this->pages[$e->key()][$lang] = new Page($e->key(), $lang, $e->slug, $e->title,
+                        (string) ($e->data['menu_label'] ?? $e->title), $e->description, $col->template, $col->base,
+                        $e->fields, $e->data, Page::KIND_ENTRY);
+                }
+            }
+        }
+        foreach ($c->taxonomies() as $tax) {
+            if (!$tax->archive) {
+                continue;
+            }
+            $template = $tax->template ?? (is_file($this->app->siteDir . "/templates/term-{$tax->id}.php") ? "term-{$tax->id}" : 'term');
+            foreach ($this->languages() as $lang) {
+                foreach ($c->terms($tax->id, $lang) as $term) {
+                    $entries = $c->withTerm($tax->id, $term->id, $lang);
+                    if ($entries === []) {
+                        continue; // no empty term pages
+                    }
+                    $this->pages[$term->pageId()][$lang] = new Page($term->pageId(), $lang, $term->slug, $term->name, $term->name,
+                        $term->description, $template, $tax->base, $term->fields,
+                        ['slug' => $term->slug, 'title' => $term->name, 'description' => $term->description,
+                         'fields' => $term->fields, 'entries' => array_map(fn (Entry $e) => $e->key(), $entries)], Page::KIND_TERM);
+                }
+            }
+        }
+        foreach ($this->allPages() as $page) {
+            for ($n = 2, $count = $this->pageCount($page); $n <= $count; $n++) {
+                $suffix = str_replace('{n}', (string) $n, $this->pagingText($page->lang, 'title'));
+                $this->paged[$page->id . '~' . $n][$page->lang] = new Page($page->id . '~' . $n, $page->lang, $page->slug,
+                    $page->title . ' – ' . $suffix, $page->menuLabel, $page->description, $page->template, $page->parent,
+                    $page->fields, $page->data, $page->kind, $n);
+            }
+        }
+    }
+
     private function loadGlobals(): void
     {
         $c = $this->app->siteDir . '/content';
@@ -229,7 +394,21 @@ final class Site
     {
         $errors = [];
         $seen = [];
+        $check = $this->collections()->check(fn (string $id): bool => isset($this->pages[$id]) && !str_contains($id, '/') && !str_contains($id, ':'));
+        array_push($errors, ...$check['problems']);
+        array_push($this->warnings, ...$check['notes']);
         foreach ($this->allPages() as $page) {
+            if (($spec = $this->listSpec($page)) !== null && $page->kind === Page::KIND_PAGE) {
+                if ($spec['collection'] !== '' && $this->collections()->collection($spec['collection']) === null) {
+                    $errors[] = "Page '{$page->id}' ($page->lang) lists the collection '{$spec['collection']}', which doesn't exist";
+                    continue;
+                }
+                if ($spec['per_page'] < 0 || $spec['per_page'] > 500) {
+                    $errors[] = "Page '{$page->id}' ($page->lang): list.per_page must be from 0 (all on one page) to 500";
+                }
+            }
+        }
+        foreach ([...$this->allPages(), ...$this->pagedPages()] as $page) {
             try {
                 $url = $this->path($page->id, $page->lang);
                 if (isset($seen[$url])) {

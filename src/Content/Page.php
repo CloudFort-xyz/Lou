@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Lou\Content;
 
 /**
- * One page in one language (site/content/pages/<id>/<lang>.json).
+ * One page in one language (site/content/pages/<id>/<lang>.json), or a page Lou makes from a collection entry,
+ * a term or a further page of a paged list (see kind and pageNo).
  */
 final class Page
 {
@@ -16,6 +17,11 @@ final class Page
     public const ERROR = '_error';
     /** The page visitors see in maintenance mode (Build\Maintenance). Page ids can't start with _, so it never clashes. */
     public const MAINTENANCE = '_maintenance';
+
+    /** What a page is: an ordinary page, a collection entry ("<collection>/<id>") or a term's archive ("<taxonomy>:<term>"). */
+    public const KIND_PAGE = 'page';
+    public const KIND_ENTRY = 'entry';
+    public const KIND_TERM = 'term';
 
     /**
      * @param array<string, mixed> $fields
@@ -32,6 +38,9 @@ final class Page
         public readonly ?string $parent,
         public readonly array $fields,
         public readonly array $data,
+        public readonly string $kind = self::KIND_PAGE,
+        /** 2 and up for the extra pages of a paged list (id "<page id>~<n>", see Site::pagedPages()) */
+        public readonly int $pageNo = 1,
     ) {
     }
 
@@ -39,5 +48,16 @@ final class Page
     public function isSpecial(): bool
     {
         return $this->id === self::NOT_FOUND || $this->id === self::ERROR || $this->id === self::MAINTENANCE;
+    }
+
+    /** The id without the page number of a paged list: "news~2" → "news". */
+    public function baseId(): string
+    {
+        return self::stripPageNo($this->id);
+    }
+
+    public static function stripPageNo(string $id): string
+    {
+        return preg_replace('/~\d+$/', '', $id) ?? $id;
     }
 }

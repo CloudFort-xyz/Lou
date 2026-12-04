@@ -124,7 +124,8 @@ final class SearchIndex
     public function includes(Page $page): bool
     {
         return !$page->isSpecial() && !$this->seo->noindex($page) && ($page->data['search'] ?? true) !== false
-            && $page->template !== 'search';
+            && $page->template !== 'search' && $page->kind !== Page::KIND_TERM
+            && ($page->kind !== Page::KIND_ENTRY || $this->site->collections()->collection(explode('/', $page->id, 2)[0])?->search !== false);
     }
 
     public function add(Page $page, string $html, string $url): void

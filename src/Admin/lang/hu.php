@@ -1512,4 +1512,14 @@ return [
     'From {!sender} through {server}' => 'Feladó: {!sender}, szerver: {server}',
     'Not sending' => 'Nem küld',
     'Check that the saved settings deliver.' => 'Ellenőrizd, hogy a mentett beállításokkal kimegy-e a levél.',
+
+    // ------------------------------------------------------------------ collections
+    'No entries yet. Ask your assistant to add some.' => 'Még nincs bejegyzés. Kérd meg az asszisztensedet, hogy vegyen fel néhányat.',
+    '<code>{from}</code> is removed and sends visitors to the list it was on' => 'A <code>{from}</code> megszűnik, a látogatók a listához kerülnek, amelyen szerepelt',
+    'Collection entries' => 'Gyűjtemények bejegyzései',
+    '{collection}: {title} ({language})' => '{collection}: {title} ({language})',
+    '{collection}: {entry}, fields shared by every language' => '{collection}: {entry}, minden nyelven közös mezők',
+    'Terms of {taxonomy} ({language})' => '{taxonomy} kifejezései ({language})',
+    'Collection settings and fields: {name}' => 'Gyűjtemény beállításai és mezői: {name}',
+    'Taxonomy settings: {name}' => 'Besorolás beállításai: {name}',
 ];

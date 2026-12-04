@@ -5,6 +5,20 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ## Unreleased
 
+### New
+
+- **Collections, taxonomies and custom fields.** Lou's take on WordPress post types, categories and
+  custom fields, made for assistants. A collection (`site/collections/news.json`) has typed fields (text,
+  rich text, number, date, select, image, gallery, link, a link to another entry, repeatable rows, and
+  more), fields that are the same in every language, and taxonomies (`site/taxonomies/topic.json`) with
+  translated terms. Entries are JSON files like pages and are built as pages under the collection's page,
+  so redirects, the sitemap, the search, Review and History work as usual. List pages and term pages are
+  paged statically (`/news/page/2/`), and removed entries redirect to their list. Templates get
+  `$v->entries()`, `$v->pagination()`, `$v->terms()`, `$v->term()`, `$v->entry()`, `$v->related()`,
+  `$v->prev()`, `$v->next()` and `$v->date()`. Every entry is checked against its schema, whoever changes
+  it. Assistants get `list_entries`, `get_entry`, `save_entry`, `delete_entry`, `save_terms` and
+  `save_schema`; editors find entries below the pages and change them in the editor. See SPEC 4.1.
+
 ### Changed
 
 - **Releases tag themselves.** Merging a change of `App::VERSION` to main now publishes that version:

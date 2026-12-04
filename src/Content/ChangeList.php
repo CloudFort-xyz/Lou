@@ -25,6 +25,7 @@ final class ChangeList
 {
     public const GROUPS = [
         'pages'  => 'Pages',
+        'entries' => 'Collection entries',
         'text'   => 'Site-wide text',
         'menu'   => 'Menu and settings',
         'design' => 'Design',
@@ -88,7 +89,7 @@ final class ChangeList
     {
         $item = ['path' => $path, 'kind' => $kind, 'group' => self::group($path), 'label' => self::label($path, $new ?? $old, $tr),
             'fields' => [], 'more' => 0, 'rest' => [], 'lines' => null,
-            'page' => preg_match('#^content/pages/([^/]+)/([a-z]{2})\.json$#', $path, $m) ? ['id' => $m[1], 'lang' => $m[2]] : null];
+            'page' => preg_match('#^content/(?:pages|entries)/((?:[^/]+/)?[^/]+)/([a-z]{2})\.json$#', $path, $m) ? ['id' => $m[1], 'lang' => $m[2]] : null];
         if (PathPolicy::isBinary($path)) {
             return $item;
         }
@@ -97,7 +98,7 @@ final class ChangeList
             $a = json_decode((string) $old, true);
             $b = json_decode((string) $new, true);
             if (is_array($a) && is_array($b)) {
-                $fields = self::fieldChanges($a, $b, str_starts_with($path, 'content/pages/'), $tr);
+                $fields = self::fieldChanges($a, $b, str_starts_with($path, 'content/pages/') || str_starts_with($path, 'content/entries/'), $tr);
                 $item['fields'] = array_slice($fields, 0, self::FIELDS_SHOWN);
                 $item['rest'] = array_slice($fields, self::FIELDS_SHOWN);
                 $item['more'] = count($item['rest']);
@@ -121,6 +122,8 @@ final class ChangeList
     {
         return match (true) {
             str_starts_with($path, 'content/pages/')                            => 'pages',
+            str_starts_with($path, 'content/entries/'), str_starts_with($path, 'content/terms/') => 'entries',
+            str_starts_with($path, 'collections/'), str_starts_with($path, 'taxonomies/') => 'menu',
             str_starts_with($path, 'content/')                                  => 'text',
             in_array($path, ['menu.json', 'config.php', 'redirects.json', 'code.json'], true) => 'menu',
             str_starts_with($path, 'templates/'), (bool) preg_match('#^assets/(css|js|fonts?)/#', $path) => 'design',
@@ -140,6 +143,21 @@ final class ChangeList
         }
         if (preg_match('#^content/pages/([^/]+)/#', $path, $m)) {
             return self::say($tr, 'Page {page}: {file}', ['page' => $m[1], 'file' => $file]);
+        }
+        if (preg_match('#^content/entries/([^/]+)/([^/]+)/([a-z]{2})\.json$#', $path, $m)) {
+            $data = $contents !== null ? json_decode($contents, true) : null;
+            $title = is_array($data) && is_string($data['title'] ?? null) && trim($data['title']) !== '' ? trim($data['title']) : $m[2];
+            return self::say($tr, '{collection}: {title} ({language})', ['collection' => $m[1], 'title' => $title, 'language' => self::language($m[3], $tr)]);
+        }
+        if (preg_match('#^content/entries/([^/]+)/([^/]+)/shared\.json$#', $path, $m)) {
+            return self::say($tr, '{collection}: {entry}, fields shared by every language', ['collection' => $m[1], 'entry' => $m[2]]);
+        }
+        if (preg_match('#^content/terms/([^/]+)/([a-z]{2})\.json$#', $path, $m)) {
+            return self::say($tr, 'Terms of {taxonomy} ({language})', ['taxonomy' => $m[1], 'language' => self::language($m[2], $tr)]);
+        }
+        if (preg_match('#^(collections|taxonomies)/([^/]+)\.json$#', $path, $m)) {
+            return $m[1] === 'collections' ? self::say($tr, 'Collection settings and fields: {name}', ['name' => $m[2]])
+                : self::say($tr, 'Taxonomy settings: {name}', ['name' => $m[2]]);
         }
         if (preg_match('#^content/site/([a-z]{2})\.json$#', $path, $m)) {
             return self::say($tr, 'Company details and footer ({language})', ['language' => self::language($m[1], $tr)]);

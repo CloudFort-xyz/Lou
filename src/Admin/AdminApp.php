@@ -26,6 +26,7 @@ use Lou\Build\IndexNow;
 use Lou\Build\Maintenance;
 use Lou\Build\Output;
 use Lou\Content\ChangeList;
+use Lou\Content\Collection;
 use Lou\Content\ContentStore;
 use Lou\Content\History;
 use Lou\Content\Page;
@@ -930,7 +931,9 @@ final class AdminApp
         $site = Site::load($this->app);
         $ids = [];
         foreach ($site->allPages() as $p) {
-            $ids[$p->id] = true;
+            if ($p->kind === Page::KIND_PAGE) {
+                $ids[$p->id] = true;
+            }
         }
         $staging = Workspace::staging($this->app);
         $since = gmdate('Y-m-d', $this->time() - 7 * 86400);
@@ -961,7 +964,9 @@ final class AdminApp
         $rows = [];
         $ids = [];
         foreach ($site->allPages() as $p) {
-            $ids[$p->id] = true;
+            if ($p->kind === Page::KIND_PAGE) {
+                $ids[$p->id] = true;
+            }
         }
         foreach (array_keys($ids) as $id) {
             $t = $site->translations($id);
@@ -972,7 +977,21 @@ final class AdminApp
             $row['repeatable'] = $store->isRepeatable($row['id']);
         }
         unset($row);
-        return $this->page($this->tr('Pages'), 'pages', ['rows' => $rows, 'site' => $site, 'warnings' => $site->warnings()]);
+        // entries of collections with pages, grouped by collection (each opens in the editor like a page)
+        $collections = [];
+        foreach ($site->collections()->collections() as $col) {
+            if ($col->base === null) {
+                continue;
+            }
+            $entries = [];
+            foreach ($site->allPages() as $p) {
+                if ($p->kind === Page::KIND_ENTRY && str_starts_with($p->id, $col->id . '/')) {
+                    $entries[$p->id] = $site->translations($p->id);
+                }
+            }
+            $collections[] = ['label' => Collection::in($col->label, $this->i18n()->lang), 'id' => $col->id, 'entries' => $entries];
+        }
+        return $this->page($this->tr('Pages'), 'pages', ['rows' => $rows, 'site' => $site, 'warnings' => $site->warnings(), 'collections' => $collections]);
     }
 
     private function rGetEdit(): Response
@@ -1095,7 +1114,7 @@ final class AdminApp
         $walk($menu);
         $pages = [];
         foreach ($site->allPages() as $p) {
-            if ($p->id === Page::NOT_FOUND || isset($pages[$p->id])) {
+            if ($p->id === Page::NOT_FOUND || isset($pages[$p->id]) || $p->kind !== Page::KIND_PAGE) {
                 continue;
             }
             $shown = $site->page($p->id, $lang);

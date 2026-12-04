@@ -18,6 +18,8 @@ use Lou\Support\Html;
 final class ContentStore
 {
     private const SEGMENT = '/^[A-Za-z0-9_]+$/';
+    /** A page id, or a collection entry's "<collection>/<id>". */
+    public const PAGE_ID_RE = '#^[a-z0-9]+(?:-[a-z0-9]+)*(/[a-z0-9]+(?:-[a-z0-9]+)*)?$#';
     private const MAX_DEPTH = 5;
 
     public function __construct(private readonly App $app)
@@ -26,19 +28,29 @@ final class ContentStore
 
     public function file(string $id, string $lang): string
     {
-        if (!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $id) || !in_array($lang, $this->app->config['languages'], true)) {
+        $id = Page::stripPageNo($id); // page 2 of a list is edited as the list's page
+        if (str_contains($id, ':')) {
+            throw new LouException('Term pages show the name and description of the term. Change those under the taxonomy\'s terms, or ask your assistant.');
+        }
+        if (!preg_match(self::PAGE_ID_RE, $id) || !in_array($lang, $this->app->config['languages'], true)) {
             throw new LouException('Invalid page or language');
         }
-        $file = $this->app->siteDir . "/content/pages/$id/$lang.json";
+        $file = $this->app->siteDir . '/' . Site::contentDir($id) . "/$lang.json";
         if (!is_file($file)) {
             throw new LouException("Page '$id' does not exist in '$lang'");
         }
         return $file;
     }
 
+    /** A page's language file; for an entry, with the fields of its shared.json merged in (as templates see them). */
     public function read(string $id, string $lang): array
     {
-        return Fs::readJson($this->file($id, $lang));
+        $data = Fs::readJson($file = $this->file($id, $lang));
+        $shared = dirname($file) . '/shared.json';
+        if (str_contains($id, '/') && is_file($shared) && is_array($f = Fs::readJson($shared)['fields'] ?? null)) {
+            $data['fields'] = array_replace(is_array($data['fields'] ?? null) ? $data['fields'] : [], $f);
+        }
+        return $data;
     }
 
     /**
@@ -58,7 +70,7 @@ final class ContentStore
         $this->update($id, $lang, function (array $data) use ($path, $value): array {
             $data['fields'] = self::put($data['fields'] ?? [], $path, $value, false);
             return $data;
-        });
+        }, $path);
     }
 
     /** @param array{src: string, alt?: string, width?: int, height?: int} $image */
@@ -77,7 +89,7 @@ final class ContentStore
             }
             $data['fields'] = self::put($data['fields'] ?? [], $path, $merged, true);
             return $data;
-        });
+        }, $path);
     }
 
     /**
@@ -151,7 +163,8 @@ final class ContentStore
         }
         $listPath = implode('.', $parts);
         $i = (int) $index;
-        $list = self::get($this->read($id, $lang)['fields'] ?? [], $listPath);
+        $sharedFile = $this->sharedFieldFile($id, $listPath);
+        $list = self::get(($sharedFile !== null ? Fs::readJson($sharedFile) : $this->read($id, $lang))['fields'] ?? [], $listPath);
         if (!is_array($list) || !array_is_list($list) || !array_key_exists($i, $list)) {
             throw new LouException("'$path' is not a list item");
         }
@@ -165,8 +178,11 @@ final class ContentStore
 
         $originals = [];
         $skipped = [];
-        foreach ($this->app->config['languages'] as $l) {
-            $file = $this->app->siteDir . "/content/pages/$id/$l.json";
+        $dir = $this->app->siteDir . '/' . Site::contentDir(Page::stripPageNo($id));
+        // a list that is the same in every language (an entry's shared field) lives once, in shared.json
+        $files = $sharedFile !== null ? [$sharedFile] : array_map(fn ($l) => "$dir/$l.json", $this->app->config['languages']);
+        foreach ($files as $file) {
+            $l = basename($file, '.json');
             if (!is_file($file)) {
                 continue;
             }
@@ -205,7 +221,7 @@ final class ContentStore
     public function isRepeatable(string $id): bool
     {
         $templates = (array) ($this->app->config['admin']['repeatable'] ?? []);
-        if (in_array($id, [Page::HOME, Page::NOT_FOUND], true) || $templates === []) {
+        if (in_array($id, [Page::HOME, Page::NOT_FOUND], true) || $templates === [] || !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $id)) {
             return false;
         }
         foreach ($this->app->config['languages'] as $lang) {
@@ -518,9 +534,36 @@ final class ContentStore
         return $file;
     }
 
-    private function update(string $id, string $lang, callable $fn): void
+    /**
+     * The shared.json of an entry when the field at $path is one of its collection's "translate": false fields
+     * (the same in every language), else null. The file is created when it doesn't exist yet.
+     */
+    private function sharedFieldFile(string $id, string $path): ?string
+    {
+        $id = Page::stripPageNo($id);
+        if (!str_contains($id, '/')) {
+            return null;
+        }
+        $col = Collections::load($this->app->siteDir, $this->app->config['languages'])->collection(explode('/', $id, 2)[0]);
+        if ($col === null || !$col->fields->shared(explode('.', $path)[0])) {
+            return null;
+        }
+        $file = $this->app->siteDir . '/' . Site::contentDir($id) . '/shared.json';
+        if (!is_file($file)) {
+            Fs::write($file, "{}\n");
+        }
+        return $file;
+    }
+
+    private function update(string $id, string $lang, callable $fn, ?string $path = null): void
     {
         $file = $this->file($id, $lang);
+        $shared = $path !== null ? $this->sharedFieldFile($id, $path) : null;
+        if ($shared !== null && filesize($shared) <= 3) {
+            // a shared.json created just now: removed again if the change fails
+            $created = $shared;
+        }
+        $file = $shared ?? $file;
         $original = (string) file_get_contents($file);
         $data = $fn(Fs::readJson($file));
         $this->replace($file, self::encode($data));
@@ -528,7 +571,7 @@ final class ContentStore
         try {
             Site::load($this->app);
         } catch (LouException $e) {
-            $this->replace($file, $original);
+            isset($created) ? @unlink($created) : $this->replace($file, $original);
             throw $e;
         }
     }
