@@ -34,5 +34,13 @@
     "error.500.title": "Hiba történt",
     "error.500.text": "A szerver hibába ütközött. Kérjük, próbálja újra néhány perc múlva.",
     "error.503.title": "Átmenetileg nem elérhető",
-    "error.503.text": "Az oldal most túlterhelt, vagy éppen frissül. Kérjük, próbálja újra néhány perc múlva."
+    "error.503.text": "Az oldal most túlterhelt, vagy éppen frissül. Kérjük, próbálja újra néhány perc múlva.",
+    "search.label": "Keresés",
+    "search.submit": "Keresés",
+    "search.count": "{n} találat",
+    "search.count_one": "1 találat",
+    "search.none": "Nincs találat",
+    "search.min": "Írjon be legalább 2 betűt",
+    "search.error": "A keresés most nem érhető el.",
+    "search.nojs": "A kereséshez JavaScript szükséges. Kérjük, használja a menüt."
 }

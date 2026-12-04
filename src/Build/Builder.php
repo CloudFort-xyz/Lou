@@ -89,11 +89,13 @@ final class Builder
         $prevLastmod = $live && is_file($lastmodFile) ? Fs::readJson($lastmodFile) : [];
         $lastmod = $live ? LastMod::update($prevLastmod, $site, gmdate('Y-m-d')) : [];
         $indexNow = new IndexNow($this->app, $this->http);
+        $search = new SearchIndex($site, self::shardOverKb($this->app));
         try {
             $count = 0;
             foreach ($site->allPages() as $page) {
                 $html = (new View($site, $page, $mode))->render();
                 $audit->page($page, $html);
+                $search->add($page, $html, $site->url($page->id, $page->lang));
                 $html = $code->inject($html, $warnings);
                 if ($inject !== '') {
                     $snippet = strtr($inject, ['{page}' => Html::escape($page->id), '{lang}' => Html::escape($page->lang)]);
@@ -141,6 +143,9 @@ final class Builder
                 Fs::write($tmp . '/robots.txt', "User-agent: *\nDisallow: /\n");
                 Fs::write($tmp . '/.htaccess', "<IfModule mod_headers.c>\n    Header always set X-Robots-Tag \"noindex, nofollow\"\n    Header always set Cache-Control \"no-store\"\n</IfModule>\n<FilesMatch \"\\.(php|phtml|phar)$\">\n    Require all denied\n</FilesMatch>\n");
             }
+            // the search index (the endpoint folder's search/, also inside previews), then its address in the pages
+            $searchDir = $this->app->endpoint('search');
+            SearchIndex::fill($tmp, $search->write($tmp . $searchDir, $urlPrefix . $searchDir));
         } catch (\Throwable $e) {
             Fs::removeDir($tmp);
             throw $e;
@@ -195,6 +200,13 @@ final class Builder
         }
         return $found === [] ? [] : ['Old Lou form names in ' . implode(', ', $found) . ': use data-status instead of data-lou-status, '
             . '.form-error, .form-status--ok and .form-status--error instead of .lou-error and .lou-status--…, and drop the .lou-hp rule.'];
+    }
+
+    /** Above this size (KB of raw JSON) a language's search index is split into shards: config search.shard_over_kb. */
+    public static function shardOverKb(App $app): int
+    {
+        $v = $app->config['search']['shard_over_kb'] ?? SearchIndex::DEFAULT_SHARD_OVER_KB;
+        return is_int($v) && $v >= 0 ? $v : SearchIndex::DEFAULT_SHARD_OVER_KB;
     }
 
     public static function siteHash(App $app): string

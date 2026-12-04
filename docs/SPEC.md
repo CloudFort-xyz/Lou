@@ -121,7 +121,8 @@ site/content/pages/about/hu.json
   renaming and redirects safe (see 6.1).
 - Optional search engine keys: `seo_title` (the whole `<title>`), `noindex`
   (`true` hides the page from search engines and the sitemap) and
-  `share_image` (an `/assets/` path). See 6.2.
+  `share_image` (an `/assets/` path). See 6.2. `"search": false` leaves
+  the page out of the site search (6.4).
 - `home` is a reserved id that builds to the language root.
 - Nested pages: `"parent": "services"` in the JSON. The URL becomes
   `/services-slug/child-slug/`, built from each language's slugs.
@@ -441,6 +442,78 @@ the language's folder, e.g. `/en/500.html`).
   gets its own `.htaccess` pointing at its own. The PHP endpoints send the
   same built pages when they fail (500) or hide the admin (404), so the
   web server's bare default pages never show.
+
+### 6.4 Site search
+
+Search runs in the visitor's browser from an index the build writes, so it
+needs no server code, no outside service and no change to the CSP. A theme
+opts in with one helper; pages without it load nothing extra.
+
+- **Templates.** `$v->search()` prints a search form (`role="search"`)
+  with a combobox input, a results list and a live region, and makes
+  `$v->scripts()` add `search.js` from the endpoint folder. Use it in the
+  header partial. `$v->searchResults()` lists every result for `?q=`, in a
+  page whose `template` is `search` (the starter site has one at
+  `/kereses/` and `/en/search/`, with `noindex`). When such a page exists,
+  the form's `action` points there and Enter opens it; without one, Enter
+  opens the highlighted or first result. Lou ships no CSS for it: the
+  theme styles `.search`, `.search__input`, `.search__list` (options are
+  `a[role=option]`, `aria-selected="true"` when highlighted),
+  `.search__title`, `.search__snippet`, `.search__status` (shows "No
+  results" and the like; screen readers hear the result count),
+  `.search-results` and `mark`.
+- **Texts.** `search.label`, `search.submit`, `search.count` (`{n}`),
+  `search.count_one`, `search.none`, `search.min`, `search.error` and
+  `search.nojs` in `site/content/strings/<lang>.json`; Lou's own English,
+  Hungarian and German text when the site lacks one.
+- **What goes in.** The text of each live page's `<main>` (or of `<body>`
+  without `header`, `nav` and `footer`), split into the title, the
+  headings (`h1` to `h3`), the description and the body. Left out:
+  special pages (404, error and maintenance pages), pages with `noindex`
+  or `"search": false` (the editor's "Leave this page out of the site
+  search", shown when a template has a search box), the results page,
+  scripts, forms, hidden elements and anything inside an element with
+  `data-search="off"`. A page's body is capped at 20,000 characters.
+- **Files.** `/<endpoint_dir>/search/<lang>.<hash>.json` per language;
+  the builder writes its address into the pages (`data-search`) after
+  rendering them, so a publish never serves an old index. The folder's own
+  `.htaccess` lets browsers keep the files for a year (the names change
+  with the content) and compresses them. Previews get their own index
+  under their secret address.
+- **Two forms, chosen by size.** Up to `search.shard_over_kb` (default
+  300) KB of JSON per language, the file holds every page's
+  `[url, title, description, headings, body]` and `search.js` matches in
+  memory. A typical 15-page site is 7 to 25 KB gzipped per language.
+  Above that, the file holds the page table and the list of shards, and
+  the words go into an inverted index split by their first two letters
+  (`<lang>-<hash>/<hex of the prefix>.json`, each
+  `{"word": [[page, score], …]}`), so a query fetches only the shards its
+  words start with. A shard over 64 KB is split once more by three
+  letters; its two-letter words stay in the two-letter file, so a
+  two-letter query on such a prefix finds only whole words (and shows
+  nothing until the next letter when there are none). `0` always shards.
+- **Loading.** Nothing until the box gets focus (or a tap): then the
+  manifest, and in the sharded form each shard once, when a word needs it.
+  Results update 80 ms after typing stops.
+- **Matching.** Lowercase and without accents on both sides (Unicode NFD,
+  marks dropped, plus `ß` → `ss`, `æ` → `ae`, `œ` → `oe`, `ø` → `o`,
+  `ł` → `l`, `đ`/`ð` → `d`, `þ` → `th`, `ı` → `i`; PHP uses a table
+  for accented Latin letters when `intl` is missing). Words are runs of
+  letters and digits, two or more long. No stemming: every query word
+  must match the start of a word on the page (`csomag` finds
+  `csomagolás`), and the small form also matches inside words from three
+  letters on (`pack` in `Verpackung`).
+- **Ranking.** Per word and page: title 10, headings 4, description 3,
+  plus a BM25 share for the body (repeats saturate, long pages are
+  damped). A whole word counts fully, a prefix 0.6 and a match inside a
+  word 0.25; a page's score is the sum over the query words; ties go to
+  the shorter title. The box shows the best 8, the results page all.
+- **Accessibility.** WAI-ARIA combobox with a listbox: Up and Down move
+  through the results with `aria-activedescendant` while the focus stays
+  in the box, Enter opens one, Escape closes the list (and clears the box
+  on a second press). A polite live region announces the count, "Type at
+  least 2 letters" and failures. Results are real links with the query
+  words in `<mark>`, built with `textContent`, never `innerHTML`.
 
 ## 7. Runtime endpoint for the site (`/_lou/submit`)
 

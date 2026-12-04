@@ -7,6 +7,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### Added
 
+- **Site search without server code.** `$v->search()` puts a search box in a theme; the build writes a
+  search index per language, and the visitor's browser fetches it the first time the box is used and
+  matches as they type, accents ignored (`arvizturo` finds `árvíztűrő`). Typical sites get one file of
+  7 to 25 KB gzipped; above 300 KB (`search.shard_over_kb`) the index is split by the first two letters
+  of each word and only the parts a query needs are fetched. Keyboard and screen reader friendly
+  (combobox), works under the strict CSP. `$v->searchResults()` makes an optional results page, and the
+  editor can leave a page out of the search. The starter site has both. See SPEC 6.4.
 - **Lou has a logo.** An L in a rounded blue tile is the admin's browser-tab icon and sits in the top bar
   next to a "lou" wordmark, on the sign-in screens and in the installer too.
 

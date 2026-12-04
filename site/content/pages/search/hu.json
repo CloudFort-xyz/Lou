@@ -1,0 +1,11 @@
+{
+    "slug": "kereses",
+    "title": "Keresés",
+    "noindex": true,
+    "template": "search",
+    "fields": {
+        "hero": {
+            "title": "Keresés"
+        }
+    }
+}

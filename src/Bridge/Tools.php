@@ -372,7 +372,7 @@ final class Tools
         - content/pages/<page-id>/<lang>.json : one file per page and language. Keys: slug, title, menu_label, description,
           template, parent (page id, optional), fields (object: the editable content), and optionally seo_title (the whole
           <title>, otherwise config seo.title_pattern applies), noindex (true hides the page from search engines and the
-          sitemap), share_image (/assets/ path of the social share image, otherwise the first image field is used).
+          sitemap), search (false leaves it out of the site search), share_image (/assets/ path of the social share image, otherwise the first image field is used).
           The page id (folder name) is stable; slugs are per language. "home" is the root, "not-found" the 404 page.
           Every page should exist in every language.
         - content/site/<lang>.json   : global content (company name, address, footer…). Plain text values, nested one level
@@ -399,6 +399,8 @@ final class Tools
         (<img> of a shared image, editable in the editor), $v->hasGlobal('logo'). Mark header and footer texts and images this way.
         $v->menu() (items: label, url, active, children), $v->children() (child pages: id, title, url, description, raw fields; sorted by "order"), $v->alternates() (language switcher), $v->scripts()
         $v->head() (in the layout's <head>: <title>, meta description, canonical, hreflang, robots, Open Graph, JSON-LD)
+        $v->search() (site search box, e.g. in the header; static index, no server code), $v->searchResults() (all results, in a
+        page whose "template" is "search"). Texts: search.* strings. data-search="off" on an element keeps its text out of the index.
         $v->lang(), $v->title() (page title, e.g. for an <h1>), $v->metaTitle(), $v->description(), $v->e($string)
         Forms: <form<?= $v->formAttrs('contact') ?>><?= $v->formFields('contact') ?> … <?= $v->captcha('contact') ?></form>
 
