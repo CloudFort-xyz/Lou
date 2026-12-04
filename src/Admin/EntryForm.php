@@ -90,6 +90,9 @@ final class EntryForm
                     }
                 }
                 return $out === [] ? null : $out;
+            case 'group':
+                $values = array_filter($this->values($def['fields'], is_array($raw) ? $raw : [], "$path."), fn ($v) => $v !== null);
+                return $values === [] ? null : $values;
             case 'list':
                 $rows = [];
                 foreach (is_array($raw) ? $raw : [] as $i => $row) {

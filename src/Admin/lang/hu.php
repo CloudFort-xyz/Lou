@@ -1604,4 +1604,12 @@ return [
     'Plain text' => 'Egyszerű szöveg',
     'Link address (https://… or /page/)' => 'Link címe (https://… vagy /oldal/)',
     'Add row' => 'Sor hozzáadása',
+    'All fields in a form' => 'Minden mező egy űrlapon',
+    'Every field of this page in one place, including the ones that have no visible spot on the page.' => 'Az oldal minden mezője egy helyen, azokkal együtt, amelyek nem látszanak az oldalon.',
+    'The fields come from {!file}. Your assistant can add or change them.' => 'A mezők forrása: {!file}. Az asszisztensed fel tud venni vagy módosítani mezőket.',
+    'Fields' => 'Mezők',
+    'Fields: {title}' => 'Mezők: {title}',
+    'This page has no field list. Its fields are changed on the page itself.' => 'Ennek az oldalnak nincs mezőlistája. A mezőit magán az oldalon lehet módosítani.',
+    'Fields of pages with the template {name}' => 'A(z) {name} sablont használó oldalak mezői',
+    'Group of fields' => 'Mezőcsoport',
 ];

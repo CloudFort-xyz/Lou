@@ -360,22 +360,34 @@ final class EntryTools
         $kind = self::str($args, 'kind');
         $id = self::str($args, 'id');
         $def = self::obj($args, 'definition');
-        if (!preg_match(Collections::ID_RE, $id)) {
-            throw new LouException("Invalid id '$id' (lowercase letters, digits and dashes)");
+        if (!preg_match($kind === 'page_fields' ? Collections::TEMPLATE_RE : Collections::ID_RE, $id)) {
+            throw new LouException("Invalid id '$id' (lowercase letters, digits and dashes" . ($kind === 'page_fields' ? ', and _' : '') . ')');
         }
         $path = match ($kind) {
-            'collection' => "collections/$id.json",
-            'taxonomy'   => "taxonomies/$id.json",
-            default      => throw new LouException("kind is collection or taxonomy, not '$kind'"),
+            'collection'  => "collections/$id.json",
+            'taxonomy'    => "taxonomies/$id.json",
+            'page_fields' => "fields/$id.json",
+            default       => throw new LouException("kind is collection, taxonomy or page_fields, not '$kind'"),
         };
-        $kind === 'collection' ? Collection::fromArray($id, $def, $path) : Taxonomy::fromArray($id, $def, $path);
+        match ($kind) {
+            'collection'  => Collection::fromArray($id, $def, $path),
+            'taxonomy'    => Taxonomy::fromArray($id, $def, $path),
+            'page_fields' => Collections::pageSchema($def, $path),
+        };
         $existed = is_file($this->s->app()->siteDir . "/$path");
         $this->s->write($path, self::json($def));
         $problems = $this->problems();
         return ['ok' => true, 'created' => !$existed, 'file' => $path, 'problems' => $problems,
-            'next' => $problems
-                ? 'The definition is saved in your draft, but the site does not build until these are fixed (update the entries with save_entry, or change the definition).'
-                : 'Add a template if the collection has pages (templates/' . ($def['template'] ?? $id) . '.php), then entries with save_entry, then build_preview.'];
+            'next' => match (true) {
+                $problems !== [] && $kind === 'page_fields'
+                    => "The schema is saved in your draft, but the site does not build until these are fixed (fill in the pages with write_site_file, or change the schema).",
+                $problems !== []
+                    => 'The definition is saved in your draft, but the site does not build until these are fixed (update the entries with save_entry, or change the definition).',
+                $kind === 'page_fields'
+                    => "Pages with the template '$id' are now checked against these fields, and editors get a form for them. Run build_preview.",
+                default
+                    => 'Add a template if the collection has pages (templates/' . ($def['template'] ?? $id) . '.php), then entries with save_entry, then build_preview.',
+            }];
     }
 
     // ---------------------------------------------------------------- helpers

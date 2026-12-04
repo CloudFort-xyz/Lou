@@ -140,6 +140,9 @@ final class Builder
                     }
                 }
                 $this->writeSitemap($tmp, $site, $warnings, $lastmod);
+                if (($baseUrl = rtrim((string) $this->app->config['base_url'], '/')) !== '') {
+                    (new Feeds($site))->write($tmp, $baseUrl, $lastmod);
+                }
                 if ($indexNow->enabled()) {
                     Fs::write($tmp . '/' . $indexNow->keyFileName(), $indexNow->settings()['key']);
                 }
