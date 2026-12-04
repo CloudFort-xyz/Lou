@@ -3,9 +3,9 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.5.0
 
-### Added
+### New
 
 - **Site search without server code.** `$v->search()` puts a search box in a theme; the build writes a
   search index per language, and the visitor's browser fetches it the first time the box is used and
@@ -37,6 +37,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
   relative to Lou's parent folder (`lou/var/install-key.txt`, `public_html`) instead of by absolute path,
   shows PHP as major.minor without the binary's path, lists only what is missing or recommended, and keeps
   error details (paths, file names) in `var/error.log` instead of on the page.
+
+### Upgrading
+
+- Search is opt-in for existing sites: add `<?= $v->search() ?>` to a layout (and optionally a page that
+  calls `$v->searchResults()`), then rebuild. Sites that don't use it get no index files.
 
 ## 0.4.0
 
