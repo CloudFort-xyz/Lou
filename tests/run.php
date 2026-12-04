@@ -116,6 +116,24 @@ test('html sanitiser strips scripts, handlers and js: links', function () {
     contains(Html::sanitise('<p>Árvíz</p>'), 'Árvíz');
 });
 
+test('html sanitiser keeps code samples and simple tables', function () {
+    $code = Html::sanitise("<pre><code>php lou build\n  --root=.</code></pre><p>Run <code>php lou check</code>.</p><hr>");
+    contains($code, "<pre><code>php lou build\n  --root=.</code></pre>", "code block lost: $code");
+    contains($code, '<code>php lou check</code>');
+    contains($code, '<hr>');
+    $table = Html::sanitise('<table class="x" style="color:red"><thead><tr><th scope="col" onclick="x()">A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>');
+    contains($table, '<table><thead><tr><th scope="col">A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>', "table: $table");
+});
+
+test('html sanitiser keeps syntax highlighting classes and nothing else', function () {
+    $out = Html::sanitise('<pre><code class="language-sh evil"><span class="hl-comment">#</span> <span class="hl-string x" style="color:red">a</span><span class="big">b</span></code></pre><p class="hl-key">p</p>');
+    contains($out, '<code class="language-sh">', "language class: $out");
+    contains($out, '<span class="hl-comment">#</span>');
+    contains($out, '<span class="hl-string">a</span>', "token class: $out");
+    contains($out, '<span>b</span>', "unknown class kept: $out");
+    contains($out, '<p>p</p>', "class on p kept: $out");
+});
+
 test('renaming a slug creates a redirect, renaming back removes it', function () {
     $root = install();
     $build = fn () => (new Builder(new App($root)))->build();

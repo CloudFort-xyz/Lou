@@ -14,8 +14,14 @@ final class Html
     private const TAGS = [
         'p' => [], 'br' => [], 'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'u' => [],
         'ul' => [], 'ol' => [], 'li' => [], 'h2' => [], 'h3' => [], 'h4' => [],
-        'blockquote' => [], 'a' => ['href', 'title', 'target', 'rel'], 'span' => [],
+        'blockquote' => [], 'a' => ['href', 'title', 'target', 'rel'], 'span' => ['class'],
+        // code samples and simple tables, for documentation and technical pages
+        'code' => ['class'], 'pre' => [], 'hr' => [],
+        'table' => [], 'thead' => [], 'tbody' => [], 'tr' => [], 'th' => ['scope'], 'td' => [],
     ];
+
+    /** Classes rich text may keep: a code sample's language and syntax highlighting tokens. */
+    private const CLASS_PATTERN = '/^(language|hl)-[a-z0-9-]{1,30}$/';
 
     public static function escape(string $s): string
     {
@@ -67,6 +73,15 @@ final class Html
                 foreach (iterator_to_array($child->attributes) as $attr) {
                     if (!in_array($attr->name, self::TAGS[$tag], true)) {
                         $child->removeAttribute($attr->name);
+                    }
+                }
+                if ($child->hasAttribute('class')) {
+                    $classes = array_filter(preg_split('/\s+/', trim($child->getAttribute('class'))) ?: [],
+                        fn (string $c): bool => (bool) preg_match(self::CLASS_PATTERN, $c));
+                    if ($classes === []) {
+                        $child->removeAttribute('class');
+                    } else {
+                        $child->setAttribute('class', implode(' ', array_values($classes)));
                     }
                 }
                 if ($tag === 'a') {
