@@ -15,6 +15,7 @@ use Lou\Support\Fs;
  *   site/content/entries/<collection>/<id>/<lang>.json     content (editors too)
  *   site/content/entries/<collection>/<id>/shared.json     fields marked "translate": false, terms, order
  *   site/content/terms/<taxonomy>/<lang>.json              {"<term id>": {"name": …, "slug": …, "parent": …}}
+ *   site/fields/<template>.json                            optional field schema for pages with that template
  *
  * Everything is read once per build and queried from memory, so templates filter and sort without a database.
  */
@@ -25,6 +26,9 @@ final class Collections
     public const ENTRY_KEYS = ['slug', 'title', 'description', 'fields', 'terms', 'order', 'seo_title', 'noindex', 'share_image',
         'search', 'sitemap', 'menu_label'];
     public const SHARED_KEYS = ['fields', 'terms', 'order'];
+    public const TEMPLATE_RE = '/^[a-z0-9_\-]+$/';
+    /** Keys of a page field schema file (site/fields/<template>.json). */
+    public const PAGE_SCHEMA_KEYS = ['fields', 'description'];
 
     /** @var array<string, Collection> */
     private array $collections = [];
@@ -34,6 +38,8 @@ final class Collections
     private array $terms = [];
     /** @var array<string, array<string, array<string, Entry>>> entries[collection][lang][id], sorted */
     private array $entries = [];
+    /** @var array<string, Fields> field schemas of page templates, by template name */
+    private array $pageFields = [];
     /** @var list<string> */
     private array $notes = [];
 
@@ -58,6 +64,13 @@ final class Collections
                 }
             }
             $c->collections[$id] = $col;
+        }
+        foreach (glob("$siteDir/fields/*.json") ?: [] as $file) {
+            $template = basename($file, '.json');
+            if (!preg_match(self::TEMPLATE_RE, $template)) {
+                throw new LouException("fields/$template.json: invalid template name (lowercase letters, digits, - and _)");
+            }
+            $c->pageFields[$template] = self::pageSchema(Fs::readJson($file), "fields/$template.json");
         }
         foreach ($c->taxonomies as $tax) {
             $c->loadTerms($tax);
@@ -109,6 +122,41 @@ final class Collections
     public function taxonomy(string $id): ?Taxonomy
     {
         return $this->taxonomies[$id] ?? null;
+    }
+
+    /**
+     * A page template's field schema: {"fields": {…}, "description"?: "…"}. "translate" means nothing here
+     * (every language file of a page holds all of its fields) and is ignored.
+     */
+    public static function pageSchema(array $d, string $file): Fields
+    {
+        if ($unknown = array_diff(array_keys($d), self::PAGE_SCHEMA_KEYS)) {
+            throw new LouException("$file: unknown key " . implode(', ', $unknown) . ' (known: ' . implode(', ', self::PAGE_SCHEMA_KEYS) . ')');
+        }
+        if (!isset($d['fields'])) {
+            throw new LouException("$file: needs \"fields\", e.g. {\"fields\": {\"hero_title\": \"text\"}}");
+        }
+        $fields = $d['fields'];
+        if (is_array($fields)) {
+            foreach ($fields as $k => $def) {
+                if (is_array($def)) {
+                    unset($fields[$k]['translate']);
+                }
+            }
+        }
+        return Fields::parse($fields, $file);
+    }
+
+    /** The field schema of a page template, or null when it has none (its fields are then free-form). */
+    public function pageFields(string $template): ?Fields
+    {
+        return $this->pageFields[$template] ?? null;
+    }
+
+    /** @return array<string, Fields> template => schema */
+    public function allPageFields(): array
+    {
+        return $this->pageFields;
     }
 
     /** @return list<string> unknown keys and the like: kept, reported as build warnings */

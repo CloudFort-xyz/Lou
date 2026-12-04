@@ -522,7 +522,7 @@ fieldset.form-protection p{margin:0}
 .rich-box [contenteditable]{min-height:8rem;padding:.6rem .75rem;color:var(--ink);outline-offset:-2px}
 .rich-box [contenteditable] > :first-child{margin-top:0}
 .btn-small{padding:.15rem .5rem;font-size:.875em}
-.list-field{border:1px solid var(--line);border-radius:var(--radius);padding:.6rem .75rem;margin:.25rem 0 .8rem}
+.list-field,.group-field{border:1px solid var(--line);border-radius:var(--radius);padding:.6rem .75rem;margin:.25rem 0 .8rem}
 .list-row{border:1px solid var(--line-soft);border-radius:var(--radius);padding:.6rem .75rem;margin:0 0 .6rem;background:var(--stripe)}
 .list-row > legend{font-weight:600;padding:0 .3rem}
 .row-tools{display:flex;gap:.3rem;justify-content:flex-end;margin-top:.3rem}

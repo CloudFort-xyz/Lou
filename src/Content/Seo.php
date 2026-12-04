@@ -243,7 +243,64 @@ final class Seo
             $items[] = ['@type' => 'ListItem', 'position' => $i + 1, 'name' => $p === $page ? $this->shareTitle($p) : $p->menuLabel,
                 'item' => $base . $this->site->path($p->id, $lang)];
         }
-        return ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $items];
+        $crumbs = ['@type' => 'BreadcrumbList', 'itemListElement' => $items];
+        $article = $this->article($page, $base);
+        return $article === null ? ['@context' => 'https://schema.org'] + $crumbs
+            : ['@context' => 'https://schema.org', '@graph' => [$crumbs, $article]];
+    }
+
+    /**
+     * Article data for an entry page of a collection with "schema": "Article" (or NewsArticle, BlogPosting):
+     * headline, description, date (the collection's date field), image (the share image), author and publisher.
+     * The author is the entry linked by an "author" field when there is one, else the site's organisation.
+     */
+    public function article(Page $page, string $base): ?array
+    {
+        $col = $this->articleCollection($page);
+        if ($col === null) {
+            return null;
+        }
+        $url = $base . $this->site->path($page->id, $page->lang);
+        $org = ['@type' => 'Organization', 'name' => $this->siteName($page->lang), 'url' => "$base/"];
+        $logo = (string) $this->config()['logo'];
+        if ($logo !== '') {
+            $org['logo'] = self::absolute($base, $logo);
+        }
+        $doc = ['@type' => $col->schema, '@id' => "$url#article", 'headline' => mb_substr($this->shareTitle($page), 0, 110),
+            'url' => $url, 'mainEntityOfPage' => $url, 'inLanguage' => $page->lang];
+        if (trim($page->description) !== '') {
+            $doc['description'] = trim($page->description);
+        }
+        $field = $col->dateField();
+        $date = $field !== null ? $page->fields[$field] ?? null : null;
+        if (is_string($date) && Fields::validDate(substr($date, 0, 10))) {
+            $doc['datePublished'] = $date;
+        }
+        if (($img = $this->shareImage($page)) !== null) {
+            $doc['image'] = self::absolute($base, $img['src']);
+        }
+        $doc['author'] = $org;
+        $authorDef = $col->fields->defs['author'] ?? null;
+        $authorId = $page->fields['author'] ?? null;
+        if (($authorDef['type'] ?? '') === 'entry' && is_string($authorId)
+            && ($person = $this->site->collections()->entry((string) $authorDef['collection'], $authorId, $page->lang)) !== null) {
+            $doc['author'] = ['@type' => 'Person', 'name' => $person->title];
+            if (($p = $this->site->entryPage($person)) !== null) {
+                $doc['author']['url'] = $base . $this->site->path($p->id, $p->lang);
+            }
+        }
+        $doc['publisher'] = $org;
+        return $doc;
+    }
+
+    /** The collection of an entry page whose collection sets "schema" (so the page is an article), else null. */
+    public function articleCollection(Page $page): ?Collection
+    {
+        if ($page->kind !== Page::KIND_ENTRY) {
+            return null;
+        }
+        $col = $this->site->collections()->collection(explode('/', $page->id, 2)[0]);
+        return $col?->schema !== null ? $col : null;
     }
 
     public static function absolute(string $base, string $url): string

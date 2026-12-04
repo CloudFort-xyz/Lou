@@ -13,8 +13,11 @@ use Lou\Support\Html;
  *   "fields": {
  *     "date":  { "type": "date", "required": true, "translate": false },
  *     "lead":  { "type": "textarea", "max": 300, "label": { "en": "Lead", "hu": "Bevezető" } },
- *     "facts": { "type": "list", "fields": { "label": { "type": "text" }, "value": { "type": "text" } } }
+ *     "facts": { "type": "list", "fields": { "label": { "type": "text" }, "value": { "type": "text" } } },
+ *     "hero":  { "type": "group", "fields": { "title": "text", "image": "image" } }
  *   }
+ *
+ * A list is repeated rows; a group is one object with named fields (hero.title), as page templates often use.
  *
  * The same checks run for every write (assistants, the admin, FTP edits) because they run when the site loads.
  * check() reports problems (block a preview and Review) and notes (unknown keys: kept, reported as warnings).
@@ -22,7 +25,7 @@ use Lou\Support\Html;
 final class Fields
 {
     public const TYPES = ['text', 'textarea', 'rich', 'number', 'date', 'datetime', 'boolean', 'select', 'image',
-        'gallery', 'link', 'url', 'email', 'entry', 'list'];
+        'gallery', 'link', 'url', 'email', 'entry', 'list', 'group'];
     private const KEYS = ['type', 'label', 'help', 'required', 'translate', 'options', 'multiple', 'min', 'max', 'step',
         'collection', 'fields', 'default'];
     private const NAME_RE = '/^[a-z][a-z0-9_]{0,39}$/';
@@ -76,13 +79,13 @@ final class Fields
             if ($type === 'entry' && !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', (string) ($def['collection'] ?? ''))) {
                 throw new LouException("$at: an entry field needs \"collection\": the id of the collection it links to");
             }
-            if ($type === 'list') {
+            if ($type === 'list' || $type === 'group') {
                 if ($depth >= self::MAX_DEPTH) {
-                    throw new LouException("$at: lists can be nested " . (self::MAX_DEPTH - 1) . ' levels deep at most');
+                    throw new LouException("$at: lists and groups can be nested " . (self::MAX_DEPTH - 1) . ' levels deep at most');
                 }
                 $def['fields'] = self::parse($def['fields'] ?? null, $at, $depth + 1)->defs;
                 if ($def['fields'] === []) {
-                    throw new LouException("$at: a list needs \"fields\" for its rows");
+                    throw new LouException($type === 'list' ? "$at: a list needs \"fields\" for its rows" : "$at: a group needs \"fields\"");
                 }
             }
             foreach (['min', 'max', 'step'] as $k) {
@@ -180,6 +183,7 @@ final class Fields
                 'boolean'   => is_string($v) && in_array($v, ['true', 'false', '1', '0'], true) ? in_array($v, ['true', '1'], true) : $v,
                 'list'      => is_array($v) && array_is_list($v)
                     ? array_map(fn ($row) => is_array($row) ? self::cleanWith($def['fields'], $row) : $row, $v) : $v,
+                'group'     => is_array($v) && !array_is_list($v) ? self::cleanWith($def['fields'], $v) : $v,
                 'image'     => is_array($v) ? self::cleanImage($v) : $v,
                 'gallery'   => is_array($v) && array_is_list($v) ? array_map(fn ($i) => is_array($i) ? self::cleanImage($i) : $i, $v) : $v,
                 default     => $v,
@@ -300,6 +304,12 @@ final class Fields
                         return "links to an entry that isn't in '{$def['collection']}': " . (is_string($one) ? $one : json_encode($one));
                     }
                 }
+                return null;
+            case 'group':
+                if (!is_array($v) || array_is_list($v)) {
+                    return 'must be an object with the fields ' . implode(', ', array_keys($def['fields']));
+                }
+                $this->walk($def['fields'], $v, $where, "$path.", $exists, $problems, $notes);
                 return null;
             case 'list':
                 if (!is_array($v) || !array_is_list($v)) {

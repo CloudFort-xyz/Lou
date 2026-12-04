@@ -397,6 +397,20 @@ final class Site
         $check = $this->collections()->check(fn (string $id): bool => isset($this->pages[$id]) && !str_contains($id, '/') && !str_contains($id, ':'));
         array_push($errors, ...$check['problems']);
         array_push($this->warnings, ...$check['notes']);
+        $pageExists = fn (string $kind, string $id): bool => $kind === 'page'
+            ? isset($this->pages[$id]) && !str_contains($id, '/') && !str_contains($id, ':') : $this->collections()->entryExists($id);
+        foreach ($this->allPages() as $page) {
+            if ($page->kind === Page::KIND_PAGE && ($schema = $this->collections()->pageFields($page->template)) !== null) {
+                $r = $schema->check($page->fields, "content/pages/{$page->id} ($page->lang)", $pageExists);
+                array_push($errors, ...$r['problems']);
+                array_push($this->warnings, ...$r['notes']);
+            }
+        }
+        foreach (array_keys($this->collections()->allPageFields()) as $template) {
+            if (!is_file($this->app->siteDir . "/templates/$template.php")) {
+                $this->warnings[] = "fields/$template.json: there is no template templates/$template.php";
+            }
+        }
         foreach ($this->allPages() as $page) {
             if (($spec = $this->listSpec($page)) !== null && $page->kind === Page::KIND_PAGE) {
                 if ($spec['collection'] !== '' && $this->collections()->collection($spec['collection']) === null) {

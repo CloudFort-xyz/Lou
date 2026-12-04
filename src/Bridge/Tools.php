@@ -75,9 +75,9 @@ final class Tools
                 'terms'    => ['type' => 'object', 'description' => 'Term id => {"<lang>": {"name": "…", "slug"?: "…", "description"?: "…"}, "parent"?: "<term id>", "fields"?: {…}}, e.g. {"company": {"en": {"name": "Company"}, "hu": {"name": "Cég"}}}'],
                 'delete'   => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Term ids to delete'],
             ], ['taxonomy']),
-            self::def('save_schema', 'Create or change a collection (like a WordPress post type, with its custom fields) or a taxonomy (categories, tags) in your draft. The guide in describe_site explains the format. Returns the problems existing entries would have with the new definition.', [
-                'kind'       => ['type' => 'string', 'enum' => ['collection', 'taxonomy']],
-                'id'         => ['type' => 'string', 'description' => 'Lowercase id, e.g. news, jobs, topic'],
+            self::def('save_schema', 'Create or change a collection (like a WordPress post type, with its custom fields), a taxonomy (categories, tags) or the field schema of a page template (page_fields) in your draft. The guide in describe_site explains the format. Returns the problems existing entries or pages would have with the new definition.', [
+                'kind'       => ['type' => 'string', 'enum' => ['collection', 'taxonomy', 'page_fields']],
+                'id'         => ['type' => 'string', 'description' => 'Lowercase id, e.g. news, jobs, topic; for page_fields the template name, e.g. home or service'],
                 'definition' => ['type' => 'object', 'description' => 'The whole definition, e.g. {"label": {"en": "News"}, "base": "news", "template": "news-item", "sort": "-date", "taxonomies": ["topic"], "fields": {"date": {"type": "date", "required": true, "translate": false}, "lead": "textarea", "body": "rich"}}'],
             ], ['kind', 'id', 'definition']),
             self::def('get_site_update', 'Read-only. Details of one published update from list_site_updates: who submitted and published it, and each changed file in plain words (page title and language, the fields that changed, old → new). Set diff to true for line diffs.', [
@@ -389,13 +389,15 @@ final class Tools
             $c = $site->collections();
             foreach ($c->collections() as $col) {
                 $collections[$col->id] = ['label' => $col->label, 'base' => $col->base, 'template' => $col->base !== null ? $col->template : null,
-                    'sort' => $col->sort, 'taxonomies' => $col->taxonomies, 'fields' => $col->fields->defs,
+                    'sort' => $col->sort, 'taxonomies' => $col->taxonomies, 'fields' => $col->fields->defs]
+                    + ($col->feed > 0 ? ['feed' => $col->feed] : []) + ($col->schema !== null ? ['schema' => $col->schema] : []) + [
                     'entries' => array_map(fn ($l) => count($c->entries($col->id, $l)), array_combine($site->languages(), $site->languages()))];
             }
             foreach ($c->taxonomies() as $tax) {
                 $taxonomies[$tax->id] = ['label' => $tax->label, 'base' => $tax->base, 'archive' => $tax->archive, 'nested' => $tax->nested,
                     'terms' => array_map(fn ($l) => array_map(fn ($t) => $t->name, $c->terms($tax->id, $l)), array_combine($site->languages(), $site->languages()))];
             }
+            $pageFields = array_map(fn ($f) => $f->defs, $c->allPageFields());
             $siteError = null;
         } catch (LouException $e) {
             $pages = [];
@@ -409,6 +411,7 @@ final class Tools
             'pages'         => $pages,
             'collections'   => $collections ?? [],
             'taxonomies'    => $taxonomies ?? [],
+            'page_fields'   => $pageFields ?? [],
             'templates'     => $templates,
             'forms'         => array_map(fn ($f) => array_keys((array) ($f['fields'] ?? [])), (array) ($app->config['forms'] ?? [])),
             'site_error'    => $siteError,
@@ -458,11 +461,14 @@ final class Tools
         definition, collections/<id>.json (write it with save_schema), holds:
           label / singular (text or {"en": …, "hu": …}), base (page id: entries are built at /<base page URL>/<entry slug>/ with
           the "template"; leave base out for entries that are only listed, e.g. testimonials), sort ("-date", "title", "order"
-          or a field, - = descending), taxonomies (ids), search (false keeps entries out of the site search), and
+          or a field, - = descending), taxonomies (ids), search (false keeps entries out of the site search), feed (true or a
+          number: an Atom feed of the newest entries at /<base page URL>/feed.xml, linked from the list and entry pages), schema
+          ("Article", "NewsArticle" or "BlogPosting": Article structured data on entry pages, dated by the sort field or the first
+          date field; an entry field "author" linking to another collection names the author), and
           fields: name => {"type", "label"?, "help"?, "required"?, "translate"?, …}. Types: text, textarea, rich, number (min, max,
           step), date (2026-12-31), datetime, boolean, select ("options": ["a", "b"] or {"a": {"en": "A"}}, "multiple"), image
           ({src, alt}), gallery, link ({page} or {href} + label), url, email, entry ("collection": id, "multiple"), list ("fields"
-          for its rows, "min", "max"). "translate": false = the same in every language (date, price, photo): kept once in shared.json.
+          for its rows, "min", "max"), group (one object with its own "fields", e.g. hero: {title, image}). "translate": false = the same in every language (date, price, photo): kept once in shared.json.
           A string is a shortcut: "body": "rich".
         Entries: content/entries/<collection>/<id>/<lang>.json ({slug, title, description, fields, seo_title?, noindex?}) and
         shared.json ({fields, terms, order}). Use list_entries, get_entry, save_entry (merges what you send) and delete_entry.
@@ -472,6 +478,9 @@ final class Tools
         page at /<base>/<path>/<term slug>/ rendered with templates/term-<id>.php or term.php ($v->term(), $v->entries());
         archive: false skips those pages; nested: true allows parent terms; per_page; fields for terms. Terms per language in
         content/terms/<id>/<lang>.json, written with save_terms; entries name them by id in terms: {"topic": ["company"]}.
+        Page fields: fields/<template>.json ({"fields": {…}}, written with save_schema kind page_fields) gives the pages that use
+        that template the same kind of field schema. Their fields are checked like entries (missing required fields and wrong
+        types stop the build; fields not in the schema are kept and reported), and editors get a form for them. Optional.
         Check templates with build_preview: a missing template or a schema problem is reported there.
 
         ## Template helper $v (output is escaped unless noted)

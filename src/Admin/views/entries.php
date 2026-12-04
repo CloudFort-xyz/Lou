@@ -10,7 +10,7 @@ $typeNames = [
     'text' => $t->plain('Short text'), 'textarea' => $t->plain('Longer text'), 'rich' => $t->plain('Formatted text'), 'number' => $t->plain('Number'),
     'date' => $t->plain('Date'), 'datetime' => $t->plain('Date and time'), 'boolean' => $t->plain('Yes or no'), 'select' => $t->plain('Choice'),
     'image' => $t->plain('Image'), 'gallery' => $t->plain('Images'), 'link' => $t->plain('Link'), 'url' => $t->plain('Web address'),
-    'email' => $t->plain('Email address'), 'entry' => $t->plain('Link to an entry'), 'list' => $t->plain('Repeating rows'),
+    'email' => $t->plain('Email address'), 'entry' => $t->plain('Link to an entry'), 'list' => $t->plain('Repeating rows'), 'group' => $t->plain('Group of fields'),
 ];
 ?>
 <div class="page-head">

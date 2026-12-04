@@ -73,6 +73,28 @@ final class ContentStore
         }, $path);
     }
 
+    /**
+     * Sets several top-level fields of a page from the page fields form (fields/<template>.json): values are cleaned
+     * by the schema, null removes a field, fields not sent stay. The site must still load (the schema is checked).
+     * @param array<string, mixed> $values
+     */
+    public function setFields(string $id, string $lang, array $values, Fields $schema): void
+    {
+        $values = $schema->clean($values);
+        $this->update($id, $lang, function (array $data) use ($values): array {
+            $fields = is_array($data['fields'] ?? null) ? $data['fields'] : [];
+            foreach ($values as $k => $v) {
+                if ($v === null) {
+                    unset($fields[$k]);
+                } else {
+                    $fields[$k] = $v;
+                }
+            }
+            $data['fields'] = $fields;
+            return $data;
+        });
+    }
+
     /** @param array{src: string, alt?: string, width?: int, height?: int} $image */
     public function setImage(string $id, string $lang, string $path, array $image): void
     {
