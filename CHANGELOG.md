@@ -23,6 +23,16 @@ text of its GitHub release (`php lou release-notes --version=X`).
   built from its fields (rich text toolbar, repeatable rows, image and gallery uploads, terms), and a
   page per taxonomy to add, rename, translate and delete terms. Everything goes to your draft, with the
   same checks as the assistant tools. See SPEC 8.
+- **Field schemas for page templates.** `site/fields/<template>.json` describes the fields of the pages
+  that use a template, with the same field types (plus the new `group` type for nested fields such as a
+  hero). Those pages are checked like entries, assistants write the schema with
+  `save_schema` (`kind: page_fields`), and editors get a form with every field of the page, also the ones
+  with no visible spot on it. Optional; templates without a schema work as before.
+- **Atom feeds.** A collection with `"feed": true` gets `/<list page>/feed.xml` per language with its
+  newest entries, linked from the list and entry pages.
+- **Article structured data.** A collection with `"schema": "Article"` (or `NewsArticle`,
+  `BlogPosting`) adds Article JSON-LD (headline, date, image, author, publisher) and `og:type` article
+  to its entry pages.
 
 ### Changed
 

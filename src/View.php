@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lou;
 
+use Lou\Build\Feeds;
 use Lou\Build\SearchIndex;
 use Lou\Captcha\ProofOfWork;
 use Lou\Captcha\Protection;
@@ -791,6 +792,15 @@ final class View
                 $out .= '<link rel="alternate" hreflang="x-default" href="' . $this->absoluteUrl($this->page->id, $def) . '">' . "\n";
             }
         }
+        if ($this->page->pageNo === 1) {
+            foreach (Feeds::forPage($this->site, $this->page) as $col) {
+                if (($feed = Feeds::path($this->site, $col, $this->page->lang)) !== null) {
+                    $list = $this->site->page((string) $col->base, $this->page->lang);
+                    $out .= '<link rel="alternate" type="application/atom+xml" title="' . Html::escape($list->title ?? $col->id)
+                        . '" href="' . Html::escape($base . $feed) . '">' . "\n";
+                }
+            }
+        }
         if ($seo->enabled('social_tags')) {
             $out .= $this->socialTags($base, $canonical);
         }
@@ -807,7 +817,7 @@ final class View
         $seo = $this->seo();
         $meta = static fn (string $attr, string $name, string $value): string
             => '<meta ' . $attr . '="' . $name . '" content="' . Html::escape($value) . "\">\n";
-        $out = $meta('property', 'og:type', 'website')
+        $out = $meta('property', 'og:type', $seo->articleCollection($this->page) !== null ? 'article' : 'website')
             . $meta('property', 'og:site_name', $seo->siteName($this->page->lang))
             . $meta('property', 'og:title', $seo->shareTitle($this->page));
         if (trim($this->page->description) !== '') {

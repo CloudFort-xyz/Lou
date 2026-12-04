@@ -193,6 +193,7 @@ site/taxonomies/<taxonomy>.json                     definition: labels, base pag
 site/content/entries/<collection>/<id>/<lang>.json  an entry in one language
 site/content/entries/<collection>/<id>/shared.json  fields that are the same in every language, terms, order
 site/content/terms/<taxonomy>/<lang>.json           every term of a taxonomy in one language
+site/fields/<template>.json                         optional field schema for the pages that use a template
 ```
 
 **Collection** (`collections/news.json`):
@@ -219,13 +220,31 @@ site/content/terms/<taxonomy>/<lang>.json           every term of a taxonomy in 
 - `sort`: `title` (default), `order`, `date` or any field; `-` in front sorts
   newest or highest first. Entries without the value go last.
 - `search: false` keeps the entries out of the site search (6.4).
+- `feed: true` (or a number from 1 to 100; true = 20) builds an Atom feed
+  per language at `<base page URL>feed.xml` (`/en/news/feed.xml`) in live
+  builds: the newest entries by the collection's date field (else in its
+  order), each with title, address, `published` (the date field),
+  `updated` (the later of that and the entry's lastmod) and a summary (the
+  description, else the start of its first text field). Hidden (`noindex`)
+  entries are left out. The list page and the entry pages link it with
+  `<link rel="alternate" type="application/atom+xml">` in `$v->head()`.
+  Needs `base` and `base_url`.
+- `schema: "Article"` (or `NewsArticle`, `BlogPosting`) adds Article
+  structured data to every entry page, next to the breadcrumbs (6.2):
+  headline, description, address, language, `datePublished` (the sort field
+  when it is a date, else the first date or datetime field), image (the
+  share image), author (the entry an `author` entry field links to, as a
+  Person; else the organisation) and publisher. Those pages get
+  `og:type` `article`. Needs `base`.
 - **Field types:** `text`, `textarea`, `rich` (the pages' rich text
   allow-list), `number` (`min`, `max`, `step`), `date` (`2026-12-31`),
   `datetime`, `boolean`, `select` (`options`: a list, or value → label per
   language; `multiple`), `image` (`{src, alt}` under `/assets/`), `gallery`,
   `link` (`{page}` or `{href}`, plus `label`), `url`, `email`, `entry`
-  (`collection`, `multiple`) and `list` (rows with their own `fields`, `min`,
-  `max`; nested two levels at most). Every field can have `label`, `help`
+  (`collection`, `multiple`), `list` (rows with their own `fields`, `min`,
+  `max`) and `group` (one object with its own `fields`, such as a hero with
+  a title and an image); lists and groups nest two levels at most. Every
+  field can have `label`, `help`
   (text or per language), `required` and `translate: false`. A string is a
   shortcut for the type (`"body": "rich"`).
 
@@ -246,6 +265,15 @@ one page), `fields` (custom fields for terms) and `editors_add_terms`.
 Terms (`content/terms/topic/en.json`) are `{"<id>": {"name", "slug"?,
 "description"?, "parent"?, "fields"?}}`; ids are stable, names and slugs
 translate (slug defaults to the id).
+
+**Page fields** (`fields/home.json`, optional): `{"fields": {…},
+"description"?}` gives every page whose `template` is `home` the same kind
+of schema. Those pages' fields are checked like entries (problems stop the
+build; fields not in the schema are kept and listed as warnings), and
+editors get a form with every field (8), useful for fields with no visible
+spot on the page. `translate` is ignored, since each language file of a
+page holds all of its fields. Templates without a schema work as before.
+A schema for a template that doesn't exist is a warning.
 
 **Pages Lou makes from them:**
 
@@ -492,8 +520,9 @@ outside service is called.
   escaped so content can't close the tag. Home pages get `Organization`
   (name, URL, `seo.logo`, email, phone and address from Site details,
   `seo.same_as` https profiles) and `WebSite`. Other pages get a
-  `BreadcrumbList` (home → parents → page). Type-specific data such as
-  articles or FAQs is left to templates for now.
+  `BreadcrumbList` (home → parents → page). Entry pages of a collection
+  with `schema` also get `Article`, `NewsArticle` or `BlogPosting` (4.1).
+  Other type-specific data such as FAQs is left to templates for now.
 - **lastmod.** Live builds keep a fingerprint of each page's JSON in
   `var/lastmod.json`. A changed page gets the build date and an unchanged one
   keeps its date. On the first build the file date is used.
@@ -826,7 +855,7 @@ expiry).
   - Settings: General (site address, admin language, admin folder), Email,
     Search engines (6.2), Redirects (6.1), Custom code, Security
   - Profile
-- **Collection screens (4.1).** All three are open to contributors and write
+- **Collection screens (4.1).** All of them are open to contributors and write
   to the person's draft through the same code as the MCP entry tools, so the
   schema checks are the same.
   - *Entry list* (`?r=entries&collection=<id>`): the entries in the
@@ -844,6 +873,11 @@ expiry).
     as a copy of the default language to translate. Web address and search
     engine settings and the list position sit in folds; only admins change
     slugs. An emptied field is removed from the file.
+  - *Page fields* (`?r=page-fields&page=<id>&lang=<lang>`): the same form
+    for a page whose template has a field schema (4.1), linked from the
+    Pages list ("Fields") and the editor ("All fields in a form", which
+    also opens an entry's form). It saves into the page's language file in
+    the draft, with undo like the editor.
   - *Terms* (`?r=terms&taxonomy=<id>`): one row per term with its name in
     every language, the slug per language in a fold, the parent for nested
     taxonomies and the number of entries. Contributors may add and rename
@@ -1352,8 +1386,9 @@ without approval.
   slugs come from the title; a call that would add a problem to the site is
   undone and returns the problems), `delete_entry`, `save_terms` (add,
   rename, translate, nest, delete; deleted terms come off entries) and
-  `save_schema` (a collection or taxonomy definition, checked; problems of
-  existing entries are returned, the draft keeps it).
+  `save_schema` (a collection or taxonomy definition, or a page template's
+  field schema with `kind: page_fields`, checked; problems of existing
+  entries or pages are returned, the draft keeps it).
   Tool failures are returned as results with `isError: true` so the model can
   fix them. The file tools were called `list_files`, `read_file`, `write_file`,
   `delete_file` and `upload_image` until Copilot Studio turned out to route
@@ -1517,12 +1552,13 @@ Built (0.5):
   tables in rich text, and the Lou logo.
 - Collections, taxonomies and custom fields (4.1): entry and term pages,
   static paged lists, schema checks, MCP entry tools, and admin screens
-  (entry lists, a form built from the schema, terms).
+  (entry lists, a form built from the schema, terms); field schemas for
+  page templates, Atom feeds and Article structured data.
 
 Planned or under consideration:
 
-- Field schemas for page templates, feeds and Article structured data for
-  collections.
+- Scheduled entries (`publish_at`, built when due on an admin visit or by
+  an optional cron line).
 - More mail transports (Amazon SES, SendGrid).
 - Collaborative editing.
 - Search engine extras (6.2, "Later").

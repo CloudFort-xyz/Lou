@@ -128,6 +128,8 @@ final class AdminApp
         'POST entry-duplicate' => 'contributor',
         'GET terms'           => 'contributor',
         'POST terms'          => 'contributor',
+        'GET page-fields'     => 'contributor',
+        'POST page-fields'    => 'contributor',
         'POST publish'        => 'editor',
         'POST share'          => 'contributor',
         'GET submissions'     => 'editor',
@@ -986,6 +988,8 @@ final class AdminApp
         $store = new ContentStore($this->draft()->app());
         foreach ($rows as &$row) {
             $row['repeatable'] = $store->isRepeatable($row['id']);
+            $main = reset($row['translations']);
+            $row['schema'] = $main !== false && $site->collections()->pageFields($main->template) !== null;
         }
         unset($row);
         // entries of collections with pages, grouped by collection (each opens in the editor like a page)
@@ -1013,9 +1017,17 @@ final class AdminApp
         $id = (string) ($this->req->query['page'] ?? Page::HOME);
         $page = $site->page($id, $lang) ?? throw new LouException($this->tr("Page '{page}' does not exist in '{lang}'", ['page' => $id, 'lang' => $lang]));
         $token = (new Previews($this->app))->editor($this->owner(), true);
+        // entries and pages with a field schema also have a form with every field (for fields not shown on the page)
+        $base = Page::stripPageNo($page->id);
+        $form = match (true) {
+            $page->kind === Page::KIND_ENTRY => ['r' => 'entry', 'collection' => explode('/', $base, 2)[0], 'id' => explode('/', $base, 2)[1], 'lang' => $lang],
+            $page->kind === Page::KIND_PAGE && $site->collections()->pageFields($page->template) !== null => ['r' => 'page-fields', 'page' => $base, 'lang' => $lang],
+            default => null,
+        };
         return $this->page($this->tr('Edit: {title}', ['title' => $page->title]), 'edit', [
             'site'    => $site,
             'page'    => $page,
+            'formLink' => $form !== null ? $this->self() . '?' . http_build_query($form, '', '&', PHP_QUERY_RFC3986) : null,
             'preview' => Previews::urlPrefix($this->app, $token) . $site->path($id, $lang),
             'assets'  => Previews::urlPrefix($this->app, $token),
             'seo'     => $this->seoInfo($site, $page),
@@ -2020,6 +2032,68 @@ final class AdminApp
             'assets' => Previews::urlPrefix($this->app, (new Previews($this->app))->editor($this->owner())),
             'history' => $id !== '' ? $this->historyState("{$col->id}/$id") : null,
         ]);
+    }
+
+    /** The page fields form: a form built from fields/<template>.json for a page with that template. */
+    private function rGetPageFields(): Response
+    {
+        $this->draft()->rebase();
+        [$site, $page, $schema] = $this->schemaPage((string) ($this->req->query['page'] ?? ''), (string) ($this->req->query['lang'] ?? ''));
+        $c = $site->collections();
+        $pages = [];
+        foreach ($site->allPages() as $p) {
+            if ($p->kind === Page::KIND_PAGE && $p->lang === $page->lang && !$p->isSpecial()) {
+                $pages[$p->id] = $p->title;
+            }
+        }
+        $linked = [];
+        foreach ($schema->defs as $def) {
+            $this->linkedCollections($def, $c, $page->lang, $linked);
+        }
+        $data = (new ContentStore($this->draft()->app()))->read($page->id, $page->lang);
+        return $this->page($this->tr('Fields: {title}', ['title' => $page->title]), 'page-fields', [
+            'pageId' => $page->id, 'pageTitle' => $page->title, 'lang' => $page->lang, 'languages' => array_keys($site->translations($page->id)),
+            'schema' => $schema, 'fields' => is_array($data['fields'] ?? null) ? $data['fields'] : [], 'pages' => $pages, 'linked' => $linked,
+            'uiLang' => $this->i18n()->lang, 'template' => $page->template,
+            'assets' => Previews::urlPrefix($this->app, (new Previews($this->app))->editor($this->owner())),
+        ]);
+    }
+
+    private function rPostPageFields(): Response
+    {
+        [, $page, $schema] = $this->schemaPage($this->req->input('page'), $this->req->input('lang'));
+        $form = new EntryForm($this->req->files, function (array $file): ?array {
+            if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                return null;
+            }
+            if ($file['error'] !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
+                throw new LouException($this->tr('Upload failed (the file may be too large for the server)'));
+            }
+            return (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
+                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
+        });
+        $values = $form->values($schema->defs, is_array($this->req->post['f'] ?? null) ? $this->req->post['f'] : []);
+        $this->inDraft(fn (ContentStore $cs) => $cs->setFields($page->id, $page->lang, $values, $schema), [$page->id, $page->lang, 'Page fields']);
+        $this->db->audit('editor', 'page-fields', "{$page->id}/{$page->lang}", $this->user());
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        return $this->doneAt(http_build_query(['r' => 'page-fields', 'page' => $page->id, 'lang' => $page->lang], '', '&', PHP_QUERY_RFC3986),
+            $this->tr('Saved to your draft. It goes live once it is published on the Review page.'));
+    }
+
+    /**
+     * A page of the person's draft whose template has a field schema.
+     * @return array{0: Site, 1: Page, 2: Fields}
+     */
+    private function schemaPage(string $id, string $lang): array
+    {
+        $site = Site::load($this->draft()->app());
+        $page = $site->page($id, $lang);
+        if ($page === null || $page->kind !== Page::KIND_PAGE) {
+            throw new LouException($this->tr('Invalid page or language'));
+        }
+        $schema = $site->collections()->pageFields($page->template)
+            ?? throw new LouException($this->tr('This page has no field list. Its fields are changed on the page itself.'));
+        return [$site, $page, $schema];
     }
 
     /** Entries of the collections that entry fields link to (for their pickers), by collection id. */

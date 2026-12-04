@@ -15,10 +15,17 @@ use Lou\LouException;
  * With a "base" page id, every entry is built as a page under that page's URL (/news/<slug>/) with the
  * collection's template; without one, entries have no pages of their own and are only listed by templates
  * (team members, testimonials, logos).
+ *
+ * Optional: "feed": true (or a number of entries, 1–100) builds an Atom feed of the newest entries per language
+ * at <base page>/feed.xml; "schema": "Article" (or NewsArticle, BlogPosting) adds Article structured data to
+ * every entry page. Both need a base page.
  */
 final class Collection
 {
-    private const KEYS = ['label', 'singular', 'base', 'template', 'sort', 'taxonomies', 'fields', 'search', 'description'];
+    private const KEYS = ['label', 'singular', 'base', 'template', 'sort', 'taxonomies', 'fields', 'search', 'description', 'feed', 'schema'];
+    /** schema.org types a collection's entry pages can describe themselves as (JSON-LD). */
+    public const SCHEMA_TYPES = ['Article', 'NewsArticle', 'BlogPosting'];
+    public const FEED_DEFAULT = 20;
 
     /**
      * @param array<string, string>|string $label
@@ -36,6 +43,8 @@ final class Collection
         public readonly Fields $fields,
         public readonly bool $search,
         public readonly string $description,
+        public readonly int $feed = 0,
+        public readonly ?string $schema = null,
     ) {
     }
 
@@ -57,9 +66,42 @@ final class Collection
         if (!is_array($tax) || !array_is_list($tax)) {
             throw new LouException("$file: \"taxonomies\" must be a list of taxonomy ids");
         }
+        $feed = $d['feed'] ?? false;
+        $feed = match (true) {
+            $feed === true => self::FEED_DEFAULT,
+            $feed === false, $feed === null => 0,
+            is_int($feed) && $feed >= 1 && $feed <= 100 => $feed,
+            default => throw new LouException("$file: \"feed\" is true, false or a number of entries from 1 to 100"),
+        };
+        $schema = $d['schema'] ?? null;
+        if ($schema !== null && !in_array($schema, self::SCHEMA_TYPES, true)) {
+            throw new LouException("$file: \"schema\" is one of " . implode(', ', self::SCHEMA_TYPES));
+        }
+        if (($feed > 0 || $schema !== null) && $base === null) {
+            throw new LouException("$file: \"feed\" and \"schema\" need a \"base\" page, because entries without pages have no addresses");
+        }
         return new self($id, self::labels($d['label'] ?? $id, $file), self::labels($d['singular'] ?? ($d['label'] ?? $id), $file),
             $base, $template, $sort, array_map('strval', $tax), Fields::parse($d['fields'] ?? null, $file),
-            ($d['search'] ?? true) !== false, (string) ($d['description'] ?? ''));
+            ($d['search'] ?? true) !== false, (string) ($d['description'] ?? ''), $feed, $schema);
+    }
+
+    /**
+     * The field that holds an entry's publication date: the sort field when it is a date, else the first
+     * date or datetime field. Null when the collection has no date field.
+     */
+    public function dateField(): ?string
+    {
+        $sort = ltrim($this->sort, '-');
+        $isDate = fn (string $n): bool => in_array($this->fields->defs[$n]['type'] ?? '', ['date', 'datetime'], true);
+        if ($isDate($sort)) {
+            return $sort;
+        }
+        foreach (array_keys($this->fields->defs) as $name) {
+            if ($isDate((string) $name)) {
+                return (string) $name;
+            }
+        }
+        return null;
     }
 
     /** @return array<string, string>|string */
