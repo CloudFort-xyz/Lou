@@ -35,6 +35,114 @@
       }, 0);
     });
   });
+  // Entry form (views/entry.php). Rich text: the textarea (what works without JavaScript) becomes a small
+  // formatted-text box with a toolbar; the server sanitises what it sends, as for the inline editor.
+  function cleanHtml(html) {
+    var doc = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
+    doc.querySelectorAll('script,style,iframe,object,embed,form,link,meta').forEach(function (n) { n.remove(); });
+    doc.querySelectorAll('*').forEach(function (n) {
+      Array.prototype.slice.call(n.attributes).forEach(function (a) {
+        if (/^on/i.test(a.name) || (a.name === 'href' && /^\s*javascript:/i.test(a.value)) || a.name === 'style') n.removeAttribute(a.name);
+      });
+    });
+    return doc.body.firstChild ? doc.body.firstChild.innerHTML : '';
+  }
+  function enhanceRich(area) {
+    var box = document.createElement('div');
+    box.className = 'rich-box';
+    box.contentEditable = 'true';
+    box.setAttribute('role', 'textbox');
+    box.setAttribute('aria-multiline', 'true');
+    box.innerHTML = cleanHtml(area.value);
+    var bar = document.createElement('div');
+    bar.className = 'rich-bar';
+    bar.setAttribute('role', 'toolbar');
+    [['bold', 'B', t('Bold')], ['italic', 'I', t('Italic')], ['h2', 'H2', t('Heading')], ['h3', 'H3', t('Subheading')],
+     ['insertUnorderedList', '•', t('Bulleted list')], ['insertOrderedList', '1.', t('Numbered list')],
+     ['createLink', '🔗', t('Link')], ['removeFormat', '⌫', t('Plain text')]].forEach(function (b) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-small';
+      btn.textContent = b[1];
+      btn.title = b[2];
+      btn.setAttribute('aria-label', b[2]);
+      btn.addEventListener('click', function () {
+        box.focus();
+        if (b[0] === 'h2' || b[0] === 'h3') {
+          document.execCommand('formatBlock', false, b[0]);
+        } else if (b[0] === 'createLink') {
+          var url = window.prompt(t('Link address (https://… or /page/)'), 'https://');
+          if (url && !/^\s*javascript:/i.test(url)) document.execCommand('createLink', false, url);
+        } else if (b[0] === 'removeFormat') {
+          document.execCommand('removeFormat');
+          document.execCommand('formatBlock', false, 'p');
+        } else {
+          document.execCommand(b[0]);
+        }
+        area.value = box.innerHTML;
+      });
+      bar.appendChild(btn);
+    });
+    box.addEventListener('input', function () { area.value = box.innerHTML; });
+    area.hidden = true;
+    area.removeAttribute('required');
+    area.parentNode.insertBefore(bar, area);
+    area.parentNode.insertBefore(box, area);
+  }
+  document.querySelectorAll('textarea[data-rich]').forEach(function (area) {
+    if (!area.closest('[data-spare]')) enhanceRich(area); // a spare row's are enhanced in each copy
+  });
+  // Repeating rows: the spare row (filled in to add a row without JavaScript) becomes an "Add row" button, and rows
+  // can move up and down. Inputs are posted in page order, so moving a row changes the order that is saved.
+  document.querySelectorAll('.list-field').forEach(function (list) {
+    var spare = list.querySelector(':scope > .list-row[data-spare]');
+    if (!spare) return;
+    var name = list.dataset.list, files = list.dataset.files;
+    function tools(row) {
+      if (row.querySelector(':scope > .row-tools')) return;
+      var box = document.createElement('div');
+      box.className = 'row-tools';
+      [['↑', t('Move up'), -1], ['↓', t('Move down'), 1]].forEach(function (b) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-small';
+        btn.textContent = b[0];
+        btn.setAttribute('aria-label', b[1]);
+        btn.title = b[1];
+        btn.addEventListener('click', function () {
+          var other = b[2] < 0 ? row.previousElementSibling : row.nextElementSibling;
+          if (!other || !other.classList.contains('list-row') || other === spare) return;
+          b[2] < 0 ? list.insertBefore(row, other) : list.insertBefore(other, row);
+        });
+        box.appendChild(btn);
+      });
+      row.appendChild(box);
+    }
+    list.querySelectorAll(':scope > .list-row:not([data-spare])').forEach(tools);
+    spare.hidden = true;
+    var add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'btn';
+    add.textContent = t('Add row');
+    add.addEventListener('click', function () {
+      var i = spare.dataset.index, next = list.dataset.next;
+      var row = spare.cloneNode(true);
+      row.hidden = false;
+      row.removeAttribute('data-spare');
+      row.dataset.index = next;
+      row.querySelectorAll('[name]').forEach(function (el) {
+        el.name = el.name.split(name + '[' + i + ']').join(name + '[' + next + ']').split(files + i + '__').join(files + next + '__');
+      });
+      list.dataset.next = String(Number(next) + 1);
+      list.insertBefore(row, spare);
+      row.querySelectorAll('textarea[data-rich]').forEach(enhanceRich);
+      tools(row);
+      var first = row.querySelector('input:not([type=hidden]),textarea,select');
+      if (first) first.focus();
+    });
+    list.appendChild(add);
+  });
+
   // Profile: show a colour theme as soon as it is picked. It is kept only when the form is saved.
   document.querySelectorAll('input[name=accent]').forEach(function (r) {
     r.addEventListener('change', function () {

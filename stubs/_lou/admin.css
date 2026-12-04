@@ -512,3 +512,26 @@ fieldset.form-protection p{margin:0}
 .swatch-teal i:first-child{background:#172426}.swatch-teal i+i{background:#0d615d}
 .swatch-purple i:first-child{background:#211c30}.swatch-purple i+i{background:#5b2fa6}
 .swatch-graphite i:first-child{background:#202224}.swatch-graphite i+i{background:#454b55}
+/* Collections: entry list filters, the schema-built entry form, terms table */
+.entry-filters{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:flex-end;margin:0 0 1rem}
+.entry-filters label{display:flex;flex-direction:column;gap:.2rem;font-weight:600}
+.entry-form .req{color:var(--err);font-weight:400}
+.entry-form .shared-note{color:var(--muted);font-weight:400;font-size:.875em}
+.rich-box{border:1px solid var(--field-line);border-radius:var(--radius);background:var(--field);margin:.25rem 0 .8rem}
+.rich-bar{display:flex;flex-wrap:wrap;gap:.3rem;padding:.35rem;border-bottom:1px solid var(--line);background:var(--stripe);border-radius:var(--radius) var(--radius) 0 0}
+.rich-box [contenteditable]{min-height:8rem;padding:.6rem .75rem;color:var(--ink);outline-offset:-2px}
+.rich-box [contenteditable] > :first-child{margin-top:0}
+.btn-small{padding:.15rem .5rem;font-size:.875em}
+.list-field{border:1px solid var(--line);border-radius:var(--radius);padding:.6rem .75rem;margin:.25rem 0 .8rem}
+.list-row{border:1px solid var(--line-soft);border-radius:var(--radius);padding:.6rem .75rem;margin:0 0 .6rem;background:var(--stripe)}
+.list-row > legend{font-weight:600;padding:0 .3rem}
+.row-tools{display:flex;gap:.3rem;justify-content:flex-end;margin-top:.3rem}
+.row-remove{font-weight:400}
+.image-field,.gallery-field{margin:.25rem 0 .8rem}
+.image-field .thumb,.gallery-item .thumb{max-width:10rem;max-height:7rem;border:1px solid var(--line);border-radius:var(--radius);display:block;margin:.3rem 0}
+.gallery{display:flex;flex-wrap:wrap;gap:.8rem}
+.gallery-item{display:flex;flex-direction:column;gap:.25rem;max-width:11rem}
+.link-field{display:grid;gap:.4rem;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));margin:.25rem 0 .8rem}
+.danger-zone{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line)}
+.terms-table input[type=text]{width:100%}
+.terms-table td{vertical-align:top}
