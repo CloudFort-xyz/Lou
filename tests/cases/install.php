@@ -307,6 +307,52 @@ test('update: the main channel (.env.php) follows the latest-main pre-release by
     }
 });
 
+test('update: a main build of a released commit records the release, and main installs skip builds of their own commit', function () {
+    $sha = str_repeat('ab12', 10);
+    $zipFile = (new Release(dirname(__DIR__, 2), false))->build(temp_dir(), '0.5.1-main.20261204120000', null, false, $sha, '0.5.0');
+    $zip = new ZipArchive();
+    $zip->open($zipFile);
+    $app = (string) $zip->getFromName('lou/src/App.php');
+    $manifest = json_decode((string) $zip->getFromName('lou/release.json'), true);
+    $zip->close();
+    contains($app, "public const COMMIT = '$sha';", 'the commit is in the packaged App.php');
+    contains($app, "public const SAME_AS_RELEASE = '0.5.0';", 'so is the release it equals');
+    check($manifest['commit'] === $sha && $manifest['same_as_release'] === '0.5.0', 'and in the signed manifest: ' . json_encode($manifest));
+
+    $plain = (new Release(dirname(__DIR__, 2), false))->build(temp_dir(), '9.0.0');
+    $zip->open($plain);
+    $manifest = json_decode((string) $zip->getFromName('lou/release.json'), true);
+    contains((string) $zip->getFromName('lou/src/App.php'), "public const SAME_AS_RELEASE = '';", 'builds without them leave the constants empty');
+    $zip->close();
+    check(!isset($manifest['commit']) && !isset($manifest['same_as_release']), 'and the manifest without the keys');
+    foreach ([['nope', null], [null, 'next']] as [$c, $v]) {
+        try {
+            (new Release(dirname(__DIR__, 2), false))->build(temp_dir(), '9.0.0', null, false, $c, $v);
+            check(false, 'bad commit or release refused: ' . json_encode([$c, $v]));
+        } catch (LouException $e) {
+            contains($e->getMessage(), 'is not a');
+        }
+    }
+
+    check(Updater::sameCommit($sha, $sha) && Updater::sameCommit(strtoupper(substr($sha, 0, 7)), $sha) && Updater::sameCommit($sha, substr($sha, 0, 12)), 'full and short ids match');
+    check(!Updater::sameCommit('main', $sha) && !Updater::sameCommit($sha, '') && !Updater::sameCommit(str_repeat('cd34', 10), $sha) && !Updater::sameCommit(null, $sha), 'branch names, unknown or other commits do not');
+
+    // the check: latest-main built from the commit this install runs is not an update; another commit is
+    $root = install();
+    Fs::write("$root/.env.php", "<?php return ['update_channel' => 'main'];\n");
+    $build = '0.5.1-main.20261204120000';
+    $tagApi = 'https://api.github.com/repos/' . Updater::REPO . '/releases/tags/' . Updater::MAIN_TAG;
+    $asset = 'https://github.com/' . Updater::REPO . '/releases/download/' . Updater::MAIN_TAG . "/lou-$build.zip";
+    $answer = fn (string $target) => [$tagApi => ['status' => 200, 'body' => json_encode(['tag_name' => Updater::MAIN_TAG, 'target_commitish' => $target,
+        'html_url' => 'https://github.com/x', 'assets' => [['name' => "lou-$build.zip", 'browser_download_url' => $asset]]])]];
+    $http = new FakeReleaseHttp($answer($sha));
+    $c = (new Updater(new App($root), $http, false, $sha))->check();
+    check(!$c['newer'], 'a build of the installed commit (e.g. release 0.5.0 on main) is not offered: ' . json_encode($c));
+    check($http->urls === [$tagApi], 'main installs ask only for latest-main, never for a release');
+    $c = (new Updater(new App($root), new FakeReleaseHttp($answer(str_repeat('cd34', 10))), false, $sha))->check();
+    check($c['newer'], 'a build of a newer commit is');
+});
+
 test('admin: Updates applies an uploaded release, then the banner asks for a rebuild', function () {
     [$admin, , $app] = admin_setup();
     $admin->useUpdater(new Updater($app, new FakeReleaseHttp([]), false));
@@ -326,6 +372,12 @@ test('admin: Updates applies an uploaded release, then the banner asks for a reb
     check(!str_contains($admin->handle(admin_req('GET', 'updates', [], $html))->body, 'main branch'), 'no channel note on releases');
     Fs::write($app->root . '/.env.php', "<?php return ['update_channel' => 'main'];\n");
     contains($admin->handle(admin_req('GET', 'updates', [], $html))->body, '<strong>main branch</strong>', 'the main channel is shown');
+    check(!str_contains($admin->handle(admin_req('GET', 'updates', [], $html))->body, 'same as release'), 'no release label on a checkout build');
+    $admin->useUpdater(new Updater($app, new FakeReleaseHttp([]), false, str_repeat('ab12', 10), '0.5.0'));
+    $body = $admin->handle(admin_req('GET', 'updates', [], $html))->body;
+    contains($body, 'same as release 0.5.0', 'a main build of a released commit shows the release next to its version');
+    contains($body, 'Built from commit ab12ab12ab12.', 'the commit is in the technical details');
+    contains($body, 'never offered a release', 'and why no release is offered');
 
     [$editor] = admin_setup('editor');
     check($editor->handle(admin_req('GET', 'updates', [], $html))->status === 403, 'editors cannot update');

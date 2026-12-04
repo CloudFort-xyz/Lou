@@ -72,8 +72,12 @@ final class Release
      * @param string|null $secretKey base64 Ed25519 secret key (sodium_crypto_sign_keypair format) to sign with
      * @param bool        $unsigned  build without a signature on purpose (CI smoke tests): installs that check
      *                               signatures will refuse the zip
+     * @param string|null $commit    the Git commit being packaged (App::COMMIT, 'commit' in release.json)
+     * @param string|null $sameAs    for a main build: the release made from the same commit (App::SAME_AS_RELEASE,
+     *                               'same_as_release' in release.json), so the admin can show both numbers
      */
-    public function build(string $outDir, ?string $version = null, ?string $secretKey = null, bool $unsigned = false): string
+    public function build(string $outDir, ?string $version = null, ?string $secretKey = null, bool $unsigned = false,
+                          ?string $commit = null, ?string $sameAs = null): string
     {
         $src = rtrim($this->source, '/');
         if (!is_file("$src/lou") || !is_file("$src/src/App.php")) {
@@ -82,6 +86,14 @@ final class Release
         $version ??= App::VERSION;
         if (!preg_match('/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/', $version)) {
             throw new LouException("'$version' is not a version like 1.2.3");
+        }
+        $commit = strtolower((string) $commit);
+        if ($commit !== '' && !preg_match('/^[0-9a-f]{7,40}$/', $commit)) {
+            throw new LouException("'$commit' is not a Git commit id");
+        }
+        $sameAs = (string) $sameAs;
+        if ($sameAs !== '' && !preg_match('/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/', $sameAs)) {
+            throw new LouException("'$sameAs' is not a version like 1.2.3");
         }
         $trusted = $this->publicKey === null ? self::trustedKey() : ($this->publicKey ?: null);
         if ($secretKey === null && $trusted !== null && !$unsigned) {
@@ -102,7 +114,10 @@ final class Release
                 $files[$item] = (string) file_get_contents("$src/$item");
             }
         }
-        $files['src/App.php'] = (string) preg_replace("/public const VERSION = '[^']*';/", "public const VERSION = '$version';", $files['src/App.php'], 1);
+        $files['src/App.php'] = (string) preg_replace(
+            ["/public const VERSION = '[^']*';/", "/public const COMMIT = '[^']*';/", "/public const SAME_AS_RELEASE = '[^']*';/"],
+            ["public const VERSION = '$version';", "public const COMMIT = '$commit';", "public const SAME_AS_RELEASE = '$sameAs';"],
+            $files['src/App.php'], 1);
         foreach (Fs::files("$src/site") as $rel) {
             $files["starters/example/$rel"] = (string) file_get_contents("$src/site/$rel");
         }
@@ -122,6 +137,7 @@ final class Release
             'version' => $version,
             'php'     => self::MIN_PHP,
             'built'   => gmdate('c'),
+        ] + array_filter(['commit' => $commit, 'same_as_release' => $sameAs]) + [
             'files'   => $hashes,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
 

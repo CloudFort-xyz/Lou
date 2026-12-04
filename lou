@@ -352,7 +352,8 @@ try {
             // Build lou-<version>.zip for installing and updating without Git (the release workflow runs this).
             $key = getenv('LOU_SIGNING_KEY') ?: null;
             $file = (new Release(__DIR__))->build(is_string($opt['out'] ?? null) ? $opt['out'] : __DIR__ . '/dist',
-                is_string($opt['version'] ?? null) ? $opt['version'] : null, $key, isset($opt['unsigned']));
+                is_string($opt['version'] ?? null) ? $opt['version'] : null, $key, isset($opt['unsigned']),
+                is_string($opt['commit'] ?? null) ? $opt['commit'] : null, is_string($opt['same-as'] ?? null) ? $opt['same-as'] : null);
             echo "Release written: $file" . ($key ? ' (signed)' : ' (not signed)') . "\n";
             break;
 
@@ -465,7 +466,7 @@ try {
             break;
 
         case 'version':
-            echo 'Lou ' . App::VERSION . "\n";
+            echo 'Lou ' . App::VERSION . (App::SAME_AS_RELEASE !== '' ? ' (same as release ' . App::SAME_AS_RELEASE . ')' : '') . "\n";
             break;
 
         case 'admin-url':
@@ -541,9 +542,10 @@ try {
               update [--check] [--zip=FILE] [--force] [--no-build]
                                               Update Lou from the latest GitHub release (or a release zip), then
                                               build. Content, var/ and .env.php are kept. --check: only report
-              release [--version=X] [--out=DIR] [--unsigned]
+              release [--version=X] [--out=DIR] [--unsigned] [--commit=SHA] [--same-as=X.Y.Z]
                                               Build lou-<version>.zip for installing without Git (signed when
-                                              LOU_SIGNING_KEY is set)
+                                              LOU_SIGNING_KEY is set). --commit records the Git commit,
+                                              --same-as the release a main build of that commit equals
               release-notes [--version=X]     Print that version's section of CHANGELOG.md
               release-key                     Create the release signing key pair (once per project)
               version                         Show the version

@@ -31,8 +31,24 @@ jobs:
         id: version
         # <next version>-main.<UTC build time>: after v0.2.0-rc.1 that is 0.2.0-main.20261126101500,
         # after v0.2.0 it is 0.2.1-main.…, so the next real release always sorts above main builds.
+        # When this commit is a release (tagged vX.Y.Z, or it changes App::VERSION to a version with no tag
+        # yet, which release.yml is tagging on this commit right now), the build counts from that release and
+        # records it (--same-as), so the admin shows "same as release X.Y.Z" and offers no needless update.
         run: |
-          tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)
+          app_version() { sed -n "s/.*public const VERSION = '\([^']*\)'.*/\1/p"; }
+          v=$(app_version < src/App.php)
+          before=$(git show HEAD^:src/App.php 2>/dev/null | app_version || true)
+          same=""
+          if git tag --points-at HEAD --list "v$v" | grep -qx "v$v"; then
+            same="$v"
+          elif [ -n "$v" ] && [ "$v" != "$before" ] && ! git rev-parse -q --verify "refs/tags/v$v" > /dev/null; then
+            same="$v"
+          fi
+          if [ -n "$same" ]; then
+            tag="v$same"
+          else
+            tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || echo v0.0.0)
+          fi
           full=${tag#v}
           core=${full%%-*}
           if [ "$full" = "$core" ]; then
@@ -40,16 +56,20 @@ jobs:
             core="$major.$minor.$((patch + 1))"
           fi
           echo "version=$core-main.$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+          echo "same=$same" >> "$GITHUB_OUTPUT"
       - name: Build the zip
         env:
           LOU_SIGNING_KEY: ${{ secrets.LOU_SIGNING_KEY }}
-        run: php lou release --version="${{ steps.version.outputs.version }}" --out=dist
+          VERSION: ${{ steps.version.outputs.version }}
+          SAME: ${{ steps.version.outputs.same }}
+        run: php lou release --version="$VERSION" --out=dist --commit="$GITHUB_SHA" ${SAME:+--same-as="$SAME"}
       - name: Publish as the latest-main pre-release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
+          SAME: ${{ steps.version.outputs.same }}
         run: |
           gh release delete latest-main --cleanup-tag --yes || true
           gh release create latest-main dist/* --prerelease --latest=false --target "$GITHUB_SHA" \
             --title "Lou $VERSION (main)" \
-            --notes "Pre-release build of main at $GITHUB_SHA. Installs get it only with 'update_channel' => 'main' in .env.php."
+            --notes "Pre-release build of main at $GITHUB_SHA${SAME:+, the same code as release $SAME}. Installs get it only with 'update_channel' => 'main' in .env.php."
