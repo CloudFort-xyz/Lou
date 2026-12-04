@@ -3,6 +3,14 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Changed
+
+- **Releases tag themselves.** Merging a change of `App::VERSION` to main now publishes that version:
+  the Release workflow tests, builds and signs the zip, creates the `vX.Y.Z` tag and the GitHub release.
+  Pushing a tag by hand still works. See docs/install.md.
+
 ## 0.5.0
 
 ### New
