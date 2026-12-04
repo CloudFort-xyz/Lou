@@ -7,6 +7,7 @@
  * @var int $staged
  * @var bool $updateAvailable
  * @var int $unreadSubmissions
+ * @var list<array{id: string, label: string, singular: string, taxonomies: array<string, string>}> $collectionMenu
  */
 return [
     // like WordPress: Updates sits under Dashboard, and both show a badge when a new version is out
@@ -20,6 +21,13 @@ return [
         ['route' => 'site-details', 'label' => $t->plain('Site details')],
         ['route' => 'share-links', 'label' => $t->plain('Shared links'), 'role' => 'admin'],
     ]],
+    // each collection (SPEC 4.1) is a section of its own, like WordPress's Posts: its entries, a new one, its taxonomies
+    ...array_map(static fn (array $c): array => ['route' => 'entries&collection=' . $c['id'], 'label' => $c['label'], 'icon' => 'stack', 'children' => [
+        ['route' => 'entries&collection=' . $c['id'], 'label' => $t->plain('All entries'), 'match' => ['entry&collection=' . $c['id']]],
+        ['route' => 'entry&collection=' . $c['id'] . '&new=1', 'label' => $t->plain('Add new')],
+        ...array_map(static fn (string $id, string $label): array => ['route' => 'terms&taxonomy=' . $id . '&collection=' . $c['id'], 'label' => $label],
+            array_keys($c['taxonomies']), array_values($c['taxonomies'])),
+    ]], $collectionMenu ?? []),
     ['route' => 'review', 'label' => $t->plain('Review'), 'icon' => 'check', 'count' => $staged, 'title' => $t->plain('{n} staged', ['n' => $staged])],
     // History: undo a single file through the draft, or (admins) put a whole earlier live site back right away
     ['route' => 'history', 'label' => $t->plain('History'), 'icon' => 'clock', 'children' => [

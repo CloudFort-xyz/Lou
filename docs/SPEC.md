@@ -183,8 +183,9 @@ rich text as pages, so no Markdown parser is needed.
 Lou's versions of WordPress post types, taxonomies and custom fields, made
 for assistants: an assistant defines a collection and its fields once, then
 creates entries through tools that check them against that schema; editors
-change entries like pages. Everything is JSON under `site/`, read once per
-build, so there is no database and nothing runs per request.
+change entries in a form built from the schema (8) or in the page editor.
+Everything is JSON under `site/`, read once per build, so there is no
+database and nothing runs per request.
 
 ```
 site/collections/<collection>.json                  definition: labels, base page, template, sort, taxonomies, fields
@@ -812,8 +813,10 @@ expiry).
   is one list in `src/Admin/views/_menu.php`; items carry the lowest role
   that sees them.
   - Dashboard: Home, Updates (admins; Lou itself, see 6)
-  - Pages: All pages (with each collection's entries below the pages), Menu,
+  - Pages: All pages (with links to each collection's entry list), Menu,
     Site details, Shared links
+  - One section per collection (4.1), named after it: All entries, Add new,
+    and one item per taxonomy it uses (the terms page)
   - Review (with the number of staged changes)
   - History: Changes, Undo a publish
   - Submissions, Subscribers
@@ -823,6 +826,29 @@ expiry).
   - Settings: General (site address, admin language, admin folder), Email,
     Search engines (6.2), Redirects (6.1), Custom code, Security
   - Profile
+- **Collection screens (4.1).** All three are open to contributors and write
+  to the person's draft through the same code as the MCP entry tools, so the
+  schema checks are the same.
+  - *Entry list* (`?r=entries&collection=<id>`): the entries in the
+    collection's own order, filtered by language, term or a search; each row
+    shows the sort value, terms, which languages exist (a missing one links
+    to the form to add it) and whether the entry is live, in the draft or
+    waiting for review. Rows can be edited, opened in the page editor (for
+    entries with pages), duplicated (in every language, "(2)" and "-2" added
+    to titles and slugs) or deleted. A fold lists the collection's fields.
+  - *Entry form* (`?r=entry&collection=<id>&id=<id>&lang=<lang>`): built
+    from the schema, one input per field type (rich text gets a small
+    toolbar, lists get add/move/remove rows, images and galleries upload like
+    the editor's images). Fields that are the same in every language are
+    marked; they and the terms go to `shared.json`. A missing language opens
+    as a copy of the default language to translate. Web address and search
+    engine settings and the list position sit in folds; only admins change
+    slugs. An emptied field is removed from the file.
+  - *Terms* (`?r=terms&taxonomy=<id>`): one row per term with its name in
+    every language, the slug per language in a fold, the parent for nested
+    taxonomies and the number of entries. Contributors may add and rename
+    terms unless the taxonomy sets `editors_add_terms: false`; only editors
+    and admins delete them (which also takes them off every entry).
 - **Updates.** Admins check for and install Lou updates under Dashboard →
   Updates (see 6). When an admin opens the admin and no check ran in the
   last 24 hours, `admin.js` asks for one in the background
@@ -1490,13 +1516,13 @@ Built (0.5):
 - Static site search (build-time index, no server code), code samples and
   tables in rich text, and the Lou logo.
 - Collections, taxonomies and custom fields (4.1): entry and term pages,
-  static paged lists, schema checks, MCP entry tools.
+  static paged lists, schema checks, MCP entry tools, and admin screens
+  (entry lists, a form built from the schema, terms).
 
 Planned or under consideration:
 
-- Admin screens for collections (an entry list and a form built from the
-  schema, terms), then field schemas for page templates, feeds and Article
-  structured data.
+- Field schemas for page templates, feeds and Article structured data for
+  collections.
 - More mail transports (Amazon SES, SendGrid).
 - Collaborative editing.
 - Search engine extras (6.2, "Later").

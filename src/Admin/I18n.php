@@ -23,6 +23,8 @@ final class I18n
 
     /** Strings admin.js needs; they are handed to it in <body data-i18n>. */
     public const JS = [
+        'Bold', 'Italic', 'Heading', 'Subheading', 'Bulleted list', 'Numbered list', 'Link', 'Plain text',
+        'Link address (https://… or /page/)', 'Move up', 'Move down', 'Add row',
         'Working…', 'Copied', 'Press Ctrl+C', 'Saved to your draft.', 'Saved.', 'Saving failed', 'Saving…',
         'Server error ({status})', 'Uploading…', 'Edit: {title}', 'Creating the link…',
         'Live viewer link, valid for a day', 'Preview link, valid for {days} days', '{text}, copied to the clipboard.', 'Failed',

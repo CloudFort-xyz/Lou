@@ -17,7 +17,12 @@ text of its GitHub release (`php lou release-notes --version=X`).
   `$v->entries()`, `$v->pagination()`, `$v->terms()`, `$v->term()`, `$v->entry()`, `$v->related()`,
   `$v->prev()`, `$v->next()` and `$v->date()`. Every entry is checked against its schema, whoever changes
   it. Assistants get `list_entries`, `get_entry`, `save_entry`, `delete_entry`, `save_terms` and
-  `save_schema`; editors find entries below the pages and change them in the editor. See SPEC 4.1.
+  `save_schema`. See SPEC 4.1.
+- **Admin screens for collections.** Each collection gets its own section in the side menu: a list of
+  its entries (filter by language, term or search; duplicate, delete, add a missing language), a form
+  built from its fields (rich text toolbar, repeatable rows, image and gallery uploads, terms), and a
+  page per taxonomy to add, rename, translate and delete terms. Everything goes to your draft, with the
+  same checks as the assistant tools. See SPEC 8.
 
 ### Changed
 

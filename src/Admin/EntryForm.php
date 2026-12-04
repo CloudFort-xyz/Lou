@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Lou\Admin;
+
+use Lou\Content\Fields;
+use Lou\LouException;
+
+/**
+ * Turns the entry form (views/entry.php) back into field values for EntryTools::save().
+ *
+ * Inputs are named f[<field>] (nested for list rows: f[facts][0][label]); images post their current src, an alt
+ * text and a "remove" box, plus an upload named file__<path> (path parts joined by "__", so f[facts][0][photo]
+ * uploads as file__facts__0__photo). An empty value becomes null, which removes the field. List rows whose inputs
+ * are all empty (the spare row at the end) are dropped, and so are rows with their "remove" box ticked.
+ */
+final class EntryForm
+{
+    /** @param \Closure(array): ?array $upload turns one $_FILES item into an image value ({src, width, height}), or null without a file */
+    public function __construct(private readonly array $files, private readonly \Closure $upload)
+    {
+    }
+
+    /**
+     * @param array<string, array<string, mixed>> $defs  Fields::$defs
+     * @param array<string, mixed>                $posted the f[...] values
+     * @return array<string, mixed> name => value (null = remove)
+     */
+    public function values(array $defs, array $posted, string $prefix = ''): array
+    {
+        $out = [];
+        foreach ($defs as $name => $def) {
+            $out[$name] = $this->value($def, $posted[$name] ?? null, $prefix . $name);
+        }
+        return $out;
+    }
+
+    private function value(array $def, mixed $raw, string $path): mixed
+    {
+        $multiple = !empty($def['multiple']);
+        switch ($def['type']) {
+            case 'text':
+            case 'url':
+            case 'email':
+            case 'textarea':
+            case 'rich':
+            case 'date':
+                $v = is_string($raw) ? trim($raw) : '';
+                return $v === '' ? null : $v;
+            case 'datetime':
+                $v = is_string($raw) ? trim($raw) : '';
+                return $v === '' ? null : (strlen($v) === 16 ? $v : substr($v, 0, 19));
+            case 'number':
+                $v = is_string($raw) ? str_replace(',', '.', trim($raw)) : '';
+                if ($v === '') {
+                    return null;
+                }
+                if (!is_numeric($v)) {
+                    throw new LouException("'$path' must be a number");
+                }
+                return str_contains($v, '.') ? (float) $v : (int) $v;
+            case 'boolean':
+                return is_array($raw) ? in_array('1', $raw, true) : $raw === '1';
+            case 'select':
+            case 'entry':
+                if ($multiple) {
+                    $list = array_values(array_filter(is_array($raw) ? array_map('strval', $raw) : [], fn ($v) => $v !== ''));
+                    return $list === [] ? null : $list;
+                }
+                return is_string($raw) && $raw !== '' ? $raw : null;
+            case 'link':
+                $raw = is_array($raw) ? $raw : [];
+                $label = trim((string) ($raw['label'] ?? ''));
+                $link = trim((string) ($raw['page'] ?? '')) !== '' ? ['page' => trim((string) $raw['page'])]
+                    : (trim((string) ($raw['href'] ?? '')) !== '' ? ['href' => trim((string) $raw['href'])] : null);
+                return $link === null ? null : $link + ($label !== '' ? ['label' => $label] : []);
+            case 'image':
+                return $this->image(is_array($raw) ? $raw : [], $this->file($path));
+            case 'gallery':
+                $out = [];
+                foreach (is_array($raw) ? $raw : [] as $item) {
+                    if (is_array($item) && ($img = $this->image($item, null)) !== null) {
+                        $out[] = $img;
+                    }
+                }
+                foreach ($this->fileList($path) as $file) {
+                    if (($img = ($this->upload)($file)) !== null) {
+                        $out[] = $img + ['alt' => ''];
+                    }
+                }
+                return $out === [] ? null : $out;
+            case 'list':
+                $rows = [];
+                foreach (is_array($raw) ? $raw : [] as $i => $row) {
+                    if (!is_array($row) || !empty($row['_remove'])) {
+                        continue;
+                    }
+                    $values = $this->values($def['fields'], $row, "$path.$i.");
+                    $values = array_filter($values, fn ($v) => $v !== null && $v !== false);
+                    if ($values !== []) {
+                        $rows[] = $values;
+                    }
+                }
+                return $rows === [] ? null : $rows;
+        }
+        return null;
+    }
+
+    /** @param array<string, mixed>|null $file */
+    private function image(array $raw, ?array $file): ?array
+    {
+        if (!empty($raw['remove'])) {
+            return null;
+        }
+        $img = $file !== null ? ($this->upload)($file) : null;
+        $src = $img['src'] ?? trim((string) ($raw['src'] ?? ''));
+        if ($src === '') {
+            return null;
+        }
+        $out = ['src' => $src, 'alt' => trim((string) ($raw['alt'] ?? ''))];
+        foreach (['width', 'height'] as $k) {
+            if (isset($img[$k])) {
+                $out[$k] = (int) $img[$k];
+            } elseif (isset($raw[$k]) && ctype_digit((string) $raw[$k])) {
+                $out[$k] = (int) $raw[$k];
+            }
+        }
+        return $out;
+    }
+
+    /** The upload for a path, if one was chosen. */
+    private function file(string $path): ?array
+    {
+        $f = $this->files['file__' . str_replace('.', '__', $path)] ?? null;
+        return is_array($f) && is_string($f['tmp_name'] ?? null) && ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE ? $f : null;
+    }
+
+    /** The uploads of a multiple file input (name[]), as single $_FILES items. @return list<array> */
+    private function fileList(string $path): array
+    {
+        $f = $this->files['file__' . str_replace('.', '__', $path)] ?? null;
+        if (!is_array($f) || !is_array($f['tmp_name'] ?? null)) {
+            return [];
+        }
+        $out = [];
+        foreach ($f['tmp_name'] as $i => $tmp) {
+            if (($f['error'][$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $out[] = ['name' => $f['name'][$i] ?? 'image', 'tmp_name' => $tmp, 'error' => $f['error'][$i] ?? 0];
+            }
+        }
+        return $out;
+    }
+
+    /** The label of a field in the admin's language (Fields::label with the admin language, then English). */
+    public static function label(array $def, string $name, string $lang): string
+    {
+        return Fields::label($def, $name, $lang);
+    }
+}

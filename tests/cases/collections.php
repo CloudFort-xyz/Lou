@@ -296,13 +296,13 @@ test('collections: the editor changes entry fields, shared fields go to shared.j
     }
 });
 
-test('collections: the admin lists entries under Pages, opens them in the editor, saves and undoes edits', function () {
+test('collections: Pages links to the entry lists; entries open in the page editor, saves and undoes edits', function () {
     [$admin, , $app] = admin_setup();
     collections_site($app->root);
     $list = $admin->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]));
     check($list->status === 200, $list->body);
-    contains($list->body, '<h2>News <span class="muted">(3)</span></h2>');
-    contains($list->body, 'page=news/anniversary');
+    contains($list->body, '?r=entries&amp;collection=news">News</a> (3)');
+    check(!str_contains($list->body, 'page=news/anniversary'), 'entries have their own list');
     check(!str_contains($list->body, 'page=topic:company'), 'term pages are not in the list');
     $edit = $admin->handle(admin_req('GET', 'edit', [], ['headers' => ['accept' => 'text/html'], 'query' => ['page' => 'news/anniversary', 'lang' => 'en']]));
     check($edit->status === 200 && str_contains($edit->body, 'Ten years'), 'editor opens an entry: ' . substr($edit->body, 0, 300));
@@ -324,4 +324,140 @@ test('collections: Review describes entries, shared fields, terms and definition
     check(Lou\Content\ChangeList::label('content/terms/topic/hu.json') === 'Terms of topic (Hungarian)', 'terms');
     check(Lou\Content\ChangeList::label('collections/news.json') === 'Collection settings and fields: news', 'definition');
     check(Lou\Content\ChangeList::group('taxonomies/topic.json') === 'menu', 'definitions are settings');
+});
+
+function entry_admin(string $role = 'admin'): array
+{
+    [$admin, $session, $app] = admin_setup($role);
+    if ($role === 'contributor') {
+        (new \Lou\Admin\Users($app->varDir . '/users.json'))->setRole('kliens', 'contributor');
+    }
+    collections_site($app->root);
+    return [$admin, $app, $session];
+}
+
+function html_get(\Lou\Admin\AdminApp $admin, string $route, array $query = []): \Lou\Http\Response
+{
+    return $admin->handle(admin_req('GET', $route, [], ['headers' => ['accept' => 'text/html'], 'query' => $query]));
+}
+
+function html_post(\Lou\Admin\AdminApp $admin, string $route, array $post, array $files = []): \Lou\Http\Response
+{
+    return $admin->handle(admin_req('POST', $route, $post, ['headers' => ['accept' => 'text/html']], $files));
+}
+
+test('collections admin: each collection gets a menu section; the entry list filters by term, language and search', function () {
+    [$admin, $app] = entry_admin();
+    $r = html_get($admin, 'entries', ['collection' => 'news', 'lang' => 'en']);
+    check($r->status === 200, $r->body);
+    contains($r->body, 'r=entries&amp;collection=news', 'menu: all entries');
+    contains($r->body, 'r=entry&amp;collection=news&amp;new=1', 'menu: add new');
+    contains($r->body, 'r=terms&amp;taxonomy=topic&amp;collection=news', 'menu: taxonomy');
+    contains($r->body, 'r=entries&amp;collection=people', 'list-only collections have a section too');
+    foreach (['Ten years', 'A new product line', 'Our new office', '3 entries', 'Edit on the page', 'Fields of this collection'] as $s) {
+        contains($r->body, $s);
+    }
+    check(strpos($r->body, 'Ten years') < strpos($r->body, 'Our new office'), 'sorted like the site (newest first)');
+    $f = html_get($admin, 'entries', ['collection' => 'news', 'lang' => 'en', 'term' => 'topic:products']);
+    check(str_contains($f->body, 'Ten years') && !str_contains($f->body, 'Our new office'), 'term filter');
+    $q = html_get($admin, 'entries', ['collection' => 'news', 'lang' => 'en', 'q' => 'office']);
+    check(str_contains($q->body, 'Our new office') && !str_contains($q->body, 'Ten years'), 'search');
+    $hu = html_get($admin, 'entries', ['collection' => 'news', 'lang' => 'hu']);
+    contains($hu->body, 'Tíz év');
+    $people = html_get($admin, 'entries', ['collection' => 'people', 'lang' => 'en']);
+    check(str_contains($people->body, 'Ann Example') && !str_contains($people->body, 'Edit on the page'), 'no page editor for list-only entries');
+    contains(html_get($admin, 'entries', ['collection' => 'nope'])->body, 'There is no collection “nope”.');
+});
+
+test('collections admin: the entry form shows every field and saves a new entry, shared fields, terms and list rows to the draft', function () {
+    [$admin, $app] = entry_admin();
+    $form = html_get($admin, 'entry', ['collection' => 'news', 'new' => '1', 'lang' => 'en']);
+    check($form->status === 200, $form->body);
+    foreach (['name="title"', 'name="f[date]"', 'name="f[lead]"', 'data-rich="1"', 'name="f[author]"', 'Ann Example', 'name="f[facts][0][label]"', 'name="terms[topic][]"', 'Company'] as $s) {
+        contains($form->body, $s);
+    }
+    $r = html_post($admin, 'entry', ['collection' => 'news', 'id' => '', 'lang' => 'en', 'title' => 'Summer party', 'f' => [
+        'date' => '2026-07-01', 'lead' => ' A lead ', 'body' => '<p>Fun</p>', 'author' => 'ann',
+        'facts' => [['label' => 'Guests', 'value' => '120'], ['label' => 'Gone', 'value' => 'x', '_remove' => '1'], ['label' => '', 'value' => '']],
+    ], 'terms' => ['topic' => ['company']]]);
+    check($r->status === 303 && str_contains((string) ($r->headers['Location'] ?? ''), 'id=summer-party'), json_encode($r->headers) . $r->body);
+    $dir = draft_site($app) . '/content/entries/news/summer-party';
+    $en = Fs::readJson("$dir/en.json");
+    $shared = Fs::readJson("$dir/shared.json");
+    check($en['title'] === 'Summer party' && $en['fields']['lead'] === 'A lead' && !isset($en['fields']['date']), json_encode($en));
+    check($en['fields']['facts'] === [['label' => 'Guests', 'value' => '120']], 'spare and removed rows are dropped: ' . json_encode($en['fields']['facts']));
+    check($shared['fields']['date'] === '2026-07-01' && $shared['fields']['author'] === 'ann' && $shared['terms']['topic'] === ['company'], json_encode($shared));
+    check(!is_dir($app->siteDir . '/content/entries/news/summer-party'), 'nothing live before publishing');
+
+    // edit: clear a field, change terms
+    html_post($admin, 'entry', ['collection' => 'news', 'id' => 'summer-party', 'lang' => 'en', 'title' => 'Summer party', 'f' => ['date' => '2026-07-02', 'lead' => ''], 'terms' => ['topic' => ['products']]]);
+    $en = Fs::readJson("$dir/en.json");
+    check(!isset($en['fields']['lead']) && !isset($en['fields']['facts']), 'emptied fields are removed: ' . json_encode($en));
+    check(Fs::readJson("$dir/shared.json")['terms']['topic'] === ['products'], 'terms replaced');
+
+    // a missing language opens as a copy of the default one to translate
+    $hu = html_get($admin, 'entry', ['collection' => 'news', 'id' => 'summer-party', 'lang' => 'hu']);
+    contains($hu->body, 'This entry has no HU version yet.');
+    contains($hu->body, 'value="Summer party"');
+
+    // a required field left empty is refused and nothing is written
+    $bad = html_post($admin, 'entry', ['collection' => 'news', 'id' => '', 'lang' => 'en', 'title' => 'No date', 'f' => ['date' => '']]);
+    check($bad->status !== 303 || !is_dir(draft_site($app) . '/content/entries/news/no-date'), 'required date: ' . $bad->status);
+    check(!is_dir(draft_site($app) . '/content/entries/news/no-date'), 'no entry without its required date');
+});
+
+test('collections admin: image uploads, duplicate and delete work on the draft', function () {
+    [$admin, $app] = entry_admin();
+    $src = sys_get_temp_dir() . '/lou-up-' . bin2hex(random_bytes(3)) . '.png';
+    imagepng(imagecreatetruecolor(400, 300), $src);
+    $r = html_post($admin, 'entry', ['collection' => 'people', 'id' => 'ann', 'lang' => 'en', 'title' => 'Ann Example', 'f' => ['role' => 'Editor', 'photo' => ['alt' => 'Ann']]],
+        ['file__photo' => ['name' => 'Ann.png', 'tmp_name' => $src, 'error' => UPLOAD_ERR_OK, 'size' => filesize($src)]]);
+    check($r->status === 303, $r->body);
+    $photo = Fs::readJson(draft_site($app) . '/content/entries/people/ann/shared.json')['fields']['photo'];
+    check(str_ends_with($photo['src'], '.webp') && $photo['alt'] === 'Ann' && $photo['width'] === 400, json_encode($photo));
+    $form = html_get($admin, 'entry', ['collection' => 'people', 'id' => 'ann', 'lang' => 'hu']);
+    contains($form->body, $photo['src'], 'the shared image shows in every language');
+    html_post($admin, 'entry', ['collection' => 'people', 'id' => 'ann', 'lang' => 'en', 'title' => 'Ann Example', 'f' => ['role' => 'Editor', 'photo' => ['src' => $photo['src'], 'remove' => '1']]]);
+    check(!isset(Fs::readJson(draft_site($app) . '/content/entries/people/ann/shared.json')['fields']['photo']), 'removed');
+
+    $d = html_post($admin, 'entry-duplicate', ['collection' => 'news', 'id' => 'anniversary']);
+    check($d->status === 303 && str_contains((string) ($d->headers['Location'] ?? ''), 'id=anniversary-2'), json_encode($d->headers));
+    $copy = draft_site($app) . '/content/entries/news/anniversary-2';
+    check(Fs::readJson("$copy/en.json")['title'] === 'Ten years (2)' && Fs::readJson("$copy/hu.json")['slug'] === 'anniversary-hu-2', 'copied in every language');
+    check(Fs::readJson("$copy/shared.json")['terms']['topic'] === ['company', 'products'], 'shared values copied');
+
+    $x = html_post($admin, 'entry-delete', ['collection' => 'news', 'id' => 'new-line']);
+    check($x->status === 303 && !is_dir(draft_site($app) . '/content/entries/news/new-line'), 'deleted in the draft');
+    check(is_dir($app->siteDir . '/content/entries/news/new-line'), 'still live until published');
+});
+
+test('collections admin: the terms page adds, renames and deletes terms; contributors may add terms unless the taxonomy says no', function () {
+    [$admin, $app] = entry_admin();
+    $page = html_get($admin, 'terms', ['taxonomy' => 'topic', 'collection' => 'news']);
+    check($page->status === 200, $page->body);
+    foreach (['Company', 'Termékek', 'name="add[name][en]"', 'Used by: News.'] as $s) {
+        contains($page->body, $s);
+    }
+    $r = html_post($admin, 'terms', ['taxonomy' => 'topic',
+        't' => ['company' => ['name' => ['en' => 'Our company', 'hu' => 'Cég']], 'products' => ['name' => ['en' => 'Products', 'hu' => 'Termékek']]],
+        'delete' => ['products' => '1'], 'add' => ['name' => ['en' => 'Events', 'hu' => 'Események']]]);
+    check($r->status === 303, $r->body);
+    $en = Fs::readJson(draft_site($app) . '/content/terms/topic/en.json');
+    $hu = Fs::readJson(draft_site($app) . '/content/terms/topic/hu.json');
+    check($en['company']['name'] === 'Our company' && isset($en['esemenyek']) && $hu['esemenyek']['name'] === 'Események', json_encode([$en, $hu]));
+    check(!isset($en['products']) && !isset($hu['products']), 'deleted');
+    check(Fs::readJson(draft_site($app) . '/content/entries/news/anniversary/shared.json')['terms']['topic'] === ['company'], 'a deleted term leaves its entries');
+
+    [$contributor, $capp] = entry_admin('contributor');
+    $terms = fn () => is_file(draft_site($capp, 'kliens') . '/content/terms/topic/en.json') ? Fs::readJson(draft_site($capp, 'kliens') . '/content/terms/topic/en.json') : [];
+    html_post($contributor, 'terms', ['taxonomy' => 'topic', 'add' => ['name' => ['en' => 'Allowed']], 'delete' => ['company' => '1']]);
+    check(isset($terms()['allowed']) && isset($terms()['company']), 'contributors add terms by default, but never delete them');
+    editJson($capp->siteDir . '/taxonomies/topic.json', fn ($d) => $d + ['editors_add_terms' => false]);
+    $view = html_get($contributor, 'terms', ['taxonomy' => 'topic']);
+    check($view->status === 200 && str_contains($view->body, 'Only editors and administrators can change these terms.') && !str_contains($view->body, 'name="add[name][en]"'), 'read-only');
+    $no = html_post($contributor, 'terms', ['taxonomy' => 'topic', 'add' => ['name' => ['en' => 'Sneaky']]]);
+    check(str_contains($no->body, 'Only editors and administrators') && !isset($terms()['sneaky']), 'refused when the taxonomy says so');
+    // and contributors can write entries
+    $e = html_post($contributor, 'entry', ['collection' => 'news', 'id' => '', 'lang' => 'en', 'title' => 'By a contributor', 'f' => ['date' => '2026-08-01']]);
+    check($e->status === 303 && is_dir(draft_site($capp, 'kliens') . '/content/entries/news/by-a-contributor'), 'contributor entry: ' . $e->status);
 });

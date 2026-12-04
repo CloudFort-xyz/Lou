@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Dependency-free test runner: php tests/run.php
+ * Dependency-free test runner: php tests/run.php [part of a test name, to run only matching tests]
  * Each test gets a fresh copy of the example site in a temp install root.
  */
 
@@ -417,6 +417,9 @@ foreach (glob(__DIR__ . '/cases/*.php') ?: [] as $case) {
 
 // ------------------------------------------------------------------------- run
 
+if (($only = (string) ($argv[1] ?? '')) !== '') {
+    $tests = array_filter($tests, fn ($name) => str_contains($name, $only), ARRAY_FILTER_USE_KEY);
+}
 foreach ($tests as $name => $fn) {
     try {
         $fn();
