@@ -15,6 +15,9 @@ final class Html
         'p' => [], 'br' => [], 'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'u' => [],
         'ul' => [], 'ol' => [], 'li' => [], 'h2' => [], 'h3' => [], 'h4' => [],
         'blockquote' => [], 'a' => ['href', 'title', 'target', 'rel'], 'span' => [],
+        // code samples and simple tables, for documentation and technical pages
+        'code' => [], 'pre' => [], 'hr' => [],
+        'table' => [], 'thead' => [], 'tbody' => [], 'tr' => [], 'th' => ['scope'], 'td' => [],
     ];
 
     public static function escape(string $s): string

@@ -9,6 +9,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 - **Lou has a logo.** An L in a rounded blue tile is the admin's browser-tab icon and sits in the top bar
   next to a "lou" wordmark, on the sign-in screens and in the installer too.
+- **Code samples and tables in rich text.** Rich-text fields keep `<code>`, `<pre>`, `<hr>` and simple
+  tables (`<table>`, `<thead>`, `<tbody>`, `<tr>`, `<th>`, `<td>`), so documentation and technical pages
+  can show commands and option lists. Attributes are still stripped, apart from `scope` on `<th>`.
 
 ### Changed
 

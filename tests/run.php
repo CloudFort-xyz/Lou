@@ -116,6 +116,15 @@ test('html sanitiser strips scripts, handlers and js: links', function () {
     contains(Html::sanitise('<p>Árvíz</p>'), 'Árvíz');
 });
 
+test('html sanitiser keeps code samples and simple tables', function () {
+    $code = Html::sanitise("<pre><code>php lou build\n  --root=.</code></pre><p>Run <code>php lou check</code>.</p><hr>");
+    contains($code, "<pre><code>php lou build\n  --root=.</code></pre>", "code block lost: $code");
+    contains($code, '<code>php lou check</code>');
+    contains($code, '<hr>');
+    $table = Html::sanitise('<table class="x" style="color:red"><thead><tr><th scope="col" onclick="x()">A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>');
+    contains($table, '<table><thead><tr><th scope="col">A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>', "table: $table");
+});
+
 test('renaming a slug creates a redirect, renaming back removes it', function () {
     $root = install();
     $build = fn () => (new Builder(new App($root)))->build();
