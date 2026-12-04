@@ -3,7 +3,7 @@
 /** @var Lou\Admin\I18n $t */
 ?>
 <div class="login-wrap">
-  <?php if (empty($flow)): ?><p class="login-brand">Lou</p><?php endif ?>
+  <?php if (empty($flow)): ?><?php require __DIR__ . '/_brand.php' ?><?php endif ?>
   <form method="post" action="<?= $self ?>?r=login-code" class="card login">
     <h1><?= $t('Two-step login') ?></h1>
     <?php if ($error): ?><p class="alert alert-error"><?= $e($error) ?></p><?php endif ?>

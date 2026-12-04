@@ -3,7 +3,7 @@
 /** @var Lou\Admin\I18n $t */
 ?>
 <div class="login-wrap">
-  <p class="login-brand">Lou</p>
+  <?php require __DIR__ . '/_brand.php' ?>
   <?php $captcha ??= null; ?>
   <form method="post" action="<?= $self ?>?r=forgot" class="card login"<?php if ($captcha && $captcha['type'] === 'builtin'): ?> data-pow-challenge="<?= $e($captcha['challenge']) ?>"<?php elseif ($captcha && $captcha['type'] === 'recaptcha'): ?> data-recaptcha="<?= $e($captcha['siteKey']) ?>"<?php endif ?>>
     <h1><?= $t('Forgot your password?') ?></h1>

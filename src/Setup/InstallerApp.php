@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lou\Setup;
 
+use Lou\Admin\Brand;
 use Lou\Http\Request;
 use Lou\Http\Response;
 use Lou\LouException;
@@ -47,6 +48,9 @@ final class InstallerApp
     {
         if (($req->query['asset'] ?? '') === 'admin.css') {
             return new Response(200, (string) file_get_contents($this->root . '/stubs/_lou/admin.css'), ['Content-Type' => 'text/css; charset=utf-8']);
+        }
+        if (($req->query['asset'] ?? '') === 'icon.svg') {
+            return new Response(200, (string) file_get_contents($this->root . '/stubs/_lou/icon.svg'), ['Content-Type' => 'image/svg+xml']);
         }
         if ($this->installer->installed()) {
             $this->removeScript();
@@ -150,10 +154,11 @@ final class InstallerApp
         };
         // after installing, install.php may be gone, but the build has put the stylesheet in place
         $css = $view === 'done' ? $vars['endpoint'] . '/admin.css' : basename($this->script) . '?asset=admin.css';
+        $icon = $view === 'done' ? $vars['endpoint'] . '/icon.svg' : basename($this->script) . '?asset=icon.svg';
         $body = $render(__DIR__ . "/views/$view.php", $vars);
         $html = "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-            . "<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<title>Install Lou</title>\n<link rel=\"stylesheet\" href=\"" . $e($css) . "\">\n</head>\n"
-            . "<body class=\"guest\">\n<main class=\"install-wrap\">\n<p class=\"login-brand\">Lou</p>\n$body</main>\n</body>\n</html>\n";
+            . "<meta name=\"robots\" content=\"noindex, nofollow\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<title>Install Lou</title>\n<link rel=\"icon\" href=\"" . $e($icon) . "\" type=\"image/svg+xml\">\n<link rel=\"stylesheet\" href=\"" . $e($css) . "\">\n</head>\n"
+            . "<body class=\"guest\">\n<main class=\"install-wrap\">\n<p class=\"login-brand\"><img class=\"brand-icon\" src=\"" . $e($icon) . "\" alt=\"\" width=\"40\" height=\"40\">" . Brand::wordmark() . "</p>\n$body</main>\n</body>\n</html>\n";
         return new Response($status, $html, [
             'Content-Type'            => 'text/html; charset=utf-8',
             'Content-Security-Policy' => self::CSP,

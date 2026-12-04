@@ -457,6 +457,18 @@ test('admin: every screen renders inside the shell without inline styles or scri
     check(!str_contains($login->body, 'class="sidebar"'), 'no menu on the login screen');
 });
 
+test('admin: the logo is the tab icon, in the top bar and on the sign-in screen', function () {
+    check(is_file(dirname(__DIR__, 2) . '/stubs/_lou/icon.svg'), 'the icon ships with the endpoint stubs');
+    check(!str_contains((string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/icon.svg'), '<script'), 'the icon is a plain drawing');
+    [$admin] = admin_setup();
+    $r = $admin->handle(admin_req('GET', 'dashboard', [], ['headers' => ['accept' => 'text/html']]));
+    contains($r->body, '<link rel="icon" href="/_lou/icon.svg" type="image/svg+xml">', 'tab icon');
+    check((bool) preg_match('#class="topbar-brand"[^>]*><img class="brand-icon" src="/_lou/icon.svg" alt=""[^>]*><svg class="brand-word"[^>]*aria-label="Lou"#', $r->body), 'icon and wordmark in the top bar');
+    $login = admin_setup(loggedIn: false)[0]->handle(admin_req('GET', 'login', [], ['headers' => ['accept' => 'text/html']]));
+    contains($login->body, '<p class="login-brand"><img class="brand-icon" src="/_lou/icon.svg"', 'logo on the sign-in screen');
+    contains($login->body, 'aria-label="Lou"', 'the wordmark has a text name');
+});
+
 test('admin: SMTP settings are stored owner-only, the password is never shown and empty keeps it', function () {
     [$admin, , $app] = admin_setup();
     file_put_contents($app->envFile(), "<?php return ['smtp' => ['host' => 'old.example.hu', 'pass' => 'from-env']];");

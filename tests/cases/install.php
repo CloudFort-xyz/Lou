@@ -524,6 +524,9 @@ test('installer web page: cookie-bound form, strict CSP, no script; locked after
     $token = $m[1];
     contains($get->body, 'value="' . $token . '"');
     check(str_contains($app->handle(new Request('GET', ['asset' => 'admin.css']))->body, '.install-wrap'), 'stylesheet served');
+    $icon = $app->handle(new Request('GET', ['asset' => 'icon.svg']));
+    check(str_starts_with($icon->body, '<svg') && $icon->headers['Content-Type'] === 'image/svg+xml', 'icon served');
+    contains($get->body, '<link rel="icon" href="install.php?asset=icon.svg"', 'tab icon before the site exists');
 
     $post = install_form($installer) + ['_csrf' => $token];
     $noCookie = $app->handle(new Request('POST', [], $post, ['host' => 'pelda.hu']));

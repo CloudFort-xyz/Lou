@@ -37,13 +37,14 @@ $shell = !empty($user) && empty($flow);
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="<?= $e(!empty($theme) ? $theme : 'light dark') ?>">
 <title><?= $e($title) ?> · <?= $e($siteName) ?> · Lou</title>
+<link rel="icon" href="<?= $e($endpoint) ?>/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
 </head>
 <body class="<?= $shell ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>"<?= !empty($updateCheckDue) ? ' data-update-check' : '' ?><?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
 <?php if ($shell): ?>
 <header class="topbar">
   <button class="topbar-toggle" type="button" id="menu-toggle" aria-controls="sidebar" aria-expanded="false"><?= $svg('menu') ?><span class="sr"><?= $t('Menu') ?></span></button>
-  <a class="topbar-brand" href="<?= $self ?>?r=dashboard" title="<?= $t('Dashboard') ?>">Lou</a>
+  <a class="topbar-brand" href="<?= $self ?>?r=dashboard" title="<?= $t('Dashboard') ?>"><img class="brand-icon" src="<?= $e($endpoint) ?>/icon.svg" alt="" width="20" height="20"><?= \Lou\Admin\Brand::wordmark() ?></a>
   <a class="topbar-site" href="<?= $e($siteLink) ?>" target="_blank" rel="noopener"><?= $e($siteName) ?> <?= $svg('ext') ?><span class="sr"><?= $t('(opens the live site)') ?></span></a>
   <?php if ($staged || $drafted): ?>
     <a class="topbar-status" href="<?= $self ?>?r=review"><?= $staged ? $t('{n} staged', ['n' => $staged]) : $t('Draft') ?><span class="hide-sm"><?= $staged ? ',&nbsp;' . $t('waiting to publish') : '&nbsp;' . $t('not submitted') ?></span></a>

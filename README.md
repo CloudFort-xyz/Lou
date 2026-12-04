@@ -1,3 +1,5 @@
+<img src="stubs/_lou/icon.svg" width="64" height="64" alt="">
+
 # Lou
 
 A static-first CMS for simple websites, in plain PHP 8.3. There's no framework, no Composer dependencies and no Node.
@@ -112,6 +114,10 @@ It bundles one third-party library, [PHPMailer](https://github.com/PHPMailer/PHP
 `vendor-bundled/phpmailer/`. PHPMailer is licensed under the GNU Lesser General Public License 2.1;
 its own license is in [vendor-bundled/phpmailer/LICENSE](vendor-bundled/phpmailer/LICENSE). Any changes
 to PHPMailer's own files must stay under that license.
+
+The Lou logo (the L icon in `stubs/_lou/icon.svg` and the "lou" wordmark in `src/Admin/Brand.php`) is drawn
+from outlines of [Fraunces](https://github.com/undercasetype/Fraunces), licensed under the SIL Open Font
+License 1.1. No font file is bundled.
 
 Sites built with Lou (your content, templates, assets and the generated HTML) are yours, and Lou's
 license doesn't apply to them.
