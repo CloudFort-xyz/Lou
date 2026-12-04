@@ -397,6 +397,12 @@ test('installer: needs the setup key, builds the site, creates the admin last an
     } catch (LouException) {
     }
     try {
+        $i->install(install_form($i, ['mail_transport' => 'smtp', 'mail_host' => 'mail.example.com', 'mail_from' => '']), null, "$root/public");
+        check(false, 'SMTP without a sender address must fail');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'sender address');
+    }
+    try {
         $i->install(install_form($i, ['mail_transport' => 'smtp', 'mail_host' => '']), null, "$root/public");
         check(false, 'SMTP without a server must fail');
     } catch (LouException) {
@@ -404,7 +410,7 @@ test('installer: needs the setup key, builds the site, creates the admin last an
     check(!is_dir("$root/site") && !$i->installed(), 'failed attempts change nothing');
 
     $key = $i->key();
-    $r = $i->install(install_form($i, ['key' => strtolower(str_replace('-', ' ', $key))]), null, "$root/public");
+    $r = $i->install(install_form($i, ['key' => strtolower(str_replace('-', ' ', $key)), 'mail_from' => '']), null, "$root/public");
     check($r['site'] === 'https://www.pelda.hu', 'address normalised');
     check(is_file("$root/site/config.php") && is_file("$root/public/index.html") && is_file("$root/public/_app/admin.php"), 'site seeded and built');
     check(Fs::readJson("$root/var/settings.json")['endpoint_dir'] === '_app' && $r['endpoint'] === '/_app' && !is_dir("$root/public/_lou"),
@@ -415,6 +421,7 @@ test('installer: needs the setup key, builds the site, creates the admin last an
     check(glob("$root/var/builds/before-*") === [], 'the installer is not kept as a build to roll back to');
     check((new Users("$root/var/users.json"))->verify('bence', 'jelszo-12345') === 'admin', 'admin created');
     check(Fs::readJson("$root/var/settings.json")['base_url'] === 'https://www.pelda.hu', 'address saved');
+    check(!isset(Fs::readJson("$root/var/settings.json")['mail']['from']), 'log mode installs without a sender address');
     check(!is_file($i->keyFile()) && $i->installed(), 'key removed, installer locked');
     try {
         $i->install(install_form($i), null, "$root/public");
@@ -520,6 +527,7 @@ test('installer web page: cookie-bound form, strict CSP, no script; locked after
     contains($get->headers['Content-Security-Policy'], "default-src 'none'");
     check(!str_contains($get->body, '<script') && !str_contains($get->body, 'style='), 'no inline script or style');
     contains($get->body, 'install-key.txt');
+    check(preg_match('/<input type="email" name="mail_from"(?![^>]*required)[^>]*>/', $get->body) === 1, 'the sender address is optional (log mode needs none)');
     preg_match('/lou_install=([a-f0-9]{64})/', $get->headers['Set-Cookie'], $m);
     $token = $m[1];
     contains($get->body, 'value="' . $token . '"');

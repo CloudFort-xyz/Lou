@@ -72,7 +72,7 @@ $starter = $v('starter', (string) array_key_first($starters));
       </select>
     </label>
     <div class="cols">
-      <label>Sender address <input type="email" name="mail_from" value="<?= $e($v('mail_from')) ?>" required maxlength="200" placeholder="web@example.hu"></label>
+      <label>Sender address <small class="muted">(needed to send with SMTP)</small> <input type="email" name="mail_from" value="<?= $e($v('mail_from')) ?>" maxlength="200" placeholder="web@example.hu"></label>
       <label>Sender name <input name="mail_from_name" value="<?= $e($v('mail_from_name')) ?>" maxlength="100"></label>
     </div>
     <div class="cols">

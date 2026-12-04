@@ -45,7 +45,7 @@ final class Integrations
     public function mailer(): Mailer
     {
         return $this->mailer ??= match ($this->config('mail.transport', 'smtp')) {
-            'log'   => new LogMailer($this->app->varDir . '/mail.log'),
+            'log'   => new LogMailer($this->app->varDir . '/mail.log', $this->logSender()),
             'smtp'  => new PhpMailerMailer(
                 (array) $this->env->require('smtp'),
                 (string) ($this->config('mail.from') ?? throw new LouException("Missing 'mail.from' in site/config.php")),
@@ -53,6 +53,20 @@ final class Integrations
             ),
             default => throw new LouException("Unknown mail.transport '{$this->config('mail.transport')}'"),
         };
+    }
+
+    /**
+     * The sender written to var/mail.log. Logged emails are never delivered, so mail.from may be empty:
+     * then a no-reply address on the site's host stands in (noreply@localhost without a site address).
+     */
+    private function logSender(): string
+    {
+        $from = trim((string) $this->config('mail.from', ''));
+        if ($from !== '') {
+            return $from;
+        }
+        $host = strtolower((string) parse_url((string) $this->config('base_url', ''), PHP_URL_HOST));
+        return 'noreply@' . ($host !== '' ? preg_replace('/^www\./', '', $host) : 'localhost');
     }
 
     /** For tests and future transports (SES, SendGrid…). */

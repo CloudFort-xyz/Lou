@@ -509,6 +509,46 @@ test('admin: SMTP settings are stored owner-only, the password is never shown an
     check($editor->handle(admin_req('POST', 'mail-test', ['to' => 'a@b.hu']))->status === 403, 'admins only');
 });
 
+test('admin: the sender address is optional while emails only go to the log file', function () {
+    [$admin, , $app] = admin_setup();
+    $html = fn () => $admin->handle(admin_req('GET', 'email', [], ['headers' => ['accept' => 'text/html']]))->body;
+    $post = ['transport' => 'log', 'from' => '', 'from_name' => 'Example Ltd.', 'host' => '', 'port' => '587', 'secure' => 'tls', 'user' => '', 'pass' => ''];
+
+    $r = $admin->handle(admin_req('POST', 'mail-settings', $post));
+    check($r->status === 303, 'log mode saves without a sender address');
+    $saved = Fs::readJson($app->varDir . '/settings.json')['mail'];
+    check($saved === ['transport' => 'log', 'from_name' => 'Example Ltd.'], 'an empty sender is left out, so site/config.php still applies: ' . json_encode($saved));
+    check(preg_match('/<input type="email" name="from" id="mail-from"(?![^>]*required)[^>]*>/', $html()) === 1, 'no required attribute in log mode');
+    contains((string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.js'), "from.required = transport.value !== 'log'");
+
+    check($admin->handle(admin_req('POST', 'mail-settings', ['from' => 'nope'] + $post))->status === 422, 'a sender that is given must still be valid');
+    check($admin->handle(admin_req('POST', 'mail-settings', ['transport' => 'smtp', 'host' => 'mail.example.com'] + $post))->status === 422,
+        'SMTP still needs a sender address');
+    $admin->handle(admin_req('POST', 'mail-settings', ['transport' => 'smtp', 'host' => 'mail.example.com', 'from' => 'web@example.com'] + $post));
+    $page = (new AdminApp(new App($app->root), new Database($app->databaseFile()), new ArraySession(['user' => 'bence', 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
+        ->handle(admin_req('GET', 'email', [], ['headers' => ['accept' => 'text/html']]))->body;
+    check(preg_match('/<input type="email" name="from" id="mail-from"[^>]*required[^>]*>/', $page) === 1, 'required again with SMTP');
+
+    // logged emails get a stand-in sender on the site's host
+    $settings = $app->settings();
+    $settings['mail'] = ['transport' => 'log'];
+    $settings['base_url'] = 'https://www.example.com';
+    Fs::writeJson($app->varDir . '/settings.json', $settings);
+    $config = "{$app->siteDir}/config.php";
+    file_put_contents($config, str_replace("'from'      => 'web@example.com',", '', (string) file_get_contents($config)));
+    $site = new App($app->root);
+    check(!isset($site->config['mail']['from']), 'no sender anywhere');
+    $mailFile = $app->varDir . '/mail.log';
+    @unlink($mailFile);
+    (new \Lou\Integrations($site, \Lou\Env::load($site)))->mailer()->send(new \Lou\Mail\Message(['info@example.com'], 'Hello', 'Body'));
+    $log = (string) file_get_contents($mailFile);
+    contains($log, "From: noreply@example.com\nTo: info@example.com\n");
+
+    $sender = new \Lou\Mail\LogMailer($mailFile, 'web@example.com');
+    $sender->send(new \Lou\Mail\Message(['info@example.com'], 'Again', 'Body'));
+    contains((string) file_get_contents($mailFile), "From: web@example.com\n");
+});
+
 test('admin: the test email goes through the configured mailer and failures are shown', function () {
     [$admin, , $app] = admin_setup();
     $mailer = new ArrayMailer();
