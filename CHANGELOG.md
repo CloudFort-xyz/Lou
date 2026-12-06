@@ -3,7 +3,7 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.7.0
 
 ### New
 
@@ -22,6 +22,10 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 - Image uploads can replace an existing upload in place (same address, same format), for the coming
   media library.
+
+### Upgrading
+
+- Rebuild once after updating, so the new click-to-load embed script (`embed.js`) is published.
 
 ## 0.6.0
 

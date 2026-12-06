@@ -1,6 +1,6 @@
 # Lou: specification
 
-Status: describes Lou 0.6 (2026-12-04). The code is public on GitHub at
+Status: describes Lou 0.7 (2026-12-06). The code is public on GitHub at
 [CloudFort-xyz/Lou](https://github.com/CloudFort-xyz/Lou).
 
 ## 1. What Lou is
@@ -1593,7 +1593,7 @@ without approval.
 
 ## 12. Status and roadmap
 
-Built (0.6):
+Built (0.7):
 
 - The static builder, `$v` templates, languages, automatic redirects
   (with CSV/Excel import and export), the CLI and CI.
