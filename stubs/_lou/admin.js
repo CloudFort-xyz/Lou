@@ -182,29 +182,53 @@
     });
   });
 
-  // Media picker (views/media.php, SPEC 8): a button with data-media-pick="image|video|file|any" and
-  // data-media-target="<input id>" opens a list of the library's files; picking one puts its address into that
-  // input (and into the <img> named by data-media-preview). Without JavaScript the button stays hidden.
+  // Media picker (SPEC 8): a button with data-media-pick="image|video|file|any" and data-media-target="<input id>"
+  // opens the library's files in a dialog; picking one puts its address into that input (and its thumbnail into
+  // the <img> named by data-media-preview, its name into data-media-label). Without JavaScript the button stays hidden.
   var picker = null;
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text) n.textContent = text;
+    return n;
+  }
+  function tile(it) {
+    var span = el('span', 'media-thumb media-tile media-tile-' + it.type);
+    span.appendChild(el('span', '', it.ext.toUpperCase()));
+    return span;
+  }
   function openPicker(button) {
     var target = document.getElementById(button.dataset.mediaTarget);
     if (!target) return;
     if (!picker) {
-      picker = document.createElement('dialog');
-      picker.className = 'media-picker';
-      picker.innerHTML = '<form method="dialog" class="stack"><h2></h2><label><span></span> <input type="search"></label>'
-        + '<p class="muted" hidden></p><ul class="media-grid media-pick-grid"></ul><div class="row"><button class="btn btn-link" value="cancel"></button></div></form>';
-      picker.querySelector('h2').textContent = t('Choose from Media');
-      picker.querySelector('label span').textContent = t('Search');
-      picker.querySelector('button').textContent = t('Cancel');
+      picker = el('dialog', 'media-picker');
+      var form = el('form', 'media-picker-form');
+      form.method = 'dialog';
+      var head = el('div', 'media-picker-head');
+      head.appendChild(el('h2', '', t('Choose from Media')));
+      var search = el('input');
+      search.type = 'search';
+      search.placeholder = t('Search by name');
+      search.setAttribute('aria-label', t('Search'));
+      head.appendChild(search);
+      var bodyBox = el('div', 'media-picker-body');
+      bodyBox.appendChild(el('p', 'muted'));
+      bodyBox.appendChild(el('ul', 'media-grid media-pick-grid'));
+      var foot = el('div', 'media-picker-foot');
+      var cancel = el('button', 'btn', t('Cancel'));
+      cancel.value = 'cancel';
+      foot.appendChild(cancel);
+      form.appendChild(head); form.appendChild(bodyBox); form.appendChild(foot);
+      picker.appendChild(form);
       body.appendChild(picker);
-      picker.querySelector('input').addEventListener('input', function () {
-        var q = this.value.toLowerCase();
+      search.addEventListener('input', function () {
+        var q = search.value.toLowerCase();
         picker.querySelectorAll('.media-pick-grid li').forEach(function (li) { li.hidden = q !== '' && li.dataset.name.indexOf(q) < 0; });
       });
+      search.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
     }
     var list = picker.querySelector('.media-pick-grid');
-    var note = picker.querySelector('p');
+    var note = picker.querySelector('.media-picker-body > p');
     list.textContent = '';
     note.hidden = false;
     note.textContent = t('Loading…');
@@ -217,33 +241,29 @@
         note.hidden = items.length > 0;
         note.textContent = t('No files of this kind yet. Upload them on the Media page.');
         items.forEach(function (it) {
-          var li = document.createElement('li');
-          li.className = 'media-card';
+          var li = el('li', 'media-card');
           li.dataset.name = it.name.toLowerCase();
-          var b = document.createElement('button');
+          var b = el('button');
           b.type = 'button';
+          b.title = it.name;
+          var thumb = el('span', 'media-card-thumb');
           if (it.thumb) {
-            var img = document.createElement('img');
+            var img = el('img', 'media-thumb');
             img.src = it.thumb; img.alt = ''; img.loading = 'lazy';
             if (it.width) { img.width = it.width; img.height = it.height; }
-            b.appendChild(img);
+            thumb.appendChild(img);
           } else {
-            var tile = document.createElement('span');
-            tile.className = 'media-tile media-tile-' + it.type;
-            tile.textContent = it.ext.toUpperCase();
-            b.appendChild(tile);
+            thumb.appendChild(tile(it));
           }
-          var name = document.createElement('span');
-          name.className = 'media-name';
-          name.textContent = it.name;
-          b.appendChild(name);
+          b.appendChild(thumb);
+          b.appendChild(el('span', 'media-name', it.name));
           b.addEventListener('click', function () {
             target.value = it.src;
             target.dispatchEvent(new Event('change', { bubbles: true }));
             var preview = button.dataset.mediaPreview && document.getElementById(button.dataset.mediaPreview);
             if (preview && it.thumb) { preview.src = it.thumb; preview.hidden = false; }
             var label = button.dataset.mediaLabel && document.getElementById(button.dataset.mediaLabel);
-            if (label) label.textContent = it.name;
+            if (label) label.textContent = t('Chosen: {name}', { name: it.name });
             picker.close();
           });
           li.appendChild(b);
@@ -256,24 +276,67 @@
     b.addEventListener('click', function () { openPicker(b); });
   });
 
-  // Media page: files dropped on the upload box are uploaded at once (choosing them in the file dialog too).
+  // Buttons only needed without JavaScript (Upload, Filter): the forms below send themselves.
+  document.querySelectorAll('[data-js-hide]').forEach(function (b) { b.hidden = true; });
+  // Filter forms that apply as soon as a choice changes (and the search on Enter)
+  document.querySelectorAll('form[data-autosubmit]').forEach(function (f) {
+    f.querySelectorAll('select').forEach(function (s) { s.addEventListener('change', function () { f.submit(); }); });
+  });
+
+  // Media page: the folder list folds away on small screens
+  var folders = document.querySelector('[data-media-folders]');
+  if (folders && window.matchMedia('(max-width: 48rem)').matches) folders.open = false;
+
+  // Media page: files dropped on the upload box, or chosen with its button, are uploaded at once.
   document.querySelectorAll('[data-media-upload]').forEach(function (form) {
     var input = form.querySelector('input[type=file]');
-    var drop = form.querySelector('.media-drop');
-    input.addEventListener('change', function () { if (input.files.length) form.requestSubmit ? form.requestSubmit() : form.submit(); });
+    var status = form.querySelector('.media-drop-status');
+    input.addEventListener('change', function () {
+      if (!input.files.length) return;
+      form.classList.add('is-busy');
+      if (status) status.textContent = t('Uploading…') + ' (' + input.files.length + ')';
+      form.submit();
+    });
     ['dragenter', 'dragover'].forEach(function (ev) {
-      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('is-over'); });
+      form.addEventListener(ev, function (e) { e.preventDefault(); form.classList.add('is-over'); });
     });
     ['dragleave', 'drop'].forEach(function (ev) {
-      drop.addEventListener(ev, function () { drop.classList.remove('is-over'); });
+      form.addEventListener(ev, function (e) { if (ev === 'drop' || !form.contains(e.relatedTarget)) form.classList.remove('is-over'); });
     });
-    drop.addEventListener('drop', function (e) {
+    form.addEventListener('drop', function (e) {
       e.preventDefault();
       if (e.dataTransfer && e.dataTransfer.files.length) {
         input.files = e.dataTransfer.files;
         input.dispatchEvent(new Event('change'));
       }
     });
+  });
+
+  // Media selection (grid, list, clean up): ticked files light up, the action bar shows how many are ticked,
+  // and a header box ticks them all.
+  document.querySelectorAll('form[data-media-select]').forEach(function (form) {
+    var boxes = Array.prototype.slice.call(form.querySelectorAll('input[name="src[]"][type=checkbox]'));
+    var all = form.querySelector('[data-select-all]');
+    var bar = form.querySelector('[data-media-bulk]');
+    var count = form.querySelector('[data-media-count]');
+    var none = form.querySelector('[data-select-none]');
+    form.classList.add('js-select');
+    function update() {
+      var n = boxes.filter(function (b) { return b.checked; }).length;
+      boxes.forEach(function (b) {
+        var card = b.closest('.media-card, tr');
+        if (card) card.classList.toggle('is-selected', b.checked);
+      });
+      form.classList.toggle('has-selection', n > 0);
+      if (bar) bar.classList.toggle('is-active', n > 0);
+      if (count) count.textContent = t('{n} selected', { n: n });
+      if (none) none.hidden = n === 0;
+      if (all) { all.checked = n === boxes.length && n > 0; all.indeterminate = n > 0 && n < boxes.length; }
+    }
+    boxes.forEach(function (b) { b.addEventListener('change', update); });
+    if (all) all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); update(); });
+    if (none) none.addEventListener('click', function () { boxes.forEach(function (b) { b.checked = false; }); update(); });
+    update();
   });
 
   // Profile: show a colour theme as soon as it is picked. It is kept only when the form is saved.
