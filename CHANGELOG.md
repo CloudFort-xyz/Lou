@@ -40,6 +40,15 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### Changed
 
+- **Strangers can no longer lock someone out of the admin.** Failed logins used to pause an account
+  for an hour once it had 20 of them from anywhere, so anyone who knew a user name could keep its owner
+  out. Now only the guessing address pauses. An account that is being guessed asks for the security
+  check at every login instead (the built-in one even when the check is turned off), which slows bots
+  down but lets people in. A browser that logged in before gets a signed cookie and skips both, until
+  it gets the password wrong too often itself; a new password or "Sign out everywhere" voids those
+  cookies. Wrong two-step codes still pause the account's code step, since only someone with the
+  password can make them. The owner's email now says the account is being guessed, and the audit log
+  says `login-guarded` instead of `login-paused`. See SPEC 8.
 - **Releases tag themselves.** Merging a change of `App::VERSION` to main now publishes that version:
   the Release workflow tests, builds and signs the zip, creates the `vX.Y.Z` tag and the GitHub release.
   Pushing a tag by hand still works. See docs/install.md.

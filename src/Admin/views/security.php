@@ -12,7 +12,7 @@ $options = [
 $modes = [
     'after'  => [$t('After a few wrong passwords (recommended)'), $t('Most people never see it. Once someone gets the password wrong a few times from one address or for one account, the login asks for the check too.')],
     'always' => [$t('Every time'), $t('Every login asks for the check.')],
-    'off'    => [$t('Never'), $t('Only the limits below protect the login.')],
+    'off'    => [$t('Never'), $t('Only the limits below protect the login, and an account that is being guessed still asks for the check.')],
 ];
 $providers = [
     'builtin'   => [$t('Built-in check (recommended)'), $t('Runs in the browser for a moment, nothing to click. No outside service, nothing to set up, and it works with the strict admin security policy.')],
@@ -145,16 +145,16 @@ $cspBadge = match ($cspMode) {
 
 <?= FoldCard::open('login-protection', $t('Login protection'),
     $checkSummary . ' · ' . $t('Last 24 hours: {n} failed login.|Last 24 hours: {n} failed logins.', ['n' => $activity['failed']]),
-    $paused ? [$t('Paused right now'), 'warn'] : [$t('On'), 'ok']) ?>
-  <p class="muted"><?= $t('Stops people and programs from guessing passwords. After {ip} wrong attempts from one address, or {account} for one account from anywhere, logins from there (or to that account) pause for an hour. Nobody is ever locked out for good.', ['ip' => $login['ip_limit'], 'account' => $login['account_limit']]) ?></p>
+    $activity['ips'] ? [$t('Paused right now'), 'warn'] : ($activity['accounts'] ? [$t('Being guessed'), 'warn'] : [$t('On'), 'ok'])) ?>
+  <p class="muted"><?= $t('Stops people and programs from guessing passwords. After {ip} wrong attempts from one address, logins from there pause for an hour. After {account} wrong attempts for one account from anywhere, logins to it ask for the security check instead, so nobody else can keep its owner out. Browsers that logged in before are not affected. Nobody is ever locked out for good.', ['ip' => $login['ip_limit'], 'account' => $login['account_limit']]) ?></p>
   <p>
     <?= $t('Last 24 hours: {n} failed login.|Last 24 hours: {n} failed logins.', ['n' => $activity['failed']]) ?>
     <?php if ($paused): ?>
-      <strong><?= $t('Paused right now: addresses {ips}, accounts {accounts}.', ['ips' => $activity['ips'], 'accounts' => $activity['accounts']]) ?></strong>
+      <strong><?= $t('Right now: paused addresses: {ips}, accounts asking for the check: {accounts}.', ['ips' => $activity['ips'], 'accounts' => $activity['accounts']]) ?></strong>
     <?php endif ?>
   </p>
   <?php if ($paused): ?>
-    <form method="post" action="<?= $self ?>?r=security-unblock" class="actions" data-confirm="<?= $t('Lift every login pause now? Anyone who was guessing can start again too.') ?>">
+    <form method="post" action="<?= $self ?>?r=security-unblock" class="actions" data-confirm="<?= $t('Lift every login pause and check now? Anyone who was guessing can start again too.') ?>">
       <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
       <button class="btn" type="submit"><?= $t('Lift the pauses') ?></button>
     </form>
@@ -173,7 +173,7 @@ $cspBadge = match ($cspMode) {
       <p><a href="<?= $self ?>?r=spam-protection#keys"><?= $t('Spam protection') ?></a></p>
     </details>
 
-    <label class="check"><input type="hidden" name="notify" value="0"><input type="checkbox" name="notify" value="1"<?= $login['notify'] ? ' checked' : '' ?>> <?= $t('Email the account’s owner when logins to their account are paused') ?></label>
+    <label class="check"><input type="hidden" name="notify" value="0"><input type="checkbox" name="notify" value="1"<?= $login['notify'] ? ' checked' : '' ?>> <?= $t('Email the account’s owner when their account is being guessed') ?></label>
 
     <details class="fold fold-small"><summary><?= $t('Limits and technical details') ?></summary>
       <div class="cols">
@@ -181,7 +181,7 @@ $cspBadge = match ($cspMode) {
         <label><?= $t('Wrong attempts per account, per hour') ?> <input type="number" name="account_limit" value="<?= (int) $login['account_limit'] ?>" min="3" max="1000" required></label>
         <label><?= $t('Ask for the check after this many') ?> <input type="number" name="after" value="<?= (int) $login['after'] ?>" min="1" max="50" required></label>
       </div>
-      <p class="muted"><?= $t('Wrong passwords and wrong two-step codes both count. The limits count the last hour, so a pause ends by itself. The account limit is higher, so one person guessing can’t easily keep a colleague out; the email tells the owner when it happens. Addresses are stored only as hashes. The “forgot password” form asks for the same check whenever the login page would.') ?></p>
+      <p class="muted"><?= $t('Wrong passwords and wrong two-step codes both count. The limits count the last hour, so a pause ends by itself. Only addresses are paused: an account that reaches its limit asks for the security check at every login instead (the built-in one even when the check is off), so strangers can’t keep its owner out. After a successful login the browser keeps a signed cookie for 180 days, and skips the pause and the check for that account until it gets the password wrong {ip} times itself. A new password or signing out everywhere makes those cookies worthless. Wrong two-step codes for one account pause its code step, because only someone who has the password can make them. Addresses are stored only as hashes. The “forgot password” form asks for the same check whenever the login page would.', ['ip' => $login['ip_limit']]) ?></p>
       <p class="muted"><?= $t('The built-in check is a small proof-of-work puzzle: the browser has to find a number whose SHA-256 hash matches, which takes it a moment, and each puzzle works once. It doesn’t stop a determined attacker who runs a browser, but it makes every guess slow and costly, and stops scripts that don’t run JavaScript. The limits are what really stop guessing.') ?></p>
       <p class="muted"><?= $t('Stored as <code>protection</code> in <code>var/settings.json</code>, a setting of this server: site files and assistants can’t change it. Locked out? <code>php lou protection unblock</code> lifts every pause, and <code>php lou protection login-captcha off</code> turns the check off.') ?></p>
     </details>

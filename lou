@@ -425,7 +425,7 @@ try {
                     echo "Form $id: security check " . ($protection->formCaptcha((string) $id) ?? 'none') . ", {$r['max']} per " . intdiv($r['window'], 60) . " min per visitor\n";
                 }
             } elseif ($sub === 'unblock') {
-                $n = (new Database($app->databaseFile()))->run("DELETE FROM rate_limits WHERE key LIKE 'login|%' OR key LIKE 'login-user|%' OR key LIKE 'forgot|%' OR key LIKE 'forgot-user|%'")->rowCount();
+                $n = (new Database($app->databaseFile()))->run(Lou\Admin\AdminApp::UNBLOCK_SQL)->rowCount();
                 echo "Every login pause was lifted ($n entries removed)\n";
             } elseif ($sub === 'login-captcha' && in_array($pos[2] ?? '', Lou\Captcha\Protection::LOGIN_MODES, true)) {
                 $file = $app->varDir . '/settings.json';
