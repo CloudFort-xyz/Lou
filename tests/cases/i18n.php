@@ -48,7 +48,8 @@ function i18n_keys(): array
     }
     $keys['Passwords must be at least 10 characters'] = 'Users.php';
     // the Security page's admin address checks (AdminAccess, CloudflareAccess) reach the admin as exceptions too
-    foreach (['src/Admin/AdminAccess.php', 'src/Http/CloudflareAccess.php'] as $f) {
+    // and so do the Media library's and the uploaders' (MediaLibrary, FileUpload, ImageProcessor)
+    foreach (['src/Admin/AdminAccess.php', 'src/Http/CloudflareAccess.php', 'src/Admin/MediaLibrary.php', 'src/Admin/FileUpload.php', 'src/Admin/ImageProcessor.php'] as $f) {
         preg_match_all('/new LouException\(\'([^\']*)\'\)/', (string) file_get_contents(dirname(__DIR__, 2) . '/' . $f), $m);
         foreach ($m[1] as $lit) {
             $keys[$lit] = basename($f);

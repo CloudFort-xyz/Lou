@@ -28,7 +28,7 @@ final class ImageProcessor
      * @param string $tmpFile  the uploaded file
      * @param string $origName the client's file name (only used for the slug)
      * @param string $siteDir  site/ directory; files go to site/assets/uploads/YYYY/
-     * @param string|null $replacePath an existing upload (/assets/uploads/…) to overwrite in place: the new image is
+     * @param string|null $replacePath an existing image under /assets/ (an upload or a theme image) to overwrite in place: the new image is
      *                                 saved in that file's format, so its address stays the same
      * @return array{src: string, width: int, height: int}
      */
@@ -36,8 +36,13 @@ final class ImageProcessor
     {
         if ($replacePath !== null) {
             $ext = strtolower(pathinfo($replacePath, PATHINFO_EXTENSION));
-            if (!FileUpload::replaceable($replacePath) || !in_array($ext, ['webp', 'png', 'jpg', 'jpeg', 'gif'], true)) {
-                throw new LouException('Only uploaded images (under /assets/uploads/) can be replaced');
+            // uploads, and the theme's own images (Media → Theme images), which keep their address too
+            $theme = (bool) preg_match('#^/assets/[A-Za-z0-9._/-]+$#', $replacePath) && !str_contains($replacePath, '..') && !str_contains($replacePath, '//');
+            if (!(FileUpload::replaceable($replacePath) || $theme)) {
+                throw new LouException('Only images in the site files can be replaced');
+            }
+            if (!in_array($ext, ['webp', 'png', 'jpg', 'jpeg', 'gif'], true)) {
+                throw new LouException('Only JPEG, PNG, GIF and WebP images can be replaced');
             }
             $rel = ltrim($replacePath, '/');
             [$w, $h] = $this->encode($tmpFile, $siteDir . '/' . $rel, $ext === 'jpeg' ? 'jpg' : $ext);
