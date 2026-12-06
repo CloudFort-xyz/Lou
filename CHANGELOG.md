@@ -23,6 +23,12 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - Image uploads can replace an existing upload in place (same address, same format), for the coming
   media library.
 
+### Fixed
+
+- The build's SEO check no longer says a link to a collection's feed (`/news/feed.xml`) doesn't exist.
+  Feeds are written after the pages are checked, and only by live builds, so the check now knows every
+  feed address up front, in previews too.
+
 ## 0.6.0
 
 ### New

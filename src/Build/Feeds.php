@@ -32,6 +32,20 @@ final class Feeds
         return str_ends_with($base, '/') ? $base . 'feed.xml' : null;
     }
 
+    /** Every feed address the site has (/news/feed.xml, ...): a live build writes them all. @return list<string> */
+    public static function paths(Site $site): array
+    {
+        $out = [];
+        foreach ($site->collections()->collections() as $col) {
+            foreach ($site->languages() as $lang) {
+                if (($path = self::path($site, $col, $lang)) !== null) {
+                    $out[] = $path;
+                }
+            }
+        }
+        return $out;
+    }
+
     /** Collections whose feed a page links to in its <head>: the list page (its base) and the entries' pages. @return list<Collection> */
     public static function forPage(Site $site, Page $page): array
     {
