@@ -370,8 +370,8 @@ final class AdminApp
             return $this->$method();
         } catch (LouException $e) {
             return $req->wantsJson()
-                ? Response::json(422, ['ok' => false, 'message' => $this->tr($e->getMessage())])
-                : $this->page($this->tr('Error'), 'message', ['message' => $this->tr($e->getMessage()), 'error' => true]);
+                ? Response::json(422, ['ok' => false, 'message' => $this->trError($e)])
+                : $this->page($this->tr('Error'), 'message', ['message' => $this->trError($e), 'error' => true]);
         }
     }
 
@@ -767,7 +767,7 @@ final class AdminApp
         try {
             $name = $users->setPasswordWithToken($token, $this->req->input('password'), $this->time());
         } catch (LouException $e) {
-            return $fail($this->tr($e->getMessage()));
+            return $fail($this->trError($e));
         }
         $this->db->audit('admin', $purpose === 'invite' ? 'invite-accepted' : 'password-reset', null, $name);
         // the link proves the email address, not the phone: with two-step login on, the app's code is still needed
@@ -983,6 +983,13 @@ final class AdminApp
     private function tr(string $message, array $vars = []): string
     {
         return $this->i18n()->plain($message, $vars);
+    }
+
+    /** A LouException's message in the admin language: its text with its {vars}, then its list of problems. */
+    private function trError(LouException $e): string
+    {
+        $text = $this->tr($e->text, $e->vars);
+        return $e->errors ? $text . "\n  - " . implode("\n  - ", $e->errors) : $text;
     }
 
     /** The content language the editor opens in: the user's choice if the site has it, else the site default. */
@@ -1749,7 +1756,7 @@ final class AdminApp
             $code = CustomCode::fromInput($this->req->input('head'), $this->req->input('body'), $csp);
         } catch (LouException $e) {
             // keep what was typed, so a typo in one address doesn't lose the pasted snippets
-            return $this->rGetCode(['problems' => [$this->tr($e->getMessage())],
+            return $this->rGetCode(['problems' => [$this->trError($e)],
                 'code' => new CustomCode($this->req->input('head'), $this->req->input('body'))]);
         }
         $d = $this->draft();
@@ -2039,7 +2046,7 @@ final class AdminApp
             $site = Site::load($app);
         } catch (LouException $ex) {
             $site = null;
-            $siteError = $ex->getMessage();
+            $siteError = $this->trError($ex);
         }
         $states = $this->entryStates();
         $sortField = ltrim($col->sort, '-');
@@ -2704,7 +2711,7 @@ final class AdminApp
             try {
                 $added[] = $this->storeUpload($f['tmp_name'], $f['name'], $dir)['src'];
             } catch (LouException $e) {
-                $errors[] = $f['name'] . ': ' . $this->tr($e->getMessage());
+                $errors[] = $f['name'] . ': ' . $this->trError($e);
             }
         }
         foreach ($added as $src) {
@@ -3347,7 +3354,7 @@ final class AdminApp
             $integrations->mailer()->send(new Message([$to], '[' . $app->config['name'] . '] Lou test email',
                 "This is a test email from the Lou admin of {$app->config['name']}.\n\nIf you can read this, form emails will arrive too.\n\nSent by {$this->user()} at " . gmdate('Y-m-d H:i') . " UTC."));
         } catch (LouException $e) {
-            $result = ['ok' => false, 'message' => $this->tr($e->getMessage())];
+            $result = ['ok' => false, 'message' => $this->trError($e)];
         }
         $this->db->audit('admin', 'mail-test', ($result['ok'] ? 'ok ' : 'failed ') . $to, $this->user());
         return $this->rGetEmail(['testResult' => $result, 'testTo' => $to]);
@@ -3501,7 +3508,7 @@ final class AdminApp
         try {
             $this->updater()->check();
         } catch (LouException $e) {
-            return $this->rGetUpdates(['checkError' => $e->getMessage()]);
+            return $this->rGetUpdates(['checkError' => $this->trError($e)]);
         }
         return Response::redirect($this->self() . '?r=updates');
     }
@@ -3718,7 +3725,7 @@ final class AdminApp
                 $r['ready'] = (bool) $ready;
             } catch (LouException $e) {
                 $r['held'] = 'problems';
-                $r['problems'] = [$e->getMessage()];
+                $r['problems'] = [$this->trError($e)];
             }
         }
         if (!$r['submitted']) {
@@ -4064,7 +4071,7 @@ final class AdminApp
                     ? throw new LouException('This is not an Excel (.xlsx) file')
                     : Csv::read((string) file_get_contents($tmp), RedirectTable::MAX_ROWS + 1));
         } catch (LouException $e) {
-            throw new LouException($this->tr($e->getMessage()));
+            throw new LouException($this->trError($e));
         }
         $cells = RedirectTable::cells($sheet, $this->tr(...));
         if (!$cells) {

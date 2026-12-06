@@ -26,7 +26,7 @@ final class MailchimpProvider implements Provider
     {
         $dc = substr(strrchr($this->apiKey, '-') ?: '', 1);
         if (!preg_match('/^[a-z0-9]+$/', $dc)) {
-            throw new LouException('Mailchimp API key must end with the data center, e.g. "-us21"');
+            throw new LouException('Mailchimp API key must end with the data center, e.g. “-us21”');
         }
         $hash = md5(strtolower(trim($email)));
         $body = [
