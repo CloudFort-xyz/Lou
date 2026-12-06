@@ -59,6 +59,15 @@ final class PathPolicy
         }
     }
 
+    /**
+     * Whether a server may run or interpret a file with this name: any dot-separated segment is a script extension
+     * (case-insensitive, so shell.PHP and x.php.jpg count). Used for archives, where the other rules are a denylist.
+     */
+    public static function isExecutableName(string $path): bool
+    {
+        return (bool) preg_match('/\.(php\d?|phtml|phar|pht|phps|shtml?|cgi|pl|py|sh|asp|aspx|jsp)(\.|$)/i', basename($path));
+    }
+
     public static function isBinary(string $path): bool
     {
         return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::BINARY_EXT, true);

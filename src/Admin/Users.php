@@ -63,6 +63,9 @@ final class Users
         if ($old) {
             // a new password signs out the sessions started with the old one
             $users[$key]['sv'] = (int) ($old['sv'] ?? 0) + 1;
+        } else {
+            // a random start, so the session of an earlier user of this name (sv 0) never matches the new account
+            $users[$key]['sv'] = self::freshSessionVersion();
         }
         $this->save($users);
     }
@@ -82,7 +85,7 @@ final class Users
         if (isset($users[$key])) {
             throw new LouException('There is already a user with that name.');
         }
-        $users[$key] = ['hash' => '', 'role' => $role, 'created' => gmdate('c', $now), 'email' => $email];
+        $users[$key] = ['hash' => '', 'role' => $role, 'created' => gmdate('c', $now), 'email' => $email, 'sv' => self::freshSessionVersion()];
         $this->save($users);
         return $this->link($key, 'invite', $by, $now, self::INVITE_TTL);
     }
@@ -164,6 +167,11 @@ final class Users
     public function sessionVersion(string $name): int
     {
         return (int) ($this->get($name)['sv'] ?? 0);
+    }
+
+    private static function freshSessionVersion(): int
+    {
+        return random_int(1000, 2 ** 31 - 1);
     }
 
     /** @return int the new session version */
@@ -328,6 +336,7 @@ final class Users
         $this->update($name, function (array $u) use ($new): array {
             $u['hash'] = password_hash($new, PASSWORD_DEFAULT);
             $u['sv'] = (int) ($u['sv'] ?? 0) + 1;
+            unset($u['link']); // a reset or invite link issued before this change must not work any more
             return $u;
         });
     }

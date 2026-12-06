@@ -20,7 +20,7 @@ function secret_admin(string $slug = 'k3jx9q2mzt7v4pw8ra1c', ?string $user = 'be
     $file = $app->varDir . '/settings.json';
     Fs::writeJson($file, ['admin_slug' => $slug] + (is_file($file) ? Fs::readJson($file) : []));
     $app = new App($app->root);
-    $session = new ArraySession($user === null ? [] : ['user' => $user, 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']);
+    $session = new ArraySession($user === null ? [] : ['user' => $user, 'role' => 'admin', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion($user), 'started' => time(), 'seen' => time(), 'csrf' => 'tok']);
     return [new AdminApp($app, $db, $session), $session, $app, $db];
 }
 

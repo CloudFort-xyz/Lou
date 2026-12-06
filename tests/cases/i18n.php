@@ -179,6 +179,7 @@ test('admin: profile switches the whole admin to Hungarian for that user only', 
 
     // the other user still sees English
     $session->set('user', 'kliens');
+    $session->set('sv', (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'));
     $session->set('role', 'editor');
     contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, 'Latest submissions');
 
@@ -208,6 +209,7 @@ test('admin: dark mode follows the device until the user picks Light or Dark on 
 
     // only this user is affected, and unknown values fall back to the device setting
     $session->set('user', 'kliens');
+    $session->set('sv', (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'));
     $session->set('role', 'editor');
     contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, '<html lang="en">');
     $admin->handle(admin_req('POST', 'profile', ['theme' => 'neon"><script>'], $html));
@@ -236,6 +238,7 @@ test('admin: a colour theme from Profile is drawn from the first paint, together
     contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, '<html lang="en" data-accent="teal">', 'with the device setting');
 
     $session->set('user', 'kliens');
+    $session->set('sv', (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'));
     $session->set('role', 'editor');
     check(!str_contains($admin->handle(admin_req('GET', 'dashboard', [], $html))->body, 'data-accent='), 'other users keep Blue');
     $admin->handle(admin_req('POST', 'profile', ['accent' => 'pink"><script>'], $html));

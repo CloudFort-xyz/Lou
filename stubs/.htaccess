@@ -6,7 +6,7 @@ AddDefaultCharset utf-8
 # LOU:ERROR-PAGES
 
 # --- No PHP anywhere (the endpoint folder's .htaccess re-allows its stubs) 
-<FilesMatch "\.(php|phtml|phar|php\d)$">
+<FilesMatch "(?i)\.(php|phtml|phar|pht|php\d)(\.|$)">
     Require all denied
 </FilesMatch>
 # (.well-known stays reachable: the OAuth discovery rewrite below needs it)

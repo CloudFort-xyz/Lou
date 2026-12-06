@@ -134,13 +134,13 @@ test('custom code: admins save it to their draft, it goes live through Review an
 
     // editors and contributors can't open it, save it, or bring an old version back from History
     foreach (['editor', 'contributor'] as $role) {
-        $other = new AdminApp($app, $db, new ArraySession(['user' => 'kliens', 'role' => $role, 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
+        $other = new AdminApp($app, $db, new ArraySession(['user' => 'kliens', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'), 'role' => $role, 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
         check($other->handle(admin_req('GET', 'code', [], code_html()))->status === 403, "$role GET");
         check($other->handle(admin_req('POST', 'code', ['head' => '<script>x()</script>'], code_html()))->status === 403, "$role POST");
         $other->handle(admin_req('POST', 'history-restore', ['id' => $entry[0]['id'], 'side' => 'before'], code_html()));
         check(!in_array('code.json', \Lou\Content\Workspace::draft($app, 'user:kliens')->changedFiles(), true), "$role can't restore code.json");
     }
-    $menu = (new AdminApp($app, $db, new ArraySession(['user' => 'kliens', 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
+    $menu = (new AdminApp($app, $db, new ArraySession(['user' => 'kliens', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'), 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
         ->handle(admin_req('GET', 'pages', [], code_html()))->body;
     check(!str_contains($menu, '?r=code"'), 'not in the editor menu');
     contains($admin->handle(admin_req('GET', 'pages', [], code_html()))->body, '?r=code"');
@@ -178,7 +178,7 @@ test('security: the live CSP can be strict, report-only or off; admins only, CSR
     (new Builder(new App($app->root)))->build();
     contains($htaccess(), 'Header always set Content-Security-Policy "default-src');
 
-    $editor = new AdminApp($app, $db, new ArraySession(['user' => 'kliens', 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
+    $editor = new AdminApp($app, $db, new ArraySession(['user' => 'kliens', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'), 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
     check($editor->handle(admin_req('GET', 'security', [], code_html()))->status === 403, 'editor GET');
     check($editor->handle(admin_req('POST', 'security', ['csp' => 'off'], code_html()))->status === 403, 'editor POST');
 });

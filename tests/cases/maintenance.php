@@ -188,7 +188,7 @@ test('maintenance: admin page turns it on and off, the top bar shows it, and onl
     check(count($db->run("SELECT * FROM audit_log WHERE action = 'maintenance'")->fetchAll()) === 3, 'audited');
     // editors see that it is on, but can't switch it
     (new Maintenance($app))->turnOn('bence', null);
-    $editor = new Lou\Admin\AdminApp($app, $db, new Lou\Admin\ArraySession(['user' => 'kliens', 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
+    $editor = new Lou\Admin\AdminApp($app, $db, new Lou\Admin\ArraySession(['user' => 'kliens', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'), 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
     $page = $editor->handle(admin_req('GET', 'dashboard', [], $html))->body;
     contains($page, '<span class="topbar-maint is-on"', 'editor sees the state');
     check($editor->handle(admin_req('POST', 'maintenance', ['action' => 'off'], $html))->status === 403, 'editor cannot switch');
