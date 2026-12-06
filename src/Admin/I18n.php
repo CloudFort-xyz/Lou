@@ -33,6 +33,8 @@ final class I18n
         'Duplicated.', 'Deleted.', 'Moved.', 'Not changed in {langs}, because that list is different there.',
         'This page is hidden from search engines.', 'Title: {t}/60 characters. Description: {d}/160 characters.',
         'set on this page', 'first image of the page', 'site default', 'none', 'Removed from the menu.', 'Added to the menu.',
+        'Choose from Media', 'Search', 'Cancel', 'Loading…', 'No files of this kind yet. Upload them on the Media page.',
+        'Search by name', 'Chosen: {name}', '{n} selected',
     ];
 
     /** @param array<string, string> $messages */

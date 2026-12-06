@@ -21,6 +21,10 @@ return static function (array $def, string $field, mixed $value, string $name, s
     $file = 'file__' . str_replace('.', '__', $path);
     $req = !empty($def['required']) ? ' required' : '';
     $str = is_scalar($value) ? (string) $value : '';
+    // "Choose from Media" (admin.js): fills a hidden input with the picked file's address; hidden without JavaScript
+    $mediaPick = static fn (string $kind, string $input, string $id): string => '<input type="hidden" name="' . $e($input) . '" id="' . $id . '">'
+        . '<p class="row"><button class="btn" type="button" data-media-pick="' . $kind . '" data-media-target="' . $id . '" data-media-label="' . $id . '-name" hidden>'
+        . $t('Choose from Media') . '</button> <span class="muted" id="' . $id . '-name"></span></p>';
     switch ($def['type']) {
         case 'text':
             return '<label>' . $label . $shared . $helpHtml . '<input name="' . $e($name) . '" value="' . $e($str) . '"' . (isset($def['max']) ? ' maxlength="' . (int) $def['max'] . '"' : '') . $req . '></label>';
@@ -72,6 +76,7 @@ return static function (array $def, string $field, mixed $value, string $name, s
                 . '<label>' . $t('Link text') . '<input name="' . $e($name) . '[label]" value="' . $e((string) ($v['label'] ?? '')) . '"></label></fieldset>';
         case 'image':
             $v = is_array($value) ? $value : [];
+            $pickId = 'pick-' . substr(md5($name), 0, 10);
             $src = (string) ($v['src'] ?? '');
             $out = '<fieldset class="image-field"><legend>' . $label . $shared . '</legend>' . $helpHtml;
             if ($src !== '') {
@@ -82,6 +87,7 @@ return static function (array $def, string $field, mixed $value, string $name, s
                 }
             }
             $out .= '<label>' . ($src !== '' ? $t('Replace with') : $t('Upload an image')) . ' <input type="file" name="' . $e($file) . '" accept="image/jpeg,image/png,image/webp,image/gif"></label>'
+                . $mediaPick('image', $name . '[media]', $pickId)
                 . '<label>' . $t('Description (alt text)') . ' <input name="' . $e($name) . '[alt]" maxlength="300" value="' . $e((string) ($v['alt'] ?? '')) . '"></label>';
             if ($src !== '') {
                 $out .= '<label class="check"><input type="checkbox" name="' . $e($name) . '[remove]" value="1"> ' . $t('Remove the image') . '</label>';
@@ -106,6 +112,7 @@ return static function (array $def, string $field, mixed $value, string $name, s
                     . '<input type="hidden" name="' . $e($name) . '[src]" value="' . $e($src) . '">';
             }
             $out .= '<label>' . ($src !== '' ? $t('Replace with') : $t('Upload a video')) . ' <input type="file" name="' . $e($file) . '" accept="video/mp4,video/webm,video/ogg,video/quicktime"></label>'
+                . $mediaPick('video', $name . '[media]', 'pick-' . substr(md5($name), 0, 10))
                 . '<small class="muted">' . $t('MP4 plays everywhere. The file is used as it is, so keep it small.') . '</small>';
             if (!empty($poster['src'])) {
                 $out .= '<img class="thumb" src="' . $e($thumb((string) $poster['src'])) . '" alt="">'
@@ -131,6 +138,7 @@ return static function (array $def, string $field, mixed $value, string $name, s
                     . (isset($v['size']) ? '<input type="hidden" name="' . $e($name) . '[size]" value="' . (int) $v['size'] . '">' : '');
             }
             $out .= '<label>' . ($src !== '' ? $t('Replace with') : $t('Upload a file')) . ' <input type="file" name="' . $e($file) . '" accept="' . $e(implode(',', array_map(fn ($x) => ".$x", $types))) . '"></label>'
+                . $mediaPick('file', $name . '[media]', 'pick-' . substr(md5($name), 0, 10))
                 . '<small class="muted">' . $t('Allowed: {types}', ['types' => implode(', ', $types)]) . '</small>'
                 . '<label>' . $t('Link text (the file name otherwise)') . ' <input name="' . $e($name) . '[label]" maxlength="200" value="' . $e((string) ($v['label'] ?? '')) . '"></label>';
             if ($src !== '') {
@@ -151,7 +159,8 @@ return static function (array $def, string $field, mixed $value, string $name, s
                     . '<label>' . $t('Description (alt text)') . '<input name="' . $n . '[alt]" value="' . $e((string) ($img['alt'] ?? '')) . '"></label>'
                     . '<label class="check"><input type="checkbox" name="' . $n . '[remove]" value="1"> ' . $t('Remove') . '</label></div>';
             }
-            return $out . '</div><label>' . $t('Add images') . ' <input type="file" name="' . $e($file) . '[]" multiple accept="image/jpeg,image/png,image/webp,image/gif"></label></fieldset>';
+            return $out . '</div><label>' . $t('Add images') . ' <input type="file" name="' . $e($file) . '[]" multiple accept="image/jpeg,image/png,image/webp,image/gif"></label>'
+                . $mediaPick('image', $name . '[_media]', 'pick-' . substr(md5($name), 0, 10)) . '</fieldset>';
         case 'group':
             $out = '<fieldset class="group-field"><legend>' . $label . $shared . '</legend>' . $helpHtml;
             foreach ($def['fields'] as $sub => $subDef) {

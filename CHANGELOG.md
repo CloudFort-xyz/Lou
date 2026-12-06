@@ -18,6 +18,15 @@ text of its GitHub release (`php lou release-notes --version=X`).
   Uploads are checked against an allow-list and by their content, so markup, SVG and scripts are never
   accepted. See SPEC 4.1 and 5.
 
+- **Media library.** Admin → Media lists every uploaded file, like WordPress's Media: a grid or a list,
+  filtered by type (images, videos, audio, PDFs, documents…), folder and name. Upload several files at
+  once, replace a file at the same address (pages that use it show the new one, and image sizes in
+  content follow), and sort files into folders that are virtual, so moving a file never breaks a link.
+  Each file shows where it is used, an "Unused" filter finds the rest, and "Clean up unused files"
+  deletes them in one go. Everything goes through the draft and Review, and History keeps deleted
+  files. The theme's images are listed too and can be replaced. A "Choose from Media" button picks
+  existing files in the page editor, Site details and the field forms. See SPEC 8.
+
 ### Changed
 
 - **PHP 8.5 and 8.6 are supported.** Lou runs on PHP 8.3 to 8.6, and CI tests all four. The code no

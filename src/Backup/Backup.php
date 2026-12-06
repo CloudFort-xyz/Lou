@@ -44,7 +44,7 @@ final class Backup
     public static function partOf(string $rel): string
     {
         return match (true) {
-            str_starts_with($rel, 'assets/uploads/')                                 => 'media',
+            str_starts_with($rel, 'assets/uploads/'), $rel === 'media.json'          => 'media',
             str_starts_with($rel, 'templates/') || str_starts_with($rel, 'assets/') => 'design',
             default                                                                  => 'content',
         };

@@ -68,9 +68,10 @@ final class PathPolicy
         return (bool) preg_match('/\.(php\d?|phtml|phar|pht|phps|shtml?|cgi|pl|py|sh|asp|aspx|jsp)(\.|$)/i', basename($path));
     }
 
+    /** Images, fonts and anything uploaded (videos, PDFs, documents…): never shown as text or diffed. */
     public static function isBinary(string $path): bool
     {
-        return in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::BINARY_EXT, true);
+        return str_starts_with(ltrim($path, '/'), 'assets/uploads/') || in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), self::BINARY_EXT, true);
     }
 
     /** @return list<string> problems with the content (empty = OK) */

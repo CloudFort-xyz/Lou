@@ -21,8 +21,11 @@ final class EntryForm
      * @param \Closure(array): ?array $upload turns one $_FILES item into an image value ({src, width, height}), or null without a file
      * @param (\Closure(array, string, ?array): ?array)|null $uploadFile the same for videos and downloads: ($file, 'video'|'file',
      *        accepted types or null) → {src, size, type} (FileUpload::process)
+     * @param (\Closure(string, string): array)|null $media a file picked from the Media library (the field's "media" input, or
+     *        "_media" for a gallery): ($src, 'image'|'video'|'file') → {src, width?, height?, size?}; throws when it doesn't fit
      */
-    public function __construct(private readonly array $files, private readonly \Closure $upload, private readonly ?\Closure $uploadFile = null)
+    public function __construct(private readonly array $files, private readonly \Closure $upload, private readonly ?\Closure $uploadFile = null,
+        private readonly ?\Closure $media = null)
     {
     }
 
@@ -92,7 +95,7 @@ final class EntryForm
                 if (!empty($raw['remove'])) {
                     return null;
                 }
-                $up = $this->uploadKind($path, 'video', null);
+                $up = $this->uploadKind($path, 'video', null) ?? $this->picked($raw['media'] ?? null, 'video');
                 $src = $up['src'] ?? trim((string) ($raw['src'] ?? ''));
                 if ($src === '') {
                     return null;
@@ -109,7 +112,11 @@ final class EntryForm
                 if (!empty($raw['remove'])) {
                     return null;
                 }
-                $up = $this->uploadKind($path, 'file', isset($def['accept']) ? array_map('strval', $def['accept']) : null);
+                $accept = isset($def['accept']) ? array_map('strval', $def['accept']) : null;
+                $up = $this->uploadKind($path, 'file', $accept);
+                if ($up === null && ($up = $this->picked($raw['media'] ?? null, 'file')) !== null && $accept !== null && !in_array($up['type'], $accept, true)) {
+                    throw new LouException("'$path': this type of file is not allowed here");
+                }
                 $src = $up['src'] ?? trim((string) ($raw['src'] ?? ''));
                 if ($src === '') {
                     return null;
@@ -128,6 +135,9 @@ final class EntryForm
                     if (($img = ($this->upload)($file)) !== null) {
                         $out[] = $img + ['alt' => ''];
                     }
+                }
+                if (is_array($raw) && ($img = $this->picked($raw['_media'] ?? null, 'image')) !== null) {
+                    $out[] = ['src' => $img['src'], 'alt' => ''] + array_intersect_key($img, ['width' => 1, 'height' => 1]);
                 }
                 return $out === [] ? null : $out;
             case 'group':
@@ -156,7 +166,7 @@ final class EntryForm
         if (!empty($raw['remove'])) {
             return null;
         }
-        $img = $file !== null ? ($this->upload)($file) : null;
+        $img = $file !== null ? ($this->upload)($file) : $this->picked($raw['media'] ?? null, 'image');
         $src = $img['src'] ?? trim((string) ($raw['src'] ?? ''));
         if ($src === '') {
             return null;
@@ -170,6 +180,19 @@ final class EntryForm
             }
         }
         return $out;
+    }
+
+    /** A file chosen in the Media picker, or null when none was. */
+    private function picked(mixed $src, string $kind): ?array
+    {
+        $src = is_string($src) ? trim($src) : '';
+        if ($src === '') {
+            return null;
+        }
+        if ($this->media === null) {
+            throw new LouException('Files from Media cannot be used here');
+        }
+        return ($this->media)($src, $kind);
     }
 
     /** @return array{src: string, size: int, type: string}|null the stored video or download, null without an upload */
