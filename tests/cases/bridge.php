@@ -154,7 +154,7 @@ test('bridge: MCP needs a valid token, blocks foreign origins and rate-limits fa
     check($mcp->handle(new Request('GET', [], [], ['authorization' => "Bearer $token"]))->status === 405, 'GET is 405');
 
     $ids = array_keys((new Tokens($app->varDir . '/tokens.json'))->all());
-    (new Tokens($app->varDir . '/tokens.json'))->revoke($ids[0]);
+    (new Tokens($app->varDir . '/tokens.json'))->revoke((string) $ids[0]);   // an all-digit id comes back as an int array key
     check(rpc($mcp, $token, $init)[0] === 401, 'revoked token');
     for ($i = 0; $i < 20; $i++) {
         rpc($mcp, 'nope', $init);
