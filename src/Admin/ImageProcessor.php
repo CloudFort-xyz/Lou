@@ -108,7 +108,6 @@ final class ImageProcessor
         if (imagesx($img) > $this->maxWidth) {
             $scaled = imagescale($img, $this->maxWidth, -1, IMG_BICUBIC);
             if ($scaled) {
-                imagedestroy($img);
                 $img = $scaled;
                 imagealphablending($img, false);
                 imagesavealpha($img, true);
@@ -124,7 +123,7 @@ final class ImageProcessor
             'gif'  => imagegif($img, $dest),
             default => imagejpeg($img, $dest, 85),
         };
-        imagedestroy($img);
+        unset($img); // frees the image; imagedestroy() is a no-op since PHP 8.0 and deprecated in 8.5
         if (!$ok) {
             throw new LouException('Saving the image failed');
         }

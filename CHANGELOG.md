@@ -20,6 +20,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### Changed
 
+- **PHP 8.5 and 8.6 are supported.** Lou runs on PHP 8.3 to 8.6, and CI tests all four. The code no
+  longer calls functions deprecated in PHP 8.5 (`imagedestroy()`, `curl_close()`, `fputcsv()` without
+  an explicit escape character; submission CSV exports now use plain RFC 4180 quoting). The test suite
+  fails on any PHP warning or deprecation. The installer and `php lou check` warn, without blocking,
+  on a PHP version newer than the ones tested.
 - Image uploads can replace an existing upload in place (same address, same format), for the coming
   media library.
 

@@ -17,7 +17,7 @@ sites that are mostly content and have very little interaction.
   an **LLM chat session** of the client's choice. Every change lands in a
   staging copy with a preview link and goes live only after a human approves
   it.
-- It runs on **plain shared PHP hosting** (PHP 8.3+, FTP/SSH). There's no Node,
+- It runs on **plain shared PHP hosting** (PHP 8.3–8.6, FTP/SSH). There's no Node,
   no build server, no framework, and no database server.
 
 ### Non-goals
@@ -34,7 +34,7 @@ sites that are mostly content and have very little interaction.
 2. **Small attack surface.** The web root holds static files and a few
    single-purpose endpoint files. Core code, content, config and data live
    outside the web root.
-3. **No framework, no required dependencies.** It uses plain PHP 8.3 with a
+3. **No framework, no required dependencies.** It uses plain PHP (8.3–8.6) with a
    PSR-4 autoloader. Composer is optional and only for dev tooling.
 4. **Files are the source of truth.** Content and templates are plain files
    that diff well, so Git is a natural (but optional) history layer.
@@ -1584,7 +1584,7 @@ without approval.
 
 ## 11. Requirements
 
-- PHP 8.3+ with `pdo_sqlite`, `gd` (with WebP), `curl`, `mbstring`, `zip`,
+- PHP 8.3, 8.4, 8.5 or 8.6 (CI tests all four; newer versions should work and the installer warns) with `pdo_sqlite`, `gd` (with WebP), `curl`, `mbstring`, `zip`,
   `dom` and `openssl`. Recommended: `sodium` (checks the signature of
   updates; in PHP by default), `intl` and `exif`. `php lou check` and the
   web installer list what's missing.

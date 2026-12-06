@@ -24,7 +24,7 @@ This guide sets Lou up on cPanel shared hosting with **Git Version Control**, us
 
 ## 1. PHP
 
-1. **MultiPHP Manager**: set the domain to **PHP 8.3** (`ea-php83`) or newer.
+1. **MultiPHP Manager**: set the domain to **PHP 8.3 to 8.6** (`ea-php83`, `ea-php84`, `ea-php85` or `ea-php86`).
 2. **Extensions**: you need `pdo_sqlite`, `gd` (with WebP), `curl`, `mbstring`, `zip`, `dom` and `openssl`. `sodium` (for checking updates), `intl` and `exif` are recommended. On EasyApache they're usually already on. On CloudLinux, enable them under **Select PHP Version**.
 3. On the command line, `php` is often an older system PHP, so **always use the full path**. To save typing, add an alias:
 
