@@ -182,6 +182,100 @@
     });
   });
 
+  // Media picker (views/media.php, SPEC 8): a button with data-media-pick="image|video|file|any" and
+  // data-media-target="<input id>" opens a list of the library's files; picking one puts its address into that
+  // input (and into the <img> named by data-media-preview). Without JavaScript the button stays hidden.
+  var picker = null;
+  function openPicker(button) {
+    var target = document.getElementById(button.dataset.mediaTarget);
+    if (!target) return;
+    if (!picker) {
+      picker = document.createElement('dialog');
+      picker.className = 'media-picker';
+      picker.innerHTML = '<form method="dialog" class="stack"><h2></h2><label><span></span> <input type="search"></label>'
+        + '<p class="muted" hidden></p><ul class="media-grid media-pick-grid"></ul><div class="row"><button class="btn btn-link" value="cancel"></button></div></form>';
+      picker.querySelector('h2').textContent = t('Choose from Media');
+      picker.querySelector('label span').textContent = t('Search');
+      picker.querySelector('button').textContent = t('Cancel');
+      body.appendChild(picker);
+      picker.querySelector('input').addEventListener('input', function () {
+        var q = this.value.toLowerCase();
+        picker.querySelectorAll('.media-pick-grid li').forEach(function (li) { li.hidden = q !== '' && li.dataset.name.indexOf(q) < 0; });
+      });
+    }
+    var list = picker.querySelector('.media-pick-grid');
+    var note = picker.querySelector('p');
+    list.textContent = '';
+    note.hidden = false;
+    note.textContent = t('Loading…');
+    picker.querySelector('input').value = '';
+    picker.showModal();
+    fetch(self + '?r=media-list&type=' + encodeURIComponent(button.dataset.mediaPick || 'any'), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        var items = res.items || [];
+        note.hidden = items.length > 0;
+        note.textContent = t('No files of this kind yet. Upload them on the Media page.');
+        items.forEach(function (it) {
+          var li = document.createElement('li');
+          li.className = 'media-card';
+          li.dataset.name = it.name.toLowerCase();
+          var b = document.createElement('button');
+          b.type = 'button';
+          if (it.thumb) {
+            var img = document.createElement('img');
+            img.src = it.thumb; img.alt = ''; img.loading = 'lazy';
+            if (it.width) { img.width = it.width; img.height = it.height; }
+            b.appendChild(img);
+          } else {
+            var tile = document.createElement('span');
+            tile.className = 'media-tile media-tile-' + it.type;
+            tile.textContent = it.ext.toUpperCase();
+            b.appendChild(tile);
+          }
+          var name = document.createElement('span');
+          name.className = 'media-name';
+          name.textContent = it.name;
+          b.appendChild(name);
+          b.addEventListener('click', function () {
+            target.value = it.src;
+            target.dispatchEvent(new Event('change', { bubbles: true }));
+            var preview = button.dataset.mediaPreview && document.getElementById(button.dataset.mediaPreview);
+            if (preview && it.thumb) { preview.src = it.thumb; preview.hidden = false; }
+            var label = button.dataset.mediaLabel && document.getElementById(button.dataset.mediaLabel);
+            if (label) label.textContent = it.name;
+            picker.close();
+          });
+          li.appendChild(b);
+          list.appendChild(li);
+        });
+      }, function () { note.textContent = t('Failed'); });
+  }
+  document.querySelectorAll('[data-media-pick]').forEach(function (b) {
+    b.hidden = false;
+    b.addEventListener('click', function () { openPicker(b); });
+  });
+
+  // Media page: files dropped on the upload box are uploaded at once (choosing them in the file dialog too).
+  document.querySelectorAll('[data-media-upload]').forEach(function (form) {
+    var input = form.querySelector('input[type=file]');
+    var drop = form.querySelector('.media-drop');
+    input.addEventListener('change', function () { if (input.files.length) form.requestSubmit ? form.requestSubmit() : form.submit(); });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('is-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      drop.addEventListener(ev, function () { drop.classList.remove('is-over'); });
+    });
+    drop.addEventListener('drop', function (e) {
+      e.preventDefault();
+      if (e.dataTransfer && e.dataTransfer.files.length) {
+        input.files = e.dataTransfer.files;
+        input.dispatchEvent(new Event('change'));
+      }
+    });
+  });
+
   // Profile: show a colour theme as soon as it is picked. It is kept only when the form is saved.
   document.querySelectorAll('input[name=accent]').forEach(function (r) {
     r.addEventListener('change', function () {
@@ -601,7 +695,7 @@
     fd.append('field', imageField);
     dialog.close();
     say(t('Uploading…'));
-    post('image', fd).then(function (res) { done(res); imageForm.reset(); });
+    post('image', fd).then(function (res) { done(res); imageForm.reset(); imageForm.elements.media.value = ''; });
   });
 
   // messages from the preview (editor.js)
@@ -635,6 +729,8 @@
       document.getElementById('image-site-note').hidden = !m.site;
       document.getElementById('image-current').src = m.src || '';
       imageForm.elements.alt.value = m.alt || '';
+      imageForm.elements.media.value = '';
+      document.getElementById('image-picked').textContent = '';
       dialog.showModal();
     }
   });

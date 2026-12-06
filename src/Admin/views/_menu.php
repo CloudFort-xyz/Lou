@@ -28,6 +28,8 @@ return [
         ...array_map(static fn (string $id, string $label): array => ['route' => 'terms&taxonomy=' . $id . '&collection=' . $c['id'], 'label' => $label],
             array_keys($c['taxonomies']), array_values($c['taxonomies'])),
     ]], $collectionMenu ?? []),
+    // like WordPress's Media: every uploaded file, by type and (virtual) folder
+    ['route' => 'media', 'label' => $t->plain('Media'), 'icon' => 'image', 'match' => ['media-item', 'media-cleanup']],
     ['route' => 'review', 'label' => $t->plain('Review'), 'icon' => 'check', 'count' => $staged, 'title' => $t->plain('{n} staged', ['n' => $staged])],
     // History: undo a single file through the draft, or (admins) put a whole earlier live site back right away
     ['route' => 'history', 'label' => $t->plain('History'), 'icon' => 'clock', 'children' => [

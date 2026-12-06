@@ -887,6 +887,7 @@ expiry).
     Site details, Shared links
   - One section per collection (4.1), named after it: All entries, Add new,
     and one item per taxonomy it uses (the terms page)
+  - Media (every uploaded file, see "Media" below)
   - Review (with the number of staged changes)
   - History: Changes, Undo a publish
   - Submissions, Subscribers
@@ -896,6 +897,55 @@ expiry).
   - Settings: General (site address, admin language, admin folder), Email,
     Search engines (6.2), Redirects (6.1), Custom code, Security
   - Profile
+- **Media** (`?r=media`, contributors and up), like WordPress's Media
+  library. It lists the files in `site/assets/uploads/` of the person's draft
+  as a grid of thumbnails or a list, filtered by type (images, videos, audio,
+  PDFs, documents, archives, other), by folder and by name, sorted by date,
+  name or size. The theme's images (the rest of `site/assets/`) are shown
+  under "Theme images": they can be replaced, but not moved or deleted.
+  - *Uploads*: several files at once (or dropped on the box). Images go
+    through `ImageProcessor` (resized, re-encoded to WebP). Other files go
+    through `FileUpload`: an allow-list of extensions (video: mp4, webm, ogv,
+    mov up to 200 MB; pdf, office and OpenDocument files, rtf, txt, csv, zip,
+    mp3, m4a, ogg, wav, epub up to 50 MB) whose sniffed MIME type must fit the
+    extension, stored as they are. SVG, HTML, scripts and PHP are refused.
+  - *Folders are virtual.* They only sort the Media page and are kept in
+    `site/media.json` (`folders`, and per file its `folder` and upload
+    date), three levels deep at most. Moving a file, or renaming or removing
+    a folder, never changes a file's address, so nothing that links to it
+    breaks and no redirects are needed. Removing a folder moves its files up
+    a level.
+  - *Where a file is used.* Every file shows how many site files mention its
+    address: content and collection JSON, `config.php`, `menu.json`,
+    `code.json`, templates, and styles and scripts under `assets/` (for theme
+    images also the path below `assets/`, as `$v->asset()` names it). A
+    file's page lists them, with links to the page, entry or Site details
+    that uses it, and an "Unused" filter shows the files nothing uses.
+  - *Replace* uploads a new file to the same address (images are re-encoded
+    to the old file's format; other files must have the same extension).
+    When an image's size changes, the `width`/`height` of every `{src,
+    width, height}` in content that points to it is updated too. The live
+    site's `?v=` hash on image addresses changes with the file, so browsers
+    fetch the new one.
+  - *Delete* and *Clean up unused files* (`?r=media-cleanup`: every unused
+    upload, ticked; each one is checked again before it is deleted) work on
+    the draft like any change: Review can bring files back before publishing,
+    and History keeps a copy of every deleted file after it.
+  - *Picker.* `?r=media-list&type=image|video|file|any` lists the library as
+    JSON. A button with `data-media-pick="<type>"` and
+    `data-media-target="<input id>"` (optional `data-media-preview`,
+    `data-media-label`) opens it in a dialog and puts the chosen address into
+    that input. The editor's image dialog and Site details use it: a posted
+    `media` address sets the image (with its width and height) instead of an
+    upload. So do the image, gallery, video and file inputs of the entry and
+    page field forms (`f[<field>][media]`, `f[<field>][_media]` for a
+    gallery), checked against the field's kind and `accept`.
+  - Thumbnails and previews come from `?r=media-file&src=…`, which serves
+    only library files of the draft, typed by extension (never sniffed),
+    sandboxed, and anything but images, video, audio and PDFs as a download;
+    files over 32 MB are not sent through PHP.
+  - `media.json` and uploads are in the `media` backup part (8.2); in Review
+    they show under "Images and files", and uploads are never diffed as text.
 - **Collection screens (4.1).** All of them are open to contributors and write
   to the person's draft through the same code as the MCP entry tools, so the
   schema checks are the same.
