@@ -2,6 +2,7 @@
   <h1><?= $t('Backups') ?></h1>
   <a class="btn btn-primary" href="<?= $self ?>?r=backup-new"><?= $t('Create backup') ?></a>
   <a class="btn" href="<?= $self ?>?r=backup-restore"><?= $t('Restore a backup') ?></a>
+  <?php if ($files): ?><a class="btn" href="<?= $self ?>?r=backup-cleanup"><?= $t('Clean up') ?></a><?php endif ?>
 </div>
 <p class="muted"><?= $t('Content, images, templates and the database in one .zip. Passwords and API keys are not included.') ?></p>
 <?php

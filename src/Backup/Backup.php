@@ -477,4 +477,68 @@ final class Backup
             unlink($f);
         }
     }
+
+    /**
+     * Every backup in var/backups/, newest first. created: from the name's -YYYYMMDD-HHMMSS (UTC), else the file time.
+     * @return list<array{file: string, created: int, size: int}>
+     */
+    public function all(): array
+    {
+        $list = [];
+        foreach (glob($this->backupDir() . '/*.zip') ?: [] as $path) {
+            $file = basename($path);
+            if (!self::validName($file)) {
+                continue;
+            }
+            $at = preg_match('/-(\d{8}-\d{6})\.zip$/', $file, $m)
+                ? \DateTimeImmutable::createFromFormat('!Ymd-His', $m[1], new \DateTimeZone('UTC')) : false;
+            $list[] = ['file' => $file, 'created' => $at ? $at->getTimestamp() : (int) filemtime($path), 'size' => (int) filesize($path)];
+        }
+        usort($list, static fn ($a, $b) => [$b['created'], $b['file']] <=> [$a['created'], $a['file']]);
+        return $list;
+    }
+
+    /**
+     * The backups a clean up would delete, newest first. With both rules, a backup goes only when it matches both:
+     * made before $before AND not among the newest $keep.
+     * @param int|null $before Unix time: backups made earlier than this
+     * @param int|null $keep   how many of the newest backups to keep (at least 1)
+     * @return list<array{file: string, created: int, size: int}>
+     */
+    public function cleanupCandidates(?int $before, ?int $keep): array
+    {
+        if ($before === null && $keep === null) {
+            throw new LouException('Choose which backups to delete: made before a date, or all but the newest few.');
+        }
+        if ($keep !== null && $keep < 1) {
+            throw new LouException('Keep at least one backup.');
+        }
+        $list = $this->all();
+        if ($keep !== null) {
+            $list = array_slice($list, $keep);
+        }
+        if ($before !== null) {
+            $list = array_values(array_filter($list, static fn ($b) => $b['created'] < $before));
+        }
+        return $list;
+    }
+
+    /** Delete one backup by file name. False when there is no such backup (or the name tries to leave var/backups). */
+    public function delete(string $file): bool
+    {
+        $path = $this->backupDir() . '/' . $file;
+        if (!self::validName($file) || !is_file($path)) {
+            return false;
+        }
+        if (!unlink($path)) {
+            throw new LouException('Could not delete {file}. Check the file permissions of var/backups.', vars: ['file' => $file]);
+        }
+        return true;
+    }
+
+    /** A plain backup file name: no folders, ends in .zip. */
+    public static function validName(string $file): bool
+    {
+        return (bool) preg_match('/^[a-z0-9][a-z0-9._-]*\.zip$/i', $file);
+    }
 }

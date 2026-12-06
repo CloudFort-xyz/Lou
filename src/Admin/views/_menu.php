@@ -53,6 +53,7 @@ return [
         ['route' => 'backups', 'label' => $t->plain('All backups'), 'match' => ['download']],
         ['route' => 'backup-new', 'label' => $t->plain('Create backup')],
         ['route' => 'backup-restore', 'label' => $t->plain('Restore a backup')],
+        ['route' => 'backup-cleanup', 'label' => $t->plain('Clean up backups')],
     ]],
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
         ['route' => 'settings', 'label' => $t->plain('General')],

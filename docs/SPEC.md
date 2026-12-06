@@ -1386,6 +1386,17 @@ There's a **single-file backup and restore** of everything that makes up the sit
   `--exclude=media` for a lighter nightly) keeps the
   last N backups in `var/backups/` (outside the web root). Backups are also
   downloadable from the admin.
+- **Clean up:** Backups → Clean up backups deletes old backups by a rule:
+  made before a date and time (in the time zone picked under Profile, else
+  the browser's), or all but the newest N. It lists what the rule matches,
+  every row ticked; untick any to keep, then "Delete ticked backups" (with a
+  confirm). Nothing is deleted until that list is sent. Every `.zip` in
+  `var/backups/` counts, safety backups before a restore included; the time
+  comes from the file name's `-YYYYMMDD-HHMMSS` (UTC), else the file date.
+  `php lou backup cleanup --before=DATE --keep=N` does the same and only lists
+  what would go until `--yes` is added; with both options a backup goes only
+  when it matches both. The cron's `--keep` (and the 30 kept after a publish)
+  only prunes `lou-backup-*` files.
 - Builds (`public/`) are not backed up, because they're always regenerated
   from the backup.
 
