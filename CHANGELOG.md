@@ -3,7 +3,7 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.7.0
 
 ### New
 
@@ -34,14 +34,18 @@ text of its GitHub release (`php lou release-notes --version=X`).
   an explicit escape character; submission CSV exports now use plain RFC 4180 quoting). The test suite
   fails on any PHP warning or deprecation. The installer and `php lou check` warn, without blocking,
   on a PHP version newer than the ones tested.
-- Image uploads can replace an existing upload in place (same address, same format), for the coming
-  media library.
+- Image uploads can replace an existing upload in place (same address, same format), as the media
+  library does.
 
 ### Fixed
 
 - The build's SEO check no longer says a link to a collection's feed (`/news/feed.xml`) doesn't exist.
   Feeds are written after the pages are checked, and only by live builds, so the check now knows every
   feed address up front, in previews too.
+
+### Upgrading
+
+- Rebuild once after updating, so the new click-to-load embed script (`embed.js`) is published.
 
 ## 0.6.0
 
