@@ -182,3 +182,20 @@ test('page fields: assistants write them with save_schema; editors get a form, l
     check($no->status !== 303 && $current()['hero']['title'] === $before['hero']['title'], 'a required field left empty is refused');
     contains($admin->handle(admin_req('GET', 'page-fields', [], $html + ['query' => ['page' => 'about', 'lang' => 'en']]))->body, 'This page has no field list.');
 });
+
+test('feeds: links to a feed count as existing in the SEO check, in live builds and previews', function () {
+    [$root, $app] = extras_site();
+    editJson("$root/site/content/pages/about/en.json", function ($d) {
+        $d['fields']['body'] = '<p><a href="/en/news/feed.xml">Feed</a> <a href="/en/people/feed.xml">No feed</a></p>';
+        return $d;
+    });
+    foreach (['live' => (new Builder(new App($root)))->build(),
+        'preview' => (new Builder(new App($root)))->build(\Lou\View::MODE_PREVIEW, "$root/var/pv", '/_lou/p/abc')] as $kind => $r) {
+        $all = implode("\n", $r['seo']);
+        check(!str_contains($all, '/en/news/feed.xml'), "$kind: the feed link is fine: $all");
+        contains($all, "links to /en/people/feed.xml, which doesn't exist", "$kind: a collection without a feed has none");
+    }
+    $paths = Feeds::paths(Site::load($app));
+    sort($paths);
+    check($paths === ['/en/news/feed.xml', '/hirek/feed.xml'], json_encode($paths));
+});

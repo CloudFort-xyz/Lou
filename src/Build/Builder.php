@@ -91,7 +91,9 @@ final class Builder
         Fs::ensureDir(dirname($out));
         $tmp = $output->tempDir($out, $id, $swap);
         Fs::ensureDir($tmp);
-        $audit = new SeoAudit($site, [...array_values($manifest), ...array_column(array_filter($rules, fn ($r) => $r['to'] !== null), 'from')], $urlPrefix);
+        // feeds are written after the pages (and only by live builds), but links to them are fine in previews too
+        $audit = new SeoAudit($site, [...array_values($manifest), ...array_column(array_filter($rules, fn ($r) => $r['to'] !== null), 'from'),
+            ...Feeds::paths($site)], $urlPrefix);
         $lastmodFile = $this->app->varDir . '/lastmod.json';
         $prevLastmod = $live && is_file($lastmodFile) ? Fs::readJson($lastmodFile) : [];
         $lastmod = $live ? LastMod::update($prevLastmod, $site, gmdate('Y-m-d')) : [];
