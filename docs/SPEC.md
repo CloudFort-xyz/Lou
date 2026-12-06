@@ -918,17 +918,32 @@ expiry).
     your own password change). Removed users are signed out the same way.
   - *Last-admin protection:* the last administrator can't be demoted or
     removed; nobody removes themselves or changes their own role.
-  - *Rate limits:* 10 failed logins an hour per IP and 20 per account (any
-    IP), never a permanent lock. Both are set on the Security page (Login
-    protection), which also shows failed logins of the last 24 hours and who
-    is paused, with a button to lift the pauses (`php lou protection
-    unblock`). When an account reaches its limit, its owner is emailed once
-    (can be turned off) and the audit log gets `login-paused`.
+  - *Rate limits:* failed logins are counted per IP, per account (any IP)
+    and per known browser over the last hour; never a permanent lock. Only an
+    IP is paused (10 failures by default, for every account), so strangers'
+    guesses can't keep the real user out. An account that reaches its limit
+    (20 by default) asks for the security check at every login instead, the
+    built-in one even when the check is off. Wrong two-step codes for an
+    account (only possible with its password) pause that account's code step at
+    the account limit. Both limits are set on the Security page (Login
+    protection), which also shows failed logins of the last 24 hours, paused
+    IPs and accounts asking for the check, with a button to lift them all
+    (`php lou protection unblock`). When an account reaches its limit, its
+    owner is emailed once (can be turned off) and the audit log gets
+    `login-guarded`.
+  - *Known browsers:* a successful login sets an HttpOnly, SameSite=Lax cookie
+    (`__Host-kb` over HTTPS, `kb` otherwise) for 180 days: user, random device
+    id and expiry, HMAC-signed with a key derived from the app key and bound
+    to the user's session version, so a new password or "Sign out everywhere"
+    voids it (`KnownBrowser`). A request with a valid cookie for the account
+    being logged in to skips the IP pause and the security check (unless it is
+    set to every time) until that browser has itself made as many failures as
+    the IP limit this hour. The password is still needed.
   - *Login security check:* never, every time, or (default) after 3 failures
     from the IP or for the account this hour. Built-in check (default),
     Turnstile or reCAPTCHA. When it is due and not passed, the password isn't
-    checked and the attempt counts against the IP only, so nobody can lock an
-    account this way. "Forgot password" asks for it when the login page would.
+    checked and the attempt counts against the IP only (and the known browser,
+    if any). "Forgot password" asks for it when the login page would.
     Turnstile/reCAPTCHA can only be chosen once their keys are in; if the
     secret goes missing later, the check is skipped (and logged) rather than
     locking everyone out. `php lou protection login-captcha off` switches it

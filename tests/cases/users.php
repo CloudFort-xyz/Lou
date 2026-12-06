@@ -210,9 +210,9 @@ test('users: emailed links use the saved site address, never the Host header of 
     check(!str_contains($mailer->sent[0]->text, 'attacker'), 'the Host header is ignored');
 });
 
-test('users: failed logins are limited per account too, from any IP', function () {
+test('users: failed logins are counted per account too, from any IP, and then ask for the check instead of pausing', function () {
     [, , $app] = admin_setup();
-    // without the spam check, which would otherwise stop these guesses after 3 (see the protection tests)
+    // with the spam check off, which would otherwise ask after 3 (see the protection tests)
     Fs::writeJson($app->varDir . '/settings.json', ['protection' => ['login' => ['captcha' => 'off']]] + $app->settings());
     $app = new App($app->root);
     [$guest] = users_admin($app, null);
@@ -221,7 +221,7 @@ test('users: failed logins are limited per account too, from any IP', function (
         $guest->handle(new Request('POST', ['r' => 'login'], ['user' => 'bence', 'password' => 'guess'], ['host' => 'example.com'], $ip, 0, [], https: true));
     }
     $r = $guest->handle(new Request('POST', ['r' => 'login'], ['user' => 'bence', 'password' => 'correct horse battery'], ['host' => 'example.com'], '198.51.100.99', 0, [], https: true));
-    check($r->status === 429, 'the account is limited for an hour, got ' . $r->status);
+    check($r->status === 422 && str_contains($r->body, 'data-pow-challenge'), 'the account asks for the built-in check, even with the check off; got ' . $r->status);
     $r = $guest->handle(new Request('POST', ['r' => 'login'], ['user' => 'kliens', 'password' => 'kliens-jelszo-12'], ['host' => 'example.com'], '198.51.100.99', 0, [], https: true));
     check($r->status === 303, 'other accounts are not affected');
     check(!empty((new Users($app->varDir . '/users.json'))->get('kliens')['last_login']), 'last login is recorded');

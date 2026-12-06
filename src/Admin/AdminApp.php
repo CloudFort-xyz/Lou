@@ -78,10 +78,14 @@ final class AdminApp
 
     private const IDLE_TIMEOUT = 7200;
     /**
-     * Failed logins are counted per IP and per account (from any number of IPs) within LOGIN_WINDOW seconds; the limits
-     * are on the Security page (Captcha\Protection::login(), 10 and 20 by default). Never a permanent lock.
+     * Failed logins are counted per IP, per account (from any number of IPs) and per known browser within LOGIN_WINDOW
+     * seconds; the limits are on the Security page (Captcha\Protection::login(), 10 and 20 by default). Only an IP is
+     * ever paused, so strangers' guesses can't keep the real user out: an account that is being guessed asks for the
+     * security check instead (see loginCaptcha()), and a known browser (KnownBrowser) skips both. Never a permanent lock.
      */
     private const LOGIN_WINDOW = 3600;
+    /** Lifts every login pause and check (Security page, php lou protection unblock). Form limits stay. */
+    public const UNBLOCK_SQL = "DELETE FROM rate_limits WHERE key LIKE 'login|%' OR key LIKE 'login-user|%' OR key LIKE 'login-code|%' OR key LIKE 'login-device|%' OR key LIKE 'forgot|%' OR key LIKE 'forgot-user|%'";
     /** "Forgot password?" requests allowed per IP, and emails per account, within LOGIN_WINDOW. */
     private const FORGOT_PER_IP = 5;
     private const FORGOT_PER_ACCOUNT = 3;
@@ -371,7 +375,9 @@ final class AdminApp
     /** The login form, with the spam check when one is due (see loginCaptcha()). */
     private function loginPage(?string $error, int $status = 200, string $name = ''): Response
     {
-        return $this->page($this->tr('Log in'), 'login', ['error' => $error, 'captcha' => $this->captchaView($this->loginCaptcha($name), 'login'), 'name' => $name], $status);
+        // before a name is typed, a known browser is asked about the account it knows
+        $for = $name !== '' ? $name : KnownBrowser::user(KnownBrowser::fromRequest($this->req));
+        return $this->page($this->tr('Log in'), 'login', ['error' => $error, 'captcha' => $this->captchaView($this->loginCaptcha($for, $this->knownDevice($for)), 'login'), 'name' => $name], $status);
     }
 
     private function loginIpKey(): string
@@ -379,31 +385,96 @@ final class AdminApp
         return 'login|' . substr(hash('sha256', $this->req->ip), 0, 32);
     }
 
-    /** Guessing one account from many IPs is limited too (the key is a hash, so the table holds no user names). */
+    /** Guessing one account from many IPs is counted too (the key is a hash, so the table holds no user names). */
     private function loginAccountKey(string $name): string
     {
         return 'login-user|' . substr(hash('sha256', strtolower($name)), 0, 32);
     }
 
-    /** True when this IP, or the account (if given), has used up its failed logins for the hour. */
-    private function loginPaused(string $name = ''): bool
+    /** Wrong two-step codes for an account. Only someone who has the password can make these. */
+    private function loginCodeKey(string $name): string
     {
-        $p = (new Protection($this->app))->login();
-        return $this->hits($this->loginIpKey()) >= $p['ip_limit'] || ($name !== '' && $this->hits($this->loginAccountKey($name)) >= $p['account_limit']);
+        return 'login-code|' . substr(hash('sha256', strtolower($name)), 0, 32);
+    }
+
+    /** Wrong passwords typed in one known browser. */
+    private function loginDeviceKey(string $device): string
+    {
+        return 'login-device|' . substr(hash('sha256', $device), 0, 32);
+    }
+
+    private function knownBrowsers(): KnownBrowser
+    {
+        return new KnownBrowser(Env::load($this->app)->appKey(), $this->time());
     }
 
     /**
-     * The spam check the login asks for now, or null: none when it is off, always when it is set to always, and with
-     * "after a few failed attempts" once this IP (or the account being logged in to) has that many failures this hour.
+     * The device id when this request comes from a browser that logged in to $name before (a valid "known browser"
+     * cookie for it), unless that browser used up its own failures this hour (the per-address limit). Null otherwise.
      */
-    private function loginCaptcha(string $name = ''): ?string
+    private function knownDevice(string $name): ?string
     {
-        $p = (new Protection($this->app))->login();
-        if ($p['captcha'] === 'off') {
+        $value = KnownBrowser::fromRequest($this->req);
+        $user = $name !== '' ? $this->users()->get(strtolower($name)) : null;
+        if ($value === '' || $user === null) {
             return null;
         }
-        if ($p['captcha'] === 'always' || $this->hits($this->loginIpKey()) >= $p['after']
-            || ($name !== '' && $this->hits($this->loginAccountKey($name)) >= $p['after'])) {
+        $device = $this->knownBrowsers()->device($value, $name, (int) ($user['sv'] ?? 0));
+        $p = (new Protection($this->app))->login();
+        return $device !== null && $this->hits($this->loginDeviceKey($device)) < $p['ip_limit'] ? $device : null;
+    }
+
+    /**
+     * True when this IP has used up its failed logins for the hour. A known browser is never paused. At the two-step
+     * code ($codeFor), the account's wrong codes count too: whoever makes those already has the password.
+     */
+    private function loginPaused(?string $device, ?string $codeFor = null): bool
+    {
+        if ($device !== null) {
+            return false;
+        }
+        $p = (new Protection($this->app))->login();
+        return $this->hits($this->loginIpKey()) >= $p['ip_limit'] || ($codeFor !== null && $this->hits($this->loginCodeKey($codeFor)) >= $p['account_limit']);
+    }
+
+    /** Record a failed login against the IP, the account and (if any) the known browser. */
+    private function countLoginFailure(?string $name, ?string $device, ?string $codeFor = null): void
+    {
+        $t = $this->time();
+        $keys = [$this->loginIpKey()];
+        if ($name !== null) {
+            $keys[] = $this->loginAccountKey($name);
+        }
+        if ($codeFor !== null) {
+            $keys[] = $this->loginCodeKey($codeFor);
+        }
+        if ($device !== null) {
+            $keys[] = $this->loginDeviceKey($device);
+        }
+        $this->db->run('INSERT INTO rate_limits (key, ts) VALUES ' . implode(', ', array_fill(0, count($keys), '(?, ?)')),
+            array_merge(...array_map(static fn (string $k): array => [$k, $t], $keys)));
+    }
+
+    /**
+     * The spam check the login asks for now, or null. Set to always: every time. Otherwise a known browser for the
+     * account isn't asked. An account with the account limit of failures this hour (from anywhere) always asks, with
+     * the built-in check even when the check is off, because that replaces pausing the account. Set to "after a few
+     * failed attempts": also once this IP or the account has that many failures this hour.
+     */
+    private function loginCaptcha(string $name = '', ?string $device = null): ?string
+    {
+        $p = (new Protection($this->app))->login();
+        if ($p['captcha'] === 'always') {
+            return $p['provider'];
+        }
+        if ($device !== null) {
+            return null;
+        }
+        $account = $name !== '' ? $this->hits($this->loginAccountKey($name)) : 0;
+        if ($account >= $p['account_limit']) {
+            return $p['captcha'] === 'off' ? 'builtin' : $p['provider'];
+        }
+        if ($p['captcha'] === 'after' && ($this->hits($this->loginIpKey()) >= $p['after'] || $account >= $p['after'])) {
             return $p['provider'];
         }
         return null;
@@ -461,23 +532,21 @@ final class AdminApp
 
     private function rPostLogin(): Response
     {
-        $ipKey = $this->loginIpKey();
         $name = trim($this->req->input('user'));
-        $accountKey = $this->loginAccountKey($name);
-        $t = $this->time();
-        if ($this->loginPaused($name)) {
+        $device = $this->knownDevice($name);
+        if ($this->loginPaused($device)) {
             return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Too many attempts. Try again in an hour.'), 'captcha' => null, 'name' => $name], 429);
         }
-        $captcha = $this->loginCaptcha($name);
+        $captcha = $this->loginCaptcha($name, $device);
         if ($captcha !== null && !$this->captchaPassed($captcha, 'login')) {
-            // the password isn't even checked; this counts against the IP only, so nobody can lock an account this way
-            $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$ipKey, $t]);
+            // the password isn't even checked; this doesn't count against the account
+            $this->countLoginFailure(null, $device);
             $this->db->audit('admin', 'login-captcha-failed', null, mb_substr($name, 0, 64));
             return $this->loginPage($this->tr('Please wait for the security check to finish, then log in again.'), 422, $name);
         }
         $role = $this->users()->verify($name, $this->req->input('password'));
         if ($role === null) {
-            $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?), (?, ?)', [$ipKey, $t, $accountKey, $t]);
+            $this->countLoginFailure($name, $device);
             $this->db->audit('admin', 'login-failed', null, mb_substr($name, 0, 64));
             $this->afterLoginFailure($name);
             return $this->loginPage($this->tr('Wrong user name or password.'), 401, $name);
@@ -488,8 +557,22 @@ final class AdminApp
         return $this->signIn($name);
     }
 
-    /** Start a session for a user whose password (and code, if they use two-step login) was right. */
+    /**
+     * Start a session for a user whose password (and code, if they use two-step login) was right, and remember the
+     * browser (KnownBrowser) so strangers' failed guesses never keep this user out of it.
+     */
     private function signIn(string $name, ?string $flash = null): Response
+    {
+        $r = $this->startSession($name, $flash);
+        $name = strtolower($name);
+        $sv = $this->users()->sessionVersion($name);
+        $known = $this->knownBrowsers();
+        $old = KnownBrowser::fromRequest($this->req);
+        $value = $known->issue($name, $sv, $old !== '' ? $known->device($old, $name, $sv) : null);
+        return new Response($r->status, $r->body, $r->headers + ['Set-Cookie' => $known->header($value, $this->req->https)]);
+    }
+
+    private function startSession(string $name, ?string $flash): Response
     {
         $name = strtolower($name);
         $t = $this->time();
@@ -539,16 +622,14 @@ final class AdminApp
             return $this->loginPage($this->tr('That took too long. Log in again.'), 401);
         }
         $name = (string) $pending['user'];
-        $ipKey = $this->loginIpKey();
-        $accountKey = $this->loginAccountKey($name);
-        if ($this->loginPaused($name)) {
+        $device = $this->knownDevice($name);
+        if ($this->loginPaused($device, $name)) {
             $this->session->set('pending', null);
             return $this->page($this->tr('Log in'), 'login', ['error' => $this->tr('Too many attempts. Try again in an hour.'), 'captcha' => null, 'name' => ''], 429);
         }
         $how = $this->users()->verifySecondFactor($name, $this->req->input('code'), $this->time());
         if ($how === null) {
-            $t = $this->time();
-            $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?), (?, ?)', [$ipKey, $t, $accountKey, $t]);
+            $this->countLoginFailure($name, $device, $name);
             $this->db->audit('admin', 'login-code-failed', null, $name);
             $this->afterLoginFailure($name);
             return $this->askForCode($name, $this->tr('That code is not right. Codes change every 30 seconds: use the one your app shows now.'), 401);
@@ -568,9 +649,9 @@ final class AdminApp
     }
 
     /**
-     * When a failed login uses up the account's limit (so logins to it pause), tell the account's owner by email, if
-     * they have an address and the Security page has this on. It happens once per pause: no attempts are counted while
-     * paused. Unknown user names have nobody to tell.
+     * When a failed login uses up the account's limit (so every login to it now asks for the security check), tell the
+     * account's owner by email, if they have an address and the Security page has this on. Once per hour at most:
+     * only the failure that reaches the limit sends it. Unknown user names have nobody to tell.
      */
     private function afterLoginFailure(string $name): void
     {
@@ -580,18 +661,18 @@ final class AdminApp
         if ($user === null || $this->hits($this->loginAccountKey($user)) !== $p['account_limit']) {
             return;
         }
-        $this->db->audit('admin', 'login-paused', "{$p['account_limit']} failed attempts in an hour", $user);
+        $this->db->audit('admin', 'login-guarded', "{$p['account_limit']} failed attempts in an hour", $user);
         $email = (string) ($users->get($user)['email'] ?? '');
         if (!$p['notify'] || $email === '') {
             return;
         }
         $site = (string) $this->app->config['name'];
         $t = I18n::load($users->prefs($user)->lang ?: $this->siteAdminLanguage() ?: 'en');
-        $text = $t->plain('There were {n} failed attempts to log in to your account {name} on {site} in the last hour, so logins to it are paused for up to an hour.', ['n' => $p['account_limit'], 'name' => $user, 'site' => $site])
-            . "\n\n" . $t->plain('If this was you, wait a while and try again, or use “Forgot your password?” on the login page.')
+        $text = $t->plain('There were {n} failed attempts to log in to your account {name} on {site} in the last hour, so for up to an hour every login to it asks for an extra security check.', ['n' => $p['account_limit'], 'name' => $user, 'site' => $site])
+            . "\n\n" . $t->plain('If this was you, you can still log in: browsers you logged in with before are not affected, and in others the login page runs the check by itself. Or use “Forgot your password?” on the login page.')
             . "\n\n" . $t->plain('If it wasn’t you, someone may be guessing your password. Nothing was changed. Choose a long password you use nowhere else, and turn on two-step login on your Profile page.');
         try {
-            $this->integrations()->mailer()->send(new Message([$email], "[$site] " . $t->plain('Logins to your account are paused'), $text));
+            $this->integrations()->mailer()->send(new Message([$email], "[$site] " . $t->plain('Someone is trying to log in to your account'), $text));
         } catch (\Throwable) {
             // the pause itself is what protects the account; the email is a courtesy
         }
@@ -1370,7 +1451,7 @@ final class AdminApp
         $paused = static fn (array $rows, int $limit): int => count(array_filter($rows, static fn (array $r): bool => (int) $r['n'] >= $limit));
         $rows = fn (string $prefix): array => $this->db->run('SELECT key, COUNT(*) AS n FROM rate_limits WHERE key LIKE ? AND ts > ? GROUP BY key',
             [$prefix . '%', $this->time() - self::LOGIN_WINDOW])->fetchAll();
-        return ['failed' => $failed, 'ips' => $paused($rows('login|'), $p['ip_limit']), 'accounts' => $paused($rows('login-user|'), $p['account_limit'])];
+        return ['failed' => $failed, 'ips' => $paused($rows('login|'), $p['ip_limit']), 'accounts' => $paused($rows('login-user|'), $p['account_limit'])];   // accounts: asking for the check
     }
 
     /** Login protection: limits, the login spam check and the "your account is being guessed" email. A server setting. */
@@ -1397,7 +1478,7 @@ final class AdminApp
     /** Lift every login pause now (e.g. a colleague locked themselves out). Also: php lou protection unblock */
     private function rPostSecurityUnblock(): Response
     {
-        $n = $this->db->run("DELETE FROM rate_limits WHERE key LIKE 'login|%' OR key LIKE 'login-user|%' OR key LIKE 'forgot|%' OR key LIKE 'forgot-user|%'")->rowCount();
+        $n = $this->db->run(self::UNBLOCK_SQL)->rowCount();
         $this->db->audit('admin', 'login-unblock', "$n entries", $this->user());
         return $this->done('security#login-protection', $this->tr('All login pauses were lifted. Everyone can try again now.'));
     }
