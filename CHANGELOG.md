@@ -9,6 +9,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 - An empty `.env.php`, or one with only a comment, no longer takes the admin down; the dashboard says it
   sets nothing, and `php lou check` warns about it.
+- The editor's item toolbar, hints and restore box, and admin error messages from settings, backups and
+  updates, are translated; form, error page and maintenance texts fall back to Hungarian and German.
 
 ## 0.7.0
 
