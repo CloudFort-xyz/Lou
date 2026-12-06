@@ -43,9 +43,10 @@ final class Maintenance
     public const PASS_TTL = 43200;
 
     /** Lou's wording, used when the site's strings don't have it. Other languages get the English text. */
-    private const DEFAULTS = [
+    public const DEFAULTS = [
         'en' => ['We’ll be back soon', 'The site is down for maintenance for a short while. Please come back a little later.'],
         'hu' => ['Hamarosan visszatérünk', 'Az oldalt rövid ideig karbantartjuk. Kérjük, nézzen vissza egy kicsit később.'],
+        'de' => ['Wir sind bald zurück', 'Die Website wird kurz gewartet. Bitte schauen Sie etwas später wieder vorbei.'],
     ];
 
     public function __construct(private readonly App $app, private readonly ?int $now = null)

@@ -50,7 +50,7 @@ final class SearchIndex
     ];
 
     /** Texts of the search box and results, used when site/content/strings/<lang>.json lacks a search.* key. */
-    private const STRINGS = [
+    public const STRINGS = [
         'en' => ['label' => 'Search', 'submit' => 'Search', 'count' => '{n} results', 'count_one' => '1 result',
             'none' => 'No results', 'min' => 'Type at least 2 letters', 'error' => 'Search is not available right now.',
             'nojs' => 'Search needs JavaScript. Please use the menu to find your way.'],

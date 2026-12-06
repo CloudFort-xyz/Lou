@@ -9,6 +9,18 @@
 
   send({ lou: 'page', page: page, lang: lang });
 
+  // The admin's translations (I18n::JS): the preview is same-origin with the admin page, whose <body data-i18n>
+  // holds them. English is the key and the fallback, as in admin.js.
+  var strings = {}, uiLang = '';
+  try {
+    strings = JSON.parse(window.parent.document.body.dataset.i18n || '{}');
+    uiLang = window.parent.document.documentElement.lang || '';
+  } catch (e) { strings = {}; }
+  function t(text, vars) {
+    var s = strings[text] || text;
+    return s.replace(/\{([a-z_]+)\}/g, function (m, k) { return vars && k in vars ? vars[k] : m; });
+  }
+
   // previews must never submit real forms
   document.addEventListener('submit', function (e) { e.preventDefault(); }, true);
 
@@ -52,7 +64,7 @@
   function hint(text, rich) {
     bar.textContent = '';
     if (rich) {
-      [['bold', 'B', 'Bold (' + mod + 'B)'], ['italic', 'I', 'Italic (' + mod + 'I)']].forEach(function (f) {
+      [['bold', 'B', t('Bold') + ' (' + mod + 'B)'], ['italic', 'I', t('Italic') + ' (' + mod + 'I)']].forEach(function (f) {
         var b = button(f[1], f[2], function () { format(f[0]); });
         b.className = 'lou-format lou-format-' + f[0];
         b.addEventListener('mousedown', function (e) { e.preventDefault(); }); // keep the text selection
@@ -105,7 +117,7 @@
     store.set(prefix + node.dataset.louField, { field: node.dataset.louField, type: type, value: value,
       original: type === 'html' ? original : originalText, at: Date.now() });
     send({ field: node.dataset.louField, type: type, value: value });
-    hint('Saving…');
+    hint(t('Saving…'));
   }
 
   document.addEventListener('click', function (e) {
@@ -137,9 +149,9 @@
     if (node.contentEditable !== 'plaintext-only' && node.contentEditable !== 'true') node.contentEditable = 'true';
     node.focus();
     if (!plain) track(e.target); // the clicked paragraph gets its toolbar right away
-    var shared = node.dataset.louSite ? 'This text is on every page. ' : '';
-    hint(plain ? shared + 'Editing text. Enter or click outside to save, Esc to cancel.'
-      : 'Select text, then B or I (' + mod + 'B, ' + mod + 'I). Click outside to save, Esc to cancel.', !plain);
+    var shared = node.dataset.louSite ? t('This text is on every page.') + ' ' : '';
+    hint(plain ? shared + t('Editing text. Enter or click outside to save, Esc to cancel.')
+      : t('Select text, then B or I ({bold}, {italic}). Click outside to save, Esc to cancel.', { bold: mod + 'B', italic: mod + 'I' }), !plain);
   }, true);
 
   document.addEventListener('input', function () {
@@ -234,7 +246,7 @@
       var value = valueOf(field);
       store.set(prefix + field.dataset.louField, { field: field.dataset.louField, type: 'html', value: value, original: before, at: Date.now() });
       send({ field: field.dataset.louField, type: 'html', value: value });
-      hint('Saving…');
+      hint(t('Saving…'));
     }
     if (focus) flash(focus);
   }
@@ -246,14 +258,25 @@
     else send({ lou: 'item', item: node.dataset.louItem, action: action });
   }
 
+  /** The item toolbar's texts, for a list item or a paragraph (whole sentences, so they translate well). */
+  function words() {
+    return kind === 'block' ? {
+      ask: t('Delete this paragraph?'), del: t('Delete this paragraph'), keep: t('Keep this paragraph'),
+      dup: t('Duplicate this paragraph'), last: t('The last paragraph can\'t be deleted')
+    } : {
+      ask: t('Delete this item?'), del: t('Delete this item'), keep: t('Keep this item'),
+      dup: t('Duplicate this item'), last: t('The last item can\'t be deleted')
+    };
+  }
+
   function fillItemBar(confirming) {
-    var what = kind === 'block' ? 'paragraph' : 'item';
+    var w = words();
     itemBar.textContent = '';
     if (confirming) {
-      itemBar.appendChild(el('span', '', 'Delete this ' + what + '?'));
-      itemBar.appendChild(button('Delete', 'Delete this ' + what, function () { act('delete'); }));
+      itemBar.appendChild(el('span', '', w.ask));
+      itemBar.appendChild(button(t('Delete'), w.del, function () { act('delete'); }));
       itemBar.lastChild.className = 'lou-danger';
-      itemBar.appendChild(button('Keep', 'Keep this ' + what, function () { fillItemBar(false); }));
+      itemBar.appendChild(button(t('Keep'), w.keep, function () { fillItemBar(false); }));
       itemBar.lastChild.focus();
       return;
     }
@@ -265,16 +288,16 @@
       var a = current.getBoundingClientRect(), b = other.getBoundingClientRect();
       horizontal = Math.abs(a.top - b.top) < a.height / 2;
     }
-    itemBar.appendChild(button('⧉ Duplicate', 'Duplicate this ' + what, function () { act('duplicate'); }));
-    var up = button(horizontal ? '←' : '↑', horizontal ? 'Move left' : 'Move up', function () { act('up'); });
-    var down = button(horizontal ? '→' : '↓', horizontal ? 'Move right' : 'Move down', function () { act('down'); });
+    itemBar.appendChild(button('⧉ ' + t('Duplicate'), w.dup, function () { act('duplicate'); }));
+    var up = button(horizontal ? '←' : '↑', horizontal ? t('Move left') : t('Move up'), function () { act('up'); });
+    var down = button(horizontal ? '→' : '↓', horizontal ? t('Move right') : t('Move down'), function () { act('down'); });
     up.disabled = i <= 0;
     down.disabled = i === -1 || i >= sib.length - 1;
     itemBar.appendChild(up);
     itemBar.appendChild(down);
-    var del = button('🗑', 'Delete this ' + what, function () { fillItemBar(true); });
+    var del = button('🗑', w.del, function () { fillItemBar(true); });
     del.disabled = sib.length <= 1;
-    if (del.disabled) del.title = 'The last ' + what + ' can\'t be deleted';
+    if (del.disabled) { del.title = w.last; del.setAttribute('aria-label', w.last); }
     itemBar.appendChild(del);
   }
 
@@ -339,19 +362,19 @@
     box.setAttribute('role', 'alertdialog');
     var when = new Date(saved.at || Date.now());
     var snippet = (saved.type === 'html' ? (new DOMParser().parseFromString(saved.value, 'text/html').body.textContent || '') : saved.value).trim();
-    box.appendChild(el('strong', '', 'You have unsaved text from ' + when.toLocaleString() + '.'));
+    box.appendChild(el('strong', '', t('You have unsaved text from {time}.', { time: when.toLocaleString(uiLang || undefined) })));
     box.appendChild(el('q', '', snippet.length > 120 ? snippet.slice(0, 117) + '…' : snippet));
     if (typeof saved.original === 'string' && saved.original.trim() !== valueOf(node).trim()) {
-      box.appendChild(el('p', '', 'The saved version of this text has changed since you started typing.'));
+      box.appendChild(el('p', '', t('The saved version of this text has changed since you started typing.')));
     }
     var row = el('div', 'lou-restore-actions');
     function close() { node.classList.remove('lou-flash'); box.remove(); askRestore(); }
-    row.appendChild(button('Restore my text', '', function () {
+    row.appendChild(button(t('Restore my text'), '', function () {
       send({ field: saved.field, type: saved.type === 'html' ? 'html' : 'text', value: saved.value });
-      hint('Saving…');
+      hint(t('Saving…'));
       box.remove();
     }));
-    row.appendChild(button('Keep the saved version', '', function () { store.del(key); close(); }));
+    row.appendChild(button(t('Keep the saved version'), '', function () { store.del(key); close(); }));
     box.appendChild(row);
     document.body.appendChild(box);
     node.scrollIntoView({ block: 'center' });

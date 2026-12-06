@@ -25,7 +25,7 @@ final class Tokens
     {
         $name = trim(strip_tags($name));
         if ($name === '' || mb_strlen($name) > 60) {
-            throw new LouException('Give the token a name (max 60 characters), e.g. "Claude – Bence"');
+            throw new LouException('Give the token a name (max 60 characters), e.g. “Claude – Anna”');
         }
         $token = 'lou_' . bin2hex(random_bytes(24));
         $all = $this->all();
