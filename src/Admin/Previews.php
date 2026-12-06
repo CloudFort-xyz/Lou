@@ -120,6 +120,9 @@ final class Previews
      */
     public function rebuild(?string $source = null, array $skip = []): void
     {
+        // previews are static files, so an expired link is only really gone once its folder is deleted: do it
+        // here (every save, submit and publish comes through) and not only when someone opens the editor
+        $this->cleanup();
         foreach ($this->all() as $token => $p) {
             if (in_array($token, $skip, true) || ($source !== null && ($p['source'] ?? 'site') !== $source)) {
                 continue;

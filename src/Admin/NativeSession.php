@@ -25,6 +25,9 @@ final class NativeSession implements SessionStore
         ini_set('session.sid_length', '48');
         ini_set('session.sid_bits_per_character', '6');
         ini_set('session.gc_maxlifetime', '43200');
+        // Debian/Ubuntu ship gc_probability=0 and clean only their own folder, never this one
+        ini_set('session.gc_probability', '1');
+        ini_set('session.gc_divisor', '100');
         session_save_path($savePath);
         session_name($https ? '__Host-sid' : 'sid');   // neutral: the cookie name doesn't say which CMS this is
         session_set_cookie_params([

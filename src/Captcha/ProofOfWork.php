@@ -66,11 +66,22 @@ final class ProofOfWork implements Captcha
         }
         if ($this->db !== null) {
             // each puzzle works once
+            // (check and insert in one write transaction, so parallel requests can't both pass the check)
             $key = 'pow|' . substr($p['signature'], 0, 32);
-            if ((int) $this->db->run('SELECT COUNT(*) FROM rate_limits WHERE key = ?', [$key])->fetchColumn() > 0) {
-                return false;
+            $own = !$this->db->pdo->inTransaction();
+            if ($own) {
+                $this->db->pdo->exec('BEGIN IMMEDIATE');
             }
-            $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$key, $this->time()]);
+            try {
+                if ((int) $this->db->run('SELECT COUNT(*) FROM rate_limits WHERE key = ?', [$key])->fetchColumn() > 0) {
+                    return false;
+                }
+                $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$key, $this->time()]);
+            } finally {
+                if ($own) {
+                    $this->db->pdo->exec('COMMIT');
+                }
+            }
         }
         return true;
     }
