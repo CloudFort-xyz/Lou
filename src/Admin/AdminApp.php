@@ -637,7 +637,10 @@ final class AdminApp
         $name = $users->find($this->req->input('user'));
         $email = $name !== null ? (string) ($users->get($name)['email'] ?? '') : '';
         $accountKey = 'forgot-user|' . substr(hash('sha256', (string) $name), 0, 32);
-        if ($name !== null && $email !== '' && $this->hits($accountKey) < self::FORGOT_PER_ACCOUNT) {
+        // an invite or reset link an administrator sent is still good: "forgot" must not replace it (or spend the quota)
+        $adminLink = $name !== null ? ($users->get($name)['link'] ?? null) : null;
+        $adminLink = is_array($adminLink) && (int) ($adminLink['expires'] ?? 0) >= $t && (string) ($adminLink['by'] ?? '') !== $name;
+        if ($name !== null && $email !== '' && !$adminLink && $this->hits($accountKey) < self::FORGOT_PER_ACCOUNT) {
             $this->db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$accountKey, $t]);
             $token = $users->link($name, 'reset', $name, $t, Users::FORGOT_TTL);
             $sent = $this->sendLinkEmail($name, $email, 'reset', $token, Users::FORGOT_TTL);
@@ -941,6 +944,7 @@ final class AdminApp
 
     private function rGetDashboard(): Response
     {
+        (new Previews($this->app))->cleanup(); // also deletes expired share links when nobody is editing
         $site = Site::load($this->app);
         $ids = [];
         foreach ($site->allPages() as $p) {

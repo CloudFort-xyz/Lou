@@ -253,6 +253,55 @@ test('users: failed logins are limited per account too, from any IP', function (
     check(!empty((new Users($app->varDir . '/users.json'))->get('kliens')['last_login']), 'last login is recorded');
 });
 
+test('users: "forgot password" does not replace a link an administrator sent, or use up its quota', function () {
+    [, , $app] = admin_setup();
+    $app = users_with_address($app);
+    $users = new Users($app->varDir . '/users.json');
+    $users->setEmail('kliens', 'kliens@pelda.hu');
+    $invite = $users->link('kliens', 'reset', 'bence', time(), Users::INVITE_TTL);   // sent by the admin bence
+    $mailer = new ArrayMailer();
+    [$guest] = users_admin($app, null, $mailer);
+    for ($i = 0; $i < 4; $i++) {
+        $guest->handle(admin_req('POST', 'forgot', ['user' => 'kliens'], HTML));
+    }
+    check($mailer->sent === [], 'no mail: the admin\'s link is still good');
+    check($users->findByToken($invite, time()) === 'kliens', 'and it still works');
+});
+
+test('users: the dummy hash used for unknown names has the default bcrypt cost, so every login takes the same time', function () {
+    $hash = (new ReflectionClassConstant(Users::class, 'DUMMY_HASH'))->getValue();
+    $info = password_get_info($hash);
+    check($info['algoName'] === 'bcrypt' && ($info['options']['cost'] ?? 0) === (password_get_info(password_hash('x', PASSWORD_DEFAULT))['options']['cost']), json_encode($info));
+    check(!password_needs_rehash($hash, PASSWORD_DEFAULT), 'no rehash at the default cost');
+});
+
+test('users: two requests can\'t spend the same recovery code', function () {
+    if (!function_exists('pcntl_fork')) {
+        return;
+    }
+    $app = new App(install());
+    $file = $app->varDir . '/users.json';
+    $users = new Users($file);
+    $users->add('anna', 'long-enough-pw-2', 'editor');
+    $codes = $users->enableTotp('anna', 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 0, time());
+    $code = $codes[0];
+    $pids = [];
+    for ($i = 0; $i < 6; $i++) {
+        $pid = pcntl_fork();
+        if ($pid === 0) {
+            $ok = (new Users($file))->verifySecondFactor('anna', $code, time()) === 'recovery';
+            file_put_contents("$file.race", ($ok ? 'W' : 'L'), FILE_APPEND | LOCK_EX);
+            posix_kill(posix_getpid(), SIGKILL);   // not exit(): that would run the test runner's summary in the child
+        }
+        $pids[] = $pid;
+    }
+    foreach ($pids as $pid) {
+        pcntl_waitpid($pid, $status);
+    }
+    $wins = substr_count((string) file_get_contents("$file.race"), 'W');
+    check($wins === 1, "the code worked $wins times");
+});
+
 test('users: common passwords and ones built from the user name are refused', function () {
     check(PasswordPolicy::isCommon('Password123') && PasswordPolicy::isCommon('aaaaaaaaaaaa') && PasswordPolicy::isCommon('bence12345', 'bence'), 'refused');
     check(!PasswordPolicy::isCommon('correct horse battery', 'bence') && !PasswordPolicy::isCommon('bence loves long walks', 'bence'), 'accepted');

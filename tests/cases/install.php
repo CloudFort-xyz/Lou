@@ -307,6 +307,24 @@ test('update: the main channel (.env.php) follows the latest-main pre-release by
     }
 });
 
+test('update: the main channel refuses an older main build (a replayed, genuinely signed zip), unless forced', function () {
+    $target = temp_dir() . '/lou';
+    (new Deployer(dirname(__DIR__, 2)))->deploy($target);
+    (new Builder(new App($target)))->build();
+    Fs::write("$target/.env.php", "<?php return ['update_channel' => 'main'];\n");
+    $keys = Release::keyPair();
+    $older = release_zip('0.5.1-main.20261201100000', $keys);
+    $running = new Updater(new App($target), new FakeReleaseHttp([]), $keys['public'], '', '', '0.5.1-main.20261204120000');
+    try {
+        $running->apply($older);
+        check(false, 'an older main build must be refused');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'older than the installed');
+    }
+    $newer = release_zip('0.5.1-main.20261205090000', $keys);
+    check($running->apply($newer)['to'] === '0.5.1-main.20261205090000', 'a newer main build installs');
+});
+
 test('update: a main build of a released commit records the release, and main installs skip builds of their own commit', function () {
     $sha = str_repeat('ab12', 10);
     $zipFile = (new Release(dirname(__DIR__, 2), false))->build(temp_dir(), '0.5.1-main.20261204120000', null, false, $sha, '0.5.0');

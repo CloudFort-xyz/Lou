@@ -162,6 +162,22 @@ test('workflow: published changes are committed to Git when enabled', function (
     check($git('status', '--porcelain', '--', 'site') === '', 'site/ is clean after the commit');
 });
 
+test('workflow: an expired share link is deleted by the next save, publish or dashboard visit', function () {
+    [$app, , $bence] = workflow_setup();
+    $res = body($bence->handle(admin_req('POST', 'share', ['path' => '/en/about-us/'])));
+    check($res['ok'], json_encode($res));
+    $token = basename(dirname(parse_url($res['url'], PHP_URL_PATH), 2));
+    $dir = $app->outputDir() . "/_lou/p/$token";
+    check(is_dir($dir), 'the preview exists');
+    $f = $app->varDir . '/previews.json';
+    $all = Fs::readJson($f);
+    $all[$token]['expires'] = time() - 10;
+    Fs::writeJson($f, $all);
+    check(is_dir($dir), 'still on disk: static files, nothing has run yet');
+    $bence->handle(admin_req('GET', 'dashboard', [], ['headers' => ['accept' => 'text/html']]));
+    check(!is_dir($dir) && !isset(Fs::readJson($f)[$token]), 'the dashboard removed it');
+});
+
 test('workflow: live viewer links reload by themselves when the editor saves', function () {
     [$app, , $bence] = workflow_setup();
     $res = body($bence->handle(admin_req('POST', 'share', ['live' => '1', 'path' => '/en/about-us/'])));

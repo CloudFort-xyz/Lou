@@ -87,6 +87,8 @@ final class PathPolicy
             'php'  => array_merge(
                 TemplateGuard::check($content, $path),
                 $path === 'config.php' && !preg_match('/^\s*<\?php\s.*return\s*\[/s', $content) ? ['config.php must return an array'] : [],
+                // where the build writes, and how, belong to the server (installer, var/settings.json), not to a draft
+                $path === 'config.php' && preg_match('/[\'"](output_dir|output_swap|keep_builds)[\'"]/', $content) ? ['config.php: output_dir, output_swap and keep_builds are server settings and can\'t be set here'] : [],
             ),
             'json' => $path === CustomCode::FILE ? CustomCode::check($content) : (json_decode($content) === null && trim($content) !== 'null' ? ["$path: invalid JSON (" . json_last_error_msg() . ')'] : []),
             'svg'  => preg_match('/<script|\son[a-z]+\s*=|javascript:|<foreignObject|<!ENTITY/i', $content) ? ["$path: SVGs may not contain scripts, event handlers or entities"] : [],

@@ -49,6 +49,17 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **No needless update on the main channel.** An install that follows main is no longer offered a main
   build of the commit it already runs (for example right after switching from the release made from
   it). Main installs are still never offered a release, since main always has everything a release has.
+- **More security hardening from the red-team review.**
+  - An expired share link is now deleted on the next save, submit, publish or dashboard visit, not only when
+    someone opens the editor.
+  - A draft `config.php` can no longer set `output_dir`, `output_swap` or `keep_builds` (server settings).
+  - Reading and changing `users.json` is locked, so two parallel logins can't both spend one recovery code or
+    overwrite each other's change. A login puzzle is spent in one database transaction.
+  - A login for an unknown name takes as long as one for a known name (fixed dummy hash).
+  - "Forgot password?" no longer replaces an invite or reset link an administrator sent, or uses up its quota.
+  - Old admin session files are cleaned up on hosts whose PHP never runs session cleanup (Debian, Ubuntu).
+  - The session cookie is `Secure` also when TLS ends at a proxy and the site address is https://.
+  - The main update channel refuses an older main build (a replayed, genuinely signed zip) unless forced.
 - **Security hardening from a red-team review.**
   - The web root's `.htaccess` now blocks script extensions in any letter case (`shell.PHP`, `x.php.jpg`) and
     `.pht`. Restoring a backup refuses script files other than templates the same way.
