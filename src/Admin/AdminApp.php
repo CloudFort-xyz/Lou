@@ -1063,6 +1063,7 @@ final class AdminApp
             'live'        => $live,
             // installs from before 0.4 keep the old admin address until an admin gives it a secret one
             'adminUrlHint' => $this->role() === 'admin' && $this->app->adminSlug() === null && !$this->app->adminSlugFromEnv(),
+            'envProblem'   => $this->role() === 'admin' && Env::fileProblem($this->app) !== null,
         ]);
     }
 

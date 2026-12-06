@@ -181,9 +181,8 @@ final class App
     private function envAdminSlug(): string|false|null
     {
         if ($this->envSlug === []) {
-            $file = $this->envFile();
-            $values = is_file($file) ? require $file : [];
-            $v = is_array($values) && array_key_exists('admin_slug', $values) ? $values['admin_slug'] : null;
+            $values = Env::readFile($this->envFile());
+            $v = array_key_exists('admin_slug', $values) ? $values['admin_slug'] : null;
             if ($v !== null && $v !== false && !is_string($v)) {
                 throw new LouException("admin_slug in .env.php must be a string, or false for the old admin address");
             }

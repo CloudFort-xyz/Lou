@@ -1195,6 +1195,8 @@ return [
     'The Excel file is too large' => 'Az Excel-fájl túl nagy',
     'The Excel file is damaged' => 'Az Excel-fájl sérült',
     // ------------------------------------------------------------------ secret admin address
+    '<code>.env.php</code> does not return an array, so none of its settings apply.' => 'A <code>.env.php</code> nem ad vissza tömböt, ezért egyik beállítása sem érvényes.',
+    'It is empty or has no {!code} line. Add one, or delete the file if you don’t need it.' => 'Üres, vagy nincs benne {!code} sor. Írjon bele egyet, vagy törölje a fájlt, ha nincs rá szüksége.',
     'Hide the admin login.' => 'Rejtse el az admin belépést.',
     'The admin is at an address anyone can guess, so anyone can try passwords on it. Give it a secret address in a click.' => 'Az admin olyan címen van, amelyet bárki kitalálhat, így bárki próbálgathat rajta jelszavakat. Egy kattintással titkos címet kaphat.',
     'Admin address' => 'Admin címe',

@@ -8,6 +8,10 @@
     <a href="<?= $self ?>?r=security#admin-address"><?= $t('Security settings') ?></a></div>
 <?php endif ?>
 
+<?php if (!empty($envProblem)): ?>
+  <div class="notice notice-warn"><strong><?= $t('<code>.env.php</code> does not return an array, so none of its settings apply.') ?></strong> <?= $t('It is empty or has no {!code} line. Add one, or delete the file if you don’t need it.', ['code' => '<code>' . $e("return [ ... ];") . '</code>']) ?></div>
+<?php endif ?>
+
 <div class="widgets">
   <section class="widget">
     <h2><?= $t('At a glance') ?></h2>
