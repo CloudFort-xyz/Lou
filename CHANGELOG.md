@@ -3,6 +3,13 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## 0.7.1
+
+### Fixed
+
+- An empty `.env.php`, or one with only a comment, no longer takes the admin down; the dashboard says it
+  sets nothing, and `php lou check` warns about it.
+
 ## 0.7.0
 
 ### New
