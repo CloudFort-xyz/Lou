@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lou\Build;
 
 use Lou\Content\Page;
+use Lou\Content\RedirectTable;
 use Lou\Content\Site;
 use Lou\LouException;
 use Lou\Support\Html;
@@ -94,7 +95,9 @@ final class Redirects
      */
     public static function resolve(Site $site, array $entries, array $curr): array
     {
-        $live = array_flip($curr);
+        // compared the way .htaccess matches: without the trailing slash
+        $live = array_flip(array_map(static fn (string $u): string => self::key($u), $curr));
+        $endpoint = $site->app->endpoint();
         $errors = [];
         $rules = [];
         foreach ($entries as $e) {
@@ -109,11 +112,24 @@ final class Redirects
                     . ': no spaces, quotes, backslashes, control characters or ./.. segments';
                 continue;
             }
-            if (isset($live[$from])) {
+            if (str_contains($from, '//')) {
+                $errors[] = 'Redirect from ' . json_encode($from, JSON_UNESCAPED_SLASHES) . ": no empty path segments ('//')";
+                continue;
+            }
+            if (self::key($from) === $endpoint || str_starts_with(self::key($from) . '/', $endpoint . '/')) {
+                $errors[] = "Redirect from $from is inside Lou's own folder ($endpoint/); remove it from site/redirects.json";
+                continue;
+            }
+            if (isset($live[self::key($from)])) {
                 $errors[] = "Redirect from $from shadows a live page; remove it from site/redirects.json";
                 continue;
             }
-            if ((int) ($e['status'] ?? 301) === 410) {
+            $status = (int) ($e['status'] ?? 301);
+            if (!in_array($status, RedirectTable::STATUSES, true)) {
+                $errors[] = "Redirect from $from: status $status is not one of " . implode(', ', RedirectTable::STATUSES);
+                continue;
+            }
+            if ($status === 410) {
                 $rules[] = ['from' => $from, 'status' => 410, 'to' => null];
                 continue;
             }
@@ -130,8 +146,8 @@ final class Redirects
                 $errors[] = "Redirect from $from has no target";
                 continue;
             }
-            if (!self::safeTarget($to) || !preg_match('#^(/|https?://)#', $to)) {
-                $errors[] = "Redirect from $from: the target must be a path starting with '/' or an http(s) URL, "
+            if (!self::safeTarget($to) || !preg_match('#^(/(?!/)|https?://)#', $to)) {
+                $errors[] = "Redirect from $from: the target must be a path starting with a single '/' or an http(s) URL, "
                     . 'with no spaces, quotes, backslashes or control characters';
                 continue;
             }
@@ -139,12 +155,18 @@ final class Redirects
                 $errors[] = "Redirect loop: $from → $to";
                 continue;
             }
-            $rules[] = ['from' => $from, 'status' => (int) ($e['status'] ?? 301), 'to' => $to];
+            $rules[] = ['from' => $from, 'status' => $status, 'to' => $to];
         }
         if ($errors) {
             throw new LouException('Invalid redirects:', $errors);
         }
         return $rules;
+    }
+
+    /** An address as .htaccess matches it: no trailing slash ("" for the home page). */
+    private static function key(string $url): string
+    {
+        return rtrim($url, '/');
     }
 
     /** No whitespace, control characters, quotes or backslashes: they would break out of the quoted .htaccess value. */

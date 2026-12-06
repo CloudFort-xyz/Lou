@@ -24,7 +24,8 @@ function admin_setup(string $role = 'admin', bool $loggedIn = true, ?int $now = 
     (new Users($app->varDir . '/users.json'))->add('bence', 'correct horse battery', 'admin');
     (new Users($app->varDir . '/users.json'))->add('kliens', 'kliens-jelszo-12', 'editor');
     $t = $now ?? time();
-    $session = new ArraySession($loggedIn ? ['user' => $role === 'admin' ? 'bence' : 'kliens', 'role' => $role,
+    $me = $role === 'admin' ? 'bence' : 'kliens';
+    $session = new ArraySession($loggedIn ? ['user' => $me, 'role' => $role, 'sv' => (new Users($app->varDir . '/users.json'))->sessionVersion($me),
         'started' => $t, 'seen' => $t, 'csrf' => 'tok'] : []);
     $db = new Database($app->databaseFile());
     return [new AdminApp($app, $db, $session, $now), $session, $app, $db];
@@ -491,7 +492,7 @@ test('admin: SMTP settings are stored owner-only, the password is never shown an
     check($fresh->config['mail']['from'] === 'web@pelda.hu' && $fresh->config['mail']['from_name'] === 'Példa Bcc: x@evil.test', json_encode($fresh->config['mail']));
     check(($fresh->config['mail']['transport'] ?? '') === 'smtp', 'transport overrides site/config.php');
     check(\Lou\Env::load($fresh)->get('smtp.host') === 'mail.pelda.hu', 'the admin values win over .env.php');
-    $page = (new AdminApp($fresh, new Database($fresh->databaseFile()), new ArraySession(['user' => 'bence', 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
+    $page = (new AdminApp($fresh, new Database($fresh->databaseFile()), new ArraySession(['user' => 'bence', 'sv' => (new \Lou\Admin\Users($fresh->varDir . '/users.json'))->sessionVersion('bence'), 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
         ->handle(admin_req('GET', 'email', [], ['headers' => ['accept' => 'text/html']]))->body;
     check(!str_contains($page, 's3cret'), 'the saved password must never be echoed');
     contains($page, 'Saved. Leave empty to keep it');
@@ -525,7 +526,7 @@ test('admin: the sender address is optional while emails only go to the log file
     check($admin->handle(admin_req('POST', 'mail-settings', ['transport' => 'smtp', 'host' => 'mail.example.com'] + $post))->status === 422,
         'SMTP still needs a sender address');
     $admin->handle(admin_req('POST', 'mail-settings', ['transport' => 'smtp', 'host' => 'mail.example.com', 'from' => 'web@example.com'] + $post));
-    $page = (new AdminApp(new App($app->root), new Database($app->databaseFile()), new ArraySession(['user' => 'bence', 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
+    $page = (new AdminApp(new App($app->root), new Database($app->databaseFile()), new ArraySession(['user' => 'bence', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('bence'), 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])))
         ->handle(admin_req('GET', 'email', [], ['headers' => ['accept' => 'text/html']]))->body;
     check(preg_match('/<input type="email" name="from" id="mail-from"[^>]*required[^>]*>/', $page) === 1, 'required again with SMTP');
 
@@ -576,7 +577,7 @@ test('admin: repeatable pages (admin.repeatable) can be duplicated and deleted t
         Fs::writeJson("$site/content/pages/job-a/$lang.json", ['slug' => $slug, 'parent' => 'about', 'title' => "Állás $lang", 'menu_label' => 'Gépkezelő',
             'template' => 'job', 'fields' => ['hero' => ['title' => 'Gépkezelő']]]);
     }
-    [$admin, , $app] = [new \Lou\Admin\AdminApp(new App($app->root), new \Lou\Db\Database($app->databaseFile()), new ArraySession(['user' => 'kliens', 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])), null, new App($app->root)];
+    [$admin, , $app] = [new \Lou\Admin\AdminApp(new App($app->root), new \Lou\Db\Database($app->databaseFile()), new ArraySession(['user' => 'kliens', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'), 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])), null, new App($app->root)];
 
     $pages = $admin->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]))->body;
     check(substr_count($pages, 'r=page-duplicate') === 1 && substr_count($pages, 'r=page-delete') === 1, 'buttons only on the repeatable page');
@@ -596,7 +597,7 @@ test('admin: repeatable pages (admin.repeatable) can be duplicated and deleted t
 
     // goes live through the normal review + publish (an admin publishes)
     $admin->handle(admin_req('POST', 'submit', ['summary' => 'jobs']));
-    [$boss] = [new \Lou\Admin\AdminApp($app, new \Lou\Db\Database($app->databaseFile()), new ArraySession(['user' => 'bence', 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']))];
+    [$boss] = [new \Lou\Admin\AdminApp($app, new \Lou\Db\Database($app->databaseFile()), new ArraySession(['user' => 'bence', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('bence'), 'role' => 'admin', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']))];
     $rev = (string) \Lou\Content\Workspace::staging($app)->meta()['rev'];
     $boss->handle(admin_req('POST', 'publish', ['rev' => $rev], ['headers' => ['accept' => 'text/html']]));
     check(is_dir("$site/content/pages/job-a-2") && !is_dir("$site/content/pages/job-a"), 'published: copy added, original deleted');
@@ -694,7 +695,8 @@ test('admin: a restored backup goes to Review, and unsafe backups are refused', 
     $admin->handle(admin_req('POST', 'reject'));
 
     // a backup made elsewhere, with code in a template and an .htaccess in assets
-    foreach (['templates/page.php' => "<?php ('sys' . 'tem')('id') ?>", 'assets/.htaccess' => "Require all granted\n", 'assets/x.php' => '<?php echo 1;'] as $rel => $code) {
+    foreach (['templates/page.php' => "<?php ('sys' . 'tem')('id') ?>", 'assets/.htaccess' => "Require all granted\n", 'assets/x.php' => '<?php echo 1;',
+        'assets/x.PHP' => '<?php echo 1;', 'assets/x.phtml' => '<?php echo 1;', 'assets/x.phar' => 'x', 'assets/x.php.jpg' => 'x', 'templates/Page.Php' => 'x'] as $rel => $code) {
         $root2 = install();
         $other = new App($root2);
         Fs::write("$root2/site/$rel", $code);
@@ -781,6 +783,19 @@ test('admin: admins choose what a backup includes and what a restore puts back',
     $r = $admin->handle(admin_req('POST', 'restore', ['parts_chosen' => '1', 'parts' => ['history']], $html, ['backup' => ['tmp_name' => $evil, 'name' => 'e.zip', 'error' => UPLOAD_ERR_OK]]));
     contains($r->body, 'was not restored');
     contains($r->body, 'history/20261130-130000-000000/before/templates/page.php');
+});
+
+test('backup: restoring a database removes the assistant sign-ins it carried', function () {
+    $app = new App(install());
+    $db = new Database($app->databaseFile());
+    $db->run("INSERT INTO oauth_grants (id, client_id, user, name, sv, created_at) VALUES ('g1', 'c1', 'bence', 'Claude', 0, '2026-12-01')");
+    $db->run("INSERT INTO oauth_tokens (hash, grant_id, kind, expires) VALUES ('h1', 'g1', 'access', 9999999999)");
+    $file = (new Backup($app))->create(null, null, null, ['content', 'design', 'database']);
+    unset($db);
+    (new Backup($app))->restore($file, null, null);
+    $db = new Database($app->databaseFile());
+    check((int) $db->run('SELECT COUNT(*) FROM oauth_grants')->fetchColumn() === 0, 'grants are gone');
+    check((int) $db->run('SELECT COUNT(*) FROM oauth_tokens')->fetchColumn() === 0, 'tokens are gone');
 });
 
 test('admin: site details edit the shared texts of every page in the draft, then go live with a publish', function () {

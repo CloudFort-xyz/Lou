@@ -59,6 +59,8 @@ test('bridge: template guard allows view helpers and blocks code execution', fun
         "<?php \$x = <<<EOT\nphpinfo\nEOT;\n(<<<EOT\nphpinfo\nEOT)() ?>", '<?php $c = strlen(...) ?>',
         // namespace\\x() resolves to \\x() in a template (found by the nightly review)
         '<?php namespace\\system("id") ?>', '<?= namespace\\strtoupper("a") ?>', '<?php echo namespace\\PHP_VERSION ?>',
+        // magic constants and PHP constants print server paths and versions into the preview
+        '<?= __FILE__ ?>', '<?= __DIR__ ?>', '<?= __LINE__ ?>', '<?= PHP_VERSION ?>', '<?= \\PHP_OS ?>', '<?= PHP_BINARY ?>',
         // Lou's internals: config and server paths could be printed into public pages
         '<?= $v->e($v->site->app->root) ?>', '<?= $v->e(implode(",", array_keys($v->site->app->config))) ?>', '<?= $v->e($v->site?->app->varDir) ?>',
     ];
@@ -75,6 +77,15 @@ test('bridge: redirects.json entries cannot inject .htaccess lines or write outs
         [['from' => "/a\nOptions +Indexes\n", 'status' => 410]],
         [['from' => '/../../escaped', 'to' => 'https://example.org/']],
         [['from' => '/a', 'to' => 'javascript:alert(1)']],
+        // live pages and Lou's own folder, written the way .htaccess would still match them (red team 2026-12)
+        [['from' => '//', 'to' => 'https://example.org/']],
+        [['from' => '/rolunk', 'to' => 'https://example.org/']],
+        [['from' => '/en/services//', 'to' => 'https://example.org/']],
+        [['from' => '/_lou/submit', 'to' => 'https://example.org/']],
+        [['from' => '/_lou/admin.php', 'status' => 410]],
+        [['from' => '/a', 'to' => '//example.org/x']],
+        [['from' => '/a', 'to' => 'https://example.org/', 'status' => 999]],
+        [['from' => '/a', 'to' => 'https://example.org/', 'status' => 0]],
     ];
     foreach ($bad as $entries) {
         Fs::writeJson("$root/site/redirects.json", $entries);
@@ -172,7 +183,7 @@ function editor_admin(App $app, Database $db, string $user = 'bence', string $ro
     if ($users->role($user) !== $role) {
         $users->add($user, 'test-password-123', $role);
     }
-    return new Lou\Admin\AdminApp($app, $db, new Lou\Admin\ArraySession(['user' => $user, 'role' => $role, 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
+    return new Lou\Admin\AdminApp($app, $db, new Lou\Admin\ArraySession(['user' => $user, 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion($user), 'role' => $role, 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
 }
 
 test('bridge: assistant edits its draft, previews, submits to staging; publishing makes it live', function () {

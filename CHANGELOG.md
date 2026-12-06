@@ -53,6 +53,16 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **No needless update on the main channel.** An install that follows main is no longer offered a main
   build of the commit it already runs (for example right after switching from the release made from
   it). Main installs are still never offered a release, since main always has everything a release has.
+- **Security hardening from a red-team review.**
+  - The web root's `.htaccess` now blocks script extensions in any letter case (`shell.PHP`, `x.php.jpg`) and
+    `.pht`. Restoring a backup refuses script files other than templates the same way.
+  - A redirect can no longer shadow a live page by leaving off the trailing slash or using `//`, can't point
+    into Lou's own folder, and its target can't start with `//`. A redirect status other than 301, 302, 307, 308
+    or 410 is refused at build time instead of making Apache answer 500 for the whole site.
+  - The session of a removed user no longer works for a new account with the same name, and a reset or invite
+    link ends when the user changes their password.
+  - Templates can't print `__FILE__`, `__DIR__` or `PHP_VERSION`-style constants (server paths and versions).
+  - Restoring a backup's database removes the assistant sign-ins (OAuth) it carried; assistants connect again.
 
 ## 0.5.0
 
