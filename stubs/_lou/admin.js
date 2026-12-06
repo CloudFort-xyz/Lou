@@ -312,10 +312,10 @@
     });
   });
 
-  // Media selection (grid, list, clean up): ticked files light up, the action bar shows how many are ticked,
+  // Media selection (grid, list, clean up) and the backup clean up: ticked files light up, the action bar shows how many are ticked,
   // and a header box ticks them all.
   document.querySelectorAll('form[data-media-select]').forEach(function (form) {
-    var boxes = Array.prototype.slice.call(form.querySelectorAll('input[name="src[]"][type=checkbox]'));
+    var boxes = Array.prototype.slice.call(form.querySelectorAll('input[name="src[]"][type=checkbox], input[name="file[]"][type=checkbox]'));
     var all = form.querySelector('[data-select-all]');
     var bar = form.querySelector('[data-media-bulk]');
     var count = form.querySelector('[data-media-count]');
@@ -337,6 +337,19 @@
     if (all) all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); update(); });
     if (none) none.addEventListener('click', function () { boxes.forEach(function (b) { b.checked = false; }); update(); });
     update();
+  });
+
+  // Backup clean up: typing a date or a number picks its rule, and the date is sent along as UTC too, so the
+  // server reads it in this computer's time zone when no time zone is picked under Profile.
+  document.querySelectorAll('form[data-cleanup-rule]').forEach(function (form) {
+    form.querySelectorAll('.choices li > input').forEach(function (input) {
+      input.addEventListener('focus', function () { input.closest('li').querySelector('input[type=radio]').checked = true; });
+    });
+    form.addEventListener('submit', function () {
+      var local = form.querySelector('[data-local-time]');
+      var d = local && local.value ? new Date(local.value) : null;
+      form.elements.before_utc.value = d && !isNaN(d) ? d.toISOString() : '';
+    });
   });
 
   // Profile: show a colour theme as soon as it is picked. It is kept only when the form is saved.

@@ -676,6 +676,70 @@ test('admin: backups can be deleted (admins only, only real backup files)', func
     contains($admin->handle(admin_req('GET', 'backups', [], $html))->body, "Backup $file deleted.");
 });
 
+test('backup clean up: lists what a rule matches, deletes only the ticked ones', function () {
+    [$admin, $session, $app, $db] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $dir = $app->varDir . '/backups';
+    $src = (new Backup($app))->create();
+    foreach (['20261101-100000', '20261110-100000', '20261120-100000', '20261201-100000'] as $at) {
+        copy($src, "$dir/lou-backup-site-$at.zip");
+    }
+    copy($src, "$dir/before-restore-20261105-090000.zip");
+    unlink($src);
+    touch("$dir/note.txt");
+    $backup = new Backup($app);
+    check(array_column($backup->all(), 'file') === ['lou-backup-site-20261201-100000.zip', 'lou-backup-site-20261120-100000.zip',
+        'lou-backup-site-20261110-100000.zip', 'before-restore-20261105-090000.zip', 'lou-backup-site-20261101-100000.zip'], 'newest first, every kind');
+    $names = fn (array $l) => array_column($l, 'file');
+    check($names($backup->cleanupCandidates(gmmktime(10, 0, 0, 11, 10, 2026), null)) === ['before-restore-20261105-090000.zip', 'lou-backup-site-20261101-100000.zip'], 'strictly before');
+    check($names($backup->cleanupCandidates(null, 3)) === ['before-restore-20261105-090000.zip', 'lou-backup-site-20261101-100000.zip'], 'keep the newest 3');
+    check(count($backup->cleanupCandidates(null, 9)) === 0, 'keeping more than there are deletes nothing');
+    check($names($backup->cleanupCandidates(gmmktime(0, 0, 0, 11, 6, 2026), 4)) === ['lou-backup-site-20261101-100000.zip'], 'both rules must match');
+    foreach ([[null, null], [null, 0]] as [$b, $k]) {
+        try {
+            $backup->cleanupCandidates($b, $k);
+            check(false, 'refused');
+        } catch (LouException) {
+        }
+    }
+
+    $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
+    contains($page, 'href="/_lou/admin.php?r=backup-cleanup">Clean up</a>');
+    $page = $admin->handle(admin_req('GET', 'backup-cleanup', [], $html))->body;
+    contains($page, '<li><a href="/_lou/admin.php?r=backup-cleanup" aria-current="page"><span>Clean up backups</span></a></li>');
+    contains($page, '5 backups, ');
+    check(!str_contains($page, 'name="file[]"'), 'no list before a rule is chosen');
+
+    // no time zone under Profile: the browser's, sent along as UTC by admin.js
+    $page = $admin->handle(admin_req('GET', 'backup-cleanup', [], $html + ['query' => ['mode' => 'before', 'before' => '2026-11-10T11:00', 'before_utc' => '2026-11-10T10:00:00.000Z']]))->body;
+    contains($page, '2 backups would be deleted');
+    contains($page, 'name="file[]" value="before-restore-20261105-090000.zip" checked');
+    contains($page, 'value="2026-11-10T11:00"', 'the rule is kept in the form');
+    contains($page, '3 backups stay.');
+    // a picked time zone wins: 11:00 in Budapest is 10:00 UTC, so the 10:00 UTC backup is not before it
+    (new Users($app->varDir . '/users.json'))->setPrefs('bence', Lou\Admin\Prefs::fromArray(['timezone' => 'Europe/Budapest']));
+    $tz = new AdminApp($app, $db, $session);
+    $page = $tz->handle(admin_req('GET', 'backup-cleanup', [], $html + ['query' => ['mode' => 'before', 'before' => '2026-11-10T11:00', 'before_utc' => '2026-11-01T00:00:00.000Z']]))->body;
+    contains($page, '2 backups would be deleted');
+    contains($page, 'In your time zone (Europe/Budapest).');
+    $page = $admin->handle(admin_req('GET', 'backup-cleanup', [], $html + ['query' => ['mode' => 'keep', 'keep' => '1']]))->body;
+    contains($page, '4 backups would be deleted');
+    contains($admin->handle(admin_req('GET', 'backup-cleanup', [], $html + ['query' => ['mode' => 'keep', 'keep' => '0']]))->body, 'Enter how many backups to keep (1 or more).');
+    contains($admin->handle(admin_req('GET', 'backup-cleanup', [], $html + ['query' => ['mode' => 'before', 'before' => 'soon']]))->body, 'Pick a date and time.');
+    contains($admin->handle(admin_req('GET', 'backup-cleanup', [], $html + ['query' => ['mode' => 'keep', 'keep' => '10']]))->body, 'No backup matches. Nothing would be deleted.');
+    check(count(glob("$dir/*.zip")) === 5, 'looking deletes nothing');
+
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('GET', 'backup-cleanup', [], $html))->status === 403, 'admins only');
+    check($admin->handle(admin_req('POST', 'backup-cleanup', ['file' => []]))->status === 422, 'nothing ticked');
+    $r = $admin->handle(admin_req('POST', 'backup-cleanup', ['file' => ['lou-backup-site-20261101-100000.zip', '../users.json', 'gone.zip', 'note.txt']], $html));
+    check($r->status === 303, 'deleted');
+    check(!is_file("$dir/lou-backup-site-20261101-100000.zip") && is_file("$dir/before-restore-20261105-090000.zip"), 'only the ticked one, the unticked stays');
+    check(is_file($app->varDir . '/users.json') && is_file("$dir/note.txt"), 'no path tricks, only .zip files');
+    contains($admin->handle(admin_req('GET', 'backups', [], $html))->body, 'Deleted 1 backup.');
+    contains((string) $db->run("SELECT detail FROM audit_log WHERE action = 'backup-cleanup'")->fetchColumn(), 'lou-backup-site-20261101-100000.zip');
+});
+
 test('admin: a restored backup goes to Review, and unsafe backups are refused', function () {
     [$admin, , $app] = admin_setup();
     $home = "{$app->siteDir}/content/pages/home/en.json";

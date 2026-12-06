@@ -56,6 +56,43 @@ function lou_parts(array $opt, array $default): array
     return array_values(array_diff($parts, $exclude));
 }
 
+/** php lou backup cleanup: list what --before / --keep match, and delete it with --yes. */
+function lou_backup_cleanup(App $app, array $opt): void
+{
+    $before = null;
+    if (isset($opt['before'])) {
+        try {
+            $before = is_string($opt['before']) && trim($opt['before']) !== '' ? (new DateTimeImmutable($opt['before']))->getTimestamp() : throw new Exception();
+        } catch (Exception) {
+            throw new LouException('--before needs a date, e.g. --before=2026-01-01 or --before="30 days ago"');
+        }
+    }
+    $keep = null;
+    if (isset($opt['keep'])) {
+        $keep = is_string($opt['keep']) && preg_match('/^\d+$/', $opt['keep']) ? (int) $opt['keep'] : throw new LouException('--keep needs a number, e.g. --keep=10');
+    }
+    if ($before === null && $keep === null) {
+        throw new LouException('Usage: php lou backup cleanup [--before=DATE] [--keep=N] [--yes]');
+    }
+    $backup = new Backup($app);
+    $items = $backup->cleanupCandidates($before, $keep);
+    if ($before !== null) {
+        echo 'Made before ' . date('Y-m-d H:i T', $before) . "\n";
+    }
+    if ($items === []) {
+        echo "No backup matches. Nothing to delete.\n";
+        return;
+    }
+    $yes = isset($opt['yes']);
+    foreach ($items as $i) {
+        echo ($yes && $backup->delete($i['file']) ? 'Deleted  ' : '  ') . $i['file'] . '  ' . gmdate('Y-m-d H:i', $i['created']) . ' UTC  '
+            . number_format($i['size'] / 1024) . " KB\n";
+    }
+    $mb = number_format(array_sum(array_column($items, 'size')) / 1048576, 1);
+    echo $yes ? count($items) . " backups deleted ($mb MB).\n"
+        : count($items) . " backups would be deleted ($mb MB). Run again with --yes to delete them.\n";
+}
+
 function lou_prompt_password(): string
 {
     echo 'Password: ';
@@ -213,6 +250,10 @@ try {
             break;
 
         case 'backup':
+            if (($pos[1] ?? '') === 'cleanup') {
+                lou_backup_cleanup($app, $opt);
+                break;
+            }
             $password = is_string($opt['password'] ?? null) ? $opt['password'] : null;
             $keep = isset($opt['keep']) ? (int) $opt['keep'] : null;
             $parts = lou_parts($opt, Backup::defaultParts());
@@ -506,6 +547,11 @@ try {
                                               media, design, database, history, themes (default: all
                                               but history), e.g. --exclude=media or --parts=content
                                               (--password encrypts it and includes .env.php)
+              backup cleanup [--before=DATE] [--keep=N] [--yes]
+                                              Delete backups made before DATE (e.g. 2026-01-01 or
+                                              "30 days ago", in PHP's time zone) and/or all but the newest N.
+                                              With both, only backups matching both go. Without --yes it
+                                              only lists what would be deleted
               restore FILE [--password=PW] [--parts=LIST] [--exclude=LIST] [--no-db]
                                               Restore a backup (current state is backed up first), then rebuild.
                                               Parts the backup doesn't hold, or that are left out, stay as they are

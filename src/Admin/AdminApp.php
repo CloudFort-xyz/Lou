@@ -162,6 +162,8 @@ final class AdminApp
         'GET backups'         => 'admin',
         'GET backup-new'      => 'admin',
         'GET backup-restore'  => 'admin',
+        'GET backup-cleanup'  => 'admin',
+        'POST backup-cleanup' => 'admin',
         'POST backup'         => 'admin',
         'GET download'        => 'admin',
         'POST backup-delete'  => 'admin',
@@ -3929,7 +3931,7 @@ final class AdminApp
     {
         $name = basename((string) ($this->req->query['file'] ?? ''));
         $path = $this->app->varDir . "/backups/$name";
-        if (!preg_match('/^[a-z0-9._-]+\.zip$/i', $name) || !is_file($path)) {
+        if (!Backup::validName($name) || !is_file($path)) {
             throw new LouException($this->tr('Unknown backup'));
         }
         return new Response(200, (string) file_get_contents($path), [
@@ -3939,16 +3941,87 @@ final class AdminApp
 
     private function rPostBackupDelete(): Response
     {
-        $name = basename($this->req->input('file'));
-        $path = $this->app->varDir . "/backups/$name";
-        if (!preg_match('/^[a-z0-9._-]+\.zip$/i', $name) || !is_file($path)) {
+        $name = $this->req->input('file');
+        if (!(new Backup($this->app))->delete($name)) {
             throw new LouException($this->tr('Unknown backup'));
-        }
-        if (!unlink($path)) {
-            throw new LouException($this->tr('Could not delete {file}. Check the file permissions of var/backups.', ['file' => $name]));
         }
         $this->db->audit('admin', 'backup-delete', $name, $this->user());
         return $this->done('backups', $this->tr('Backup {file} deleted.', ['file' => $name]));
+    }
+
+    /**
+     * Clean up: pick a rule (made before a date and time, or all but the newest N), see what it matches, untick
+     * the ones to keep, then delete. The rule form is a GET, so nothing is deleted until the list is sent.
+     */
+    private function rGetBackupCleanup(): Response
+    {
+        $q = $this->req->query;
+        $mode = in_array($q['mode'] ?? '', ['before', 'keep'], true) ? (string) $q['mode'] : '';
+        $beforeInput = is_string($q['before'] ?? null) ? substr($q['before'], 0, 16) : '';
+        $keepInput = is_string($q['keep'] ?? null) ? trim($q['keep']) : '';
+        $backup = new Backup($this->app);
+        $all = $backup->all();
+        $items = null;
+        $error = '';
+        if ($mode === 'before') {
+            $before = $this->localTime($beforeInput, is_string($q['before_utc'] ?? null) ? $q['before_utc'] : '');
+            if ($before === null) {
+                $error = $this->tr('Pick a date and time.');
+            } else {
+                $items = $backup->cleanupCandidates($before, null);
+            }
+        } elseif ($mode === 'keep') {
+            if (!preg_match('/^\d{1,4}$/', $keepInput) || (int) $keepInput < 1) {
+                $error = $this->tr('Enter how many backups to keep (1 or more).');
+            } else {
+                $items = $backup->cleanupCandidates(null, (int) $keepInput);
+            }
+        }
+        return $this->page($this->tr('Clean up backups'), 'backup-cleanup', [
+            'all' => $all, 'items' => $items, 'error' => $error, 'mode' => $mode ?: 'before',
+            'beforeInput' => $beforeInput, 'keepInput' => $keepInput !== '' ? $keepInput : '10',
+            'zone' => $this->prefs()->timezone,
+            'bytes' => $items ? array_sum(array_column($items, 'size')) : 0,
+        ]);
+    }
+
+    /** Delete the ticked backups. A name that is no longer there (deleted meanwhile) is skipped. */
+    private function rPostBackupCleanup(): Response
+    {
+        $files = $this->req->post['file'] ?? [];
+        $files = array_values(array_unique(array_filter(array_map('strval', is_array($files) ? $files : []))));
+        if ($files === []) {
+            throw new LouException($this->tr('Choose at least one backup'));
+        }
+        $backup = new Backup($this->app);
+        $deleted = [];
+        foreach ($files as $f) {
+            if ($backup->delete($f)) {
+                $deleted[] = $f;
+            }
+        }
+        if ($deleted) {
+            $this->db->audit('admin', 'backup-cleanup', count($deleted) . ' backups: ' . implode(', ', $deleted), $this->user());
+        }
+        return $this->done('backups', $this->tr('Deleted {n} backup.|Deleted {n} backups.', ['n' => count($deleted)]));
+    }
+
+    /**
+     * A date and time typed into a datetime-local field, as Unix time. It is in the time zone picked under Profile;
+     * without one, in the browser's (admin.js sends it along as UTC in $utc), else UTC.
+     */
+    private function localTime(string $local, string $utc): ?int
+    {
+        $zone = $this->prefs()->timezone;
+        if ($zone === '' && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z$/', $utc)) {
+            $d = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', substr($utc, 0, 16), new \DateTimeZone('UTC'));
+            return $d ? $d->getTimestamp() : null;
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/', $local)) {
+            return null;
+        }
+        $d = \DateTimeImmutable::createFromFormat(strlen($local) === 10 ? '!Y-m-d' : '!Y-m-d\TH:i', $local, new \DateTimeZone($zone ?: 'UTC'));
+        return $d ? $d->getTimestamp() : null;
     }
 
     private function rPostRestore(): Response

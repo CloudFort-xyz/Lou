@@ -427,6 +427,27 @@ test('cli: backup --parts / --exclude and restore --parts', function () {
     check(Fs::readJson("$root/site/content/pages/about/hu.json")['title'] === 'Rólunk', 'restored');
 });
 
+test('cli: backup cleanup lists, and deletes only with --yes', function () {
+    $root = install();
+    $lou = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/lou') . ' --root=' . escapeshellarg($root);
+    $src = (new Backup(new App($root)))->create();
+    foreach (['20261101-100000', '20261110-100000', '20261120-100000'] as $at) {
+        copy($src, "$root/var/backups/lou-backup-site-$at.zip");
+    }
+    unlink($src);
+    $out = (string) shell_exec("$lou backup cleanup --keep=1 2>&1");
+    contains($out, '2 backups would be deleted');
+    contains($out, 'Run again with --yes');
+    check(count(glob("$root/var/backups/*.zip")) === 3, 'a dry run by default');
+    $out = (string) shell_exec("$lou backup cleanup --before=2026-11-15T00:00:00Z --yes 2>&1");
+    contains($out, 'Deleted  lou-backup-site-20261101-100000.zip');
+    contains($out, '2 backups deleted');
+    check(array_map('basename', glob("$root/var/backups/*.zip")) === ['lou-backup-site-20261120-100000.zip'], 'the newer one stays');
+    contains((string) shell_exec("$lou backup cleanup 2>&1"), 'Usage: php lou backup cleanup');
+    contains((string) shell_exec("$lou backup cleanup --before=someday 2>&1"), '--before needs a date');
+    contains((string) shell_exec("$lou backup cleanup --keep=0 2>&1"), 'Keep at least one backup.');
+});
+
 test('slugs and file names are transliterated to ASCII', function () {
     check(Lou\Support\Str::slug('Példa Kft. – Árvíztűrő tükörfúrógép') === 'pelda-kft-arvizturo-tukorfurogep', Lou\Support\Str::slug('Példa Kft. – Árvíztűrő tükörfúrógép'));
     check(Lou\Support\Str::fileName('Árvíz KÉP.JPG') === 'arviz-kep.jpg', Lou\Support\Str::fileName('Árvíz KÉP.JPG'));

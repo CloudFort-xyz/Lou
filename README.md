@@ -53,6 +53,7 @@ php lou user invite NAME --email=…   # create a user who chooses their own pas
 php lou release         # build lou-<version>.zip into dist/
 php lou deploy ~/lou    # copy the code from this checkout into an install and build (cPanel)
 php lou backup          # single-file backup into var/backups/ (--parts=… / --exclude=… pick what goes in)
+php lou backup cleanup --keep=10   # delete old backups (or --before=DATE; lists only until --yes)
 php lou restore FILE    # restore a backup (the current state is backed up first)
 php lou submissions     # export form submissions as CSV
 php lou retry           # re-run failed email/newsletter/webhook actions
