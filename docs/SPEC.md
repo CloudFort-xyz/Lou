@@ -622,7 +622,7 @@ the language's folder, e.g. `/en/500.html`).
   and dark). It names neither Lou nor the web server.
 - Wording: `error.403.title`, `error.403.text` (and the same for 404, 500,
   503) and `error.home` in `site/content/strings/<lang>.json`; Lou's own
-  English and Hungarian text when the site doesn't have them.
+  English, Hungarian and German text when the site doesn't have them.
 - The web root's `.htaccess` points `ErrorDocument` 403, 404, 410, 500 and
   503 at the default language's pages, and each prefixed language folder
   gets its own `.htaccess` pointing at its own. The PHP endpoints send the
@@ -838,7 +838,9 @@ definition up. Unknown ids are rejected.
 - Forms work **without JavaScript** (plain POST, then a redirect to the
   success page in the visitor's language). With JS they submit via `fetch`,
   get JSON back, and show inline messages. Error texts come from
-  `strings/<lang>.json`.
+  `strings/<lang>.json` (`form.success`, `form.error`, `form.error.required`,
+  …, `form.back`); keys the site lacks fall back to Lou's own English,
+  Hungarian and German text.
 - A static page can't carry a per-visitor CSRF token, so the protection is
   the origin check, the signed timestamp and SameSite behaviour. This is
   enough for anonymous submissions with no session.
@@ -1230,6 +1232,12 @@ expiry).
   theme as soon as it is picked (admin.js) and keeps it on save. The admin's language is the user's choice, else
   `admin_language` (Settings, or `site/config.php`), else the browser's
   `Accept-Language`, else English; the login page uses the last three.
+  Every admin text, including the inline editor's hints and item toolbar
+  inside the preview (`editor.js` reads the admin page's `data-i18n`) and
+  the error messages of settings, backups and updates (`LouException` text
+  with `{name}` values, translated by the admin), has a Hungarian
+  translation; `tests/cases/i18n.php` fails on a missing one and on English
+  left in `admin.js` or `editor.js` outside `t('…')`.
   Translations are plain PHP arrays in `src/Admin/lang/<code>.php`, keyed by
   the English text (`$t('Log out')`), so English needs no file and a missing
   translation falls back to English; a test checks that every text has a

@@ -219,7 +219,7 @@ final class ContentStore
         }
         $count = count($list);
         $to = match ($action) {
-            'duplicate' => $count >= self::MAX_ITEMS ? throw new LouException('This list is full (' . self::MAX_ITEMS . ' items)') : $i + 1,
+            'duplicate' => $count >= self::MAX_ITEMS ? throw new LouException('This list is full ({n} items)', vars: ['n' => self::MAX_ITEMS]) : $i + 1,
             'delete'    => $count <= 1 ? throw new LouException('The last item of a list can\'t be deleted. Ask your assistant to remove the whole section.') : min($i, $count - 2),
             'up'        => $i === 0 ? throw new LouException('This is already the first item') : $i - 1,
             'down'      => $i === $count - 1 ? throw new LouException('This is already the last item') : $i + 1,
@@ -528,7 +528,7 @@ final class ContentStore
         $count = 0;
         $walk = function (array $items, int $depth) use (&$walk, &$seen, &$count): array {
             if ($depth > self::MENU_MAX_DEPTH) {
-                throw new LouException('The menu can be nested ' . (self::MENU_MAX_DEPTH - 1) . ' levels deep at most');
+                throw new LouException('The menu can be nested {n} levels deep at most', vars: ['n' => self::MENU_MAX_DEPTH - 1]);
             }
             $out = [];
             foreach ($items as $item) {

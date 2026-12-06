@@ -21,7 +21,10 @@ final class I18n
     /** Admin UI languages, by code, in their own language. */
     public const LANGUAGES = ['en' => 'English', 'hu' => 'Magyar'];
 
-    /** Strings admin.js needs; they are handed to it in <body data-i18n>. */
+    /**
+     * Strings admin.js and editor.js need; they are handed to them in <body data-i18n> (editor.js, inside the
+     * same-origin preview, reads them from the admin page around it).
+     */
     public const JS = [
         'Bold', 'Italic', 'Heading', 'Subheading', 'Bulleted list', 'Numbered list', 'Link', 'Plain text',
         'Link address (https://… or /page/)', 'Move up', 'Move down', 'Add row',
@@ -35,6 +38,14 @@ final class I18n
         'set on this page', 'first image of the page', 'site default', 'none', 'Removed from the menu.', 'Added to the menu.',
         'Choose from Media', 'Search', 'Cancel', 'Loading…', 'No files of this kind yet. Upload them on the Media page.',
         'Search by name', 'Chosen: {name}', '{n} selected',
+        // editor.js: the text editing hints, the item toolbar and the "restore unsaved text" box
+        'This text is on every page.', 'Editing text. Enter or click outside to save, Esc to cancel.',
+        'Select text, then B or I ({bold}, {italic}). Click outside to save, Esc to cancel.',
+        'Duplicate', 'Delete', 'Keep', 'Move left', 'Move right',
+        'Delete this item?', 'Delete this item', 'Keep this item', 'Duplicate this item', 'The last item can\'t be deleted',
+        'Delete this paragraph?', 'Delete this paragraph', 'Keep this paragraph', 'Duplicate this paragraph', 'The last paragraph can\'t be deleted',
+        'You have unsaved text from {time}.', 'The saved version of this text has changed since you started typing.',
+        'Restore my text', 'Keep the saved version',
     ];
 
     /** @param array<string, string> $messages */

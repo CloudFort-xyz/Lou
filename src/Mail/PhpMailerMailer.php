@@ -68,7 +68,7 @@ final class PhpMailerMailer implements Mailer
         try {
             $this->prepare($message)->send();
         } catch (PhpMailerException $e) {
-            throw new LouException('Sending email failed: ' . $e->getMessage());
+            throw new LouException('Sending email failed: {error}', vars: ['error' => $e->getMessage()]);
         }
     }
 }

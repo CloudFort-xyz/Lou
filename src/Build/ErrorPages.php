@@ -24,7 +24,7 @@ use Lou\View;
  *   the endpoint folder. It names neither Lou nor the web server.
  *
  * The wording comes from site/content/strings/<lang>.json (error.403.title, error.403.text, …, error.home), with
- * Lou's own English and Hungarian text as the fallback. The web root's .htaccess points ErrorDocument at these
+ * Lou's own English, Hungarian and German text as the fallback. The web root's .htaccess points ErrorDocument at these
  * files, and the PHP endpoints send the same files (response()) when they fail or hide something.
  */
 final class ErrorPages
@@ -33,7 +33,7 @@ final class ErrorPages
     public const STATUSES = [403, 500, 503];
 
     /** Lou's wording, used when the site's strings don't have it. Other languages get the English text. */
-    private const DEFAULTS = [
+    public const DEFAULTS = [
         'en' => [
             403 => ['Access denied', 'You don’t have permission to open this page.'],
             404 => ['Page not found', 'The page may have moved, or it no longer exists.'],
@@ -47,6 +47,13 @@ final class ErrorPages
             500 => ['Hiba történt', 'A szerver hibába ütközött. Kérjük, próbálja újra néhány perc múlva.'],
             503 => ['Átmenetileg nem elérhető', 'Az oldal most túlterhelt, vagy éppen frissül. Kérjük, próbálja újra néhány perc múlva.'],
             'home' => 'Ugrás a kezdőlapra',
+        ],
+        'de' => [
+            403 => ['Zugriff verweigert', 'Sie haben keine Berechtigung, diese Seite zu öffnen.'],
+            404 => ['Seite nicht gefunden', 'Die Seite wurde möglicherweise verschoben oder existiert nicht mehr.'],
+            500 => ['Etwas ist schiefgelaufen', 'Auf dem Server ist ein Problem aufgetreten. Bitte versuchen Sie es in ein paar Minuten erneut.'],
+            503 => ['Vorübergehend nicht verfügbar', 'Die Website ist ausgelastet oder wird gerade aktualisiert. Bitte versuchen Sie es in ein paar Minuten erneut.'],
+            'home' => 'Zur Startseite',
         ],
     ];
 

@@ -19,9 +19,8 @@ function i18n_keys(): array
             $keys[stripcslashes(substr($lit, 1, -1))] = basename($f);
         }
     }
-    preg_match_all('/\bt\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'/', (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.js'), $m);
-    foreach ($m[1] as $lit) {
-        $keys[stripcslashes($lit)] = 'admin.js';
+    foreach (i18n_js_keys() as $text => $js) {
+        $keys[$text] = $js;
     }
     // the Review screen's change descriptions
     preg_match_all('/say\(\$tr, \'((?:[^\'\\\\]|\\\\.)*)\'/', (string) file_get_contents(dirname(__DIR__, 2) . '/src/Content/ChangeList.php'), $m);
@@ -55,6 +54,17 @@ function i18n_keys(): array
             $keys[$lit] = basename($f);
         }
     }
+    // and so do the messages of the settings, backups, updates, themes, Review and the editor's saves (AdminApp::trError)
+    foreach (['src/App.php', 'src/Admin/AdminApp.php', 'src/Admin/EntryForm.php', 'src/Content/ContentStore.php', 'src/Content/History.php',
+        'src/Content/Workspace.php', 'src/Bridge/Tokens.php', 'src/Bridge/SiteUpdates.php', 'src/Bridge/OAuth.php', 'src/Bridge/PathPolicy.php',
+        'src/Support/QrCode.php', 'src/Backup/Backup.php', 'src/Setup/Release.php', 'src/Setup/SiteArchive.php', 'src/Setup/ThemeLibrary.php',
+        'src/Setup/Updater.php', 'src/Mail/MailSettings.php', 'src/Mail/PhpMailerMailer.php', 'src/Newsletter/MailchimpProvider.php',
+        'src/Integrations.php', 'src/Build/Maintenance.php', 'src/Build/Redirects.php'] as $f) {
+        preg_match_all('/new LouException\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'\s*[,)]/', (string) file_get_contents(dirname(__DIR__, 2) . '/' . $f), $m);
+        foreach ($m[1] as $lit) {
+            $keys[stripcslashes($lit)] = basename($f);
+        }
+    }
     // values shown through $t($value): submission and subscriber states, kinds of change
     foreach (['ok', 'partial', 'failed', 'synced', 'added', 'modified', 'changed', 'deleted'] as $text) {
         $keys[$text] = 'dynamic';
@@ -71,6 +81,19 @@ function i18n_keys(): array
     // what the security policy blocks in custom code (CustomCode::blocked, shown on the Custom code page)
     foreach (Lou\Build\CustomCode::BLOCKED as $text) {
         $keys[$text] = 'dynamic';
+    }
+    return $keys;
+}
+
+/** The texts admin.js and editor.js translate with t('…'): [text => file]. */
+function i18n_js_keys(): array
+{
+    $keys = [];
+    foreach (['admin.js', 'editor.js'] as $js) {
+        preg_match_all('/\bt\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'/', (string) file_get_contents(dirname(__DIR__, 2) . "/stubs/_lou/$js"), $m);
+        foreach ($m[1] as $lit) {
+            $keys[stripcslashes($lit)] ??= $js;
+        }
     }
     return $keys;
 }
@@ -99,14 +122,58 @@ test('i18n: every admin text has a Hungarian translation with the same placehold
     }
 });
 
-test('i18n: admin.js gets exactly the strings it uses', function () {
-    $js = array_keys(array_filter(i18n_keys(), fn ($f) => $f === 'admin.js'));
+test('i18n: admin.js and editor.js get exactly the strings they use', function () {
+    $js = array_keys(i18n_js_keys());
     sort($js);
     $list = I18n::JS;
     sort($list);
-    check($js === $list, 'I18n::JS and admin.js disagree: ' . implode(', ', array_merge(array_diff($js, $list), array_diff($list, $js))));
+    check($js === $list, 'I18n::JS and the scripts disagree: ' . implode(', ', array_merge(array_diff($js, $list), array_diff($list, $js))));
     check(I18n::load('en')->js() === [], 'English needs no strings');
     check(count(I18n::load('hu')->js()) === count(I18n::JS), 'Hungarian has them all');
+});
+
+test('i18n: the admin scripts show no English text without t()', function () {
+    foreach (['admin.js', 'editor.js'] as $js) {
+        $code = (string) file_get_contents(dirname(__DIR__, 2) . "/stubs/_lou/$js");
+        // a sentence-like literal outside t('…'), or a literal label, tip or hint in the editor's own toolbars
+        preg_match_all('/(?<!\bt\()\'[^\'A-Za-z]{0,3}[A-Z][a-z]+(?: [a-z]+)+[^\']*\'|\b(?:button|hint)\(\s*\'[^\']*[A-Za-z][^\']*\'|\bel\(\'[^\']*\', \'[^\']*\', \'[^\']*[A-Za-z][^\']*\'|\.title = \'[^\']*[A-Za-z]/', $code, $m);
+        check(!$m[0], "$js has English text that is not translated (wrap it in t('…') and add it to I18n::JS):\n  " . implode("\n  ", $m[0]));
+    }
+});
+
+test('i18n: visitor-facing fallback texts have every key and placeholder in every language', function () {
+    $sets = [
+        'Forms\\Strings' => Lou\Forms\Strings::DEFAULTS,
+        'ErrorPages' => Lou\Build\ErrorPages::DEFAULTS,
+        'Maintenance' => Lou\Build\Maintenance::DEFAULTS,
+        'SearchIndex' => Lou\Build\SearchIndex::STRINGS,
+    ];
+    foreach ($sets as $name => $set) {
+        check(isset($set['en'], $set['hu'], $set['de']), "$name has English, Hungarian and German");
+        $flat = static fn (array $a): array => iterator_to_array(new RecursiveIteratorIterator(new RecursiveArrayIterator($a)), false);
+        foreach ($set as $lang => $texts) {
+            check(array_keys($texts) === array_keys($set['en']), "$name: $lang has the same keys as en");
+            foreach (array_keys($set['en']) as $k) {
+                $en = implode(' ', (array) $set['en'][$k]);
+                $tr = implode(' ', (array) $texts[$k]);
+                check(i18n_shape($en) === i18n_shape($tr), "$name: $lang.$k keeps the placeholders");
+                check(trim($tr) !== '', "$name: $lang.$k is empty");
+            }
+        }
+    }
+});
+
+test('i18n: form messages fall back to Lou\'s Hungarian, and the site\'s own strings win', function () {
+    $root = install();
+    $app = new App($root);
+    Fs::write($app->siteDir . '/content/strings/hu.json', '{}'); // a site without form texts of its own
+    $hu = new Lou\Forms\Strings($app, 'hu');
+    check($hu->get('form.back') === 'Vissza', $hu->get('form.back'));
+    check($hu->get('form.error.required', ['field' => 'Név']) === 'A(z) Név mező kitöltése kötelező.', $hu->get('form.error.required', ['field' => 'Név']));
+    check((new Lou\Forms\Strings($app, 'fr'))->get('form.back') === 'Back', 'other languages get English');
+    Fs::write($app->siteDir . '/content/strings/hu.json', (string) json_encode(['form.back' => 'Vissza az űrlaphoz']));
+    check((new Lou\Forms\Strings($app, 'hu'))->get('form.back') === 'Vissza az űrlaphoz', 'the site\'s strings win');
+    check((new Lou\Forms\Strings($app, 'hu'))->get('form.error') === 'Kérjük, ellenőrizze a megjelölt mezőket.', 'and the rest still falls back');
 });
 
 test('i18n: translating escapes values, picks plural forms and falls back to English', function () {
