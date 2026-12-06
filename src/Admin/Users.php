@@ -21,8 +21,6 @@ final class Users
 {
     public const ROLES = ['contributor', 'editor', 'admin'];
     private const MIN_PASSWORD = 10;
-    /** password_hash() of a random string nobody knows (see verify()). */
-    private const DUMMY_HASH = '$2y$10$daGXgZ9dr96xmXzHNH4kMOcmmJhTf3abXnlgWwHmHrtZQ6IBtBMm6';
     /** How long links stay valid: invites and resets an admin sends, and "Forgot password?" links. */
     public const INVITE_TTL = 172800;
     public const FORGOT_TTL = 3600;
@@ -431,13 +429,30 @@ final class Users
         });
     }
 
+    /**
+     * A password hash nobody knows the password of, kept next to users.json so a login for an unknown name costs one
+     * password_verify at the same cost as a real one (the default cost changes with PHP: 10 up to 8.3, 12 from 8.4).
+     * It is made again when the default cost has changed.
+     */
+    private function dummyHash(): string
+    {
+        $file = $this->file . '.dummy';
+        $hash = is_file($file) ? trim((string) file_get_contents($file)) : '';
+        if ($hash === '' || password_needs_rehash($hash, PASSWORD_DEFAULT)) {
+            $hash = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+            Fs::write($file, $hash . "\n");
+            @chmod($file, 0600);
+        }
+        return $hash;
+    }
+
     /** @return string|null the role on success */
     public function verify(string $name, string $password): ?string
     {
         $user = $this->all()[strtolower($name)] ?? null;
         // same time for every answer: always exactly one password_verify (also for unknown names and invited users, who
-        // have no password yet), against a fixed hash of a random string at the default cost, never a fresh password_hash()
-        $hash = ($user['hash'] ?? '') !== '' ? $user['hash'] : self::DUMMY_HASH;
+        // have no password yet), against a stored hash of a random string at the current default cost
+        $hash = ($user['hash'] ?? '') !== '' ? $user['hash'] : $this->dummyHash();
         $ok = password_verify($password, $hash);
         if (!$ok || $user === null || $user['hash'] === '') {
             return null;

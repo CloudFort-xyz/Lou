@@ -268,11 +268,17 @@ test('users: "forgot password" does not replace a link an administrator sent, or
     check($users->findByToken($invite, time()) === 'kliens', 'and it still works');
 });
 
-test('users: the dummy hash used for unknown names has the default bcrypt cost, so every login takes the same time', function () {
-    $hash = (new ReflectionClassConstant(Users::class, 'DUMMY_HASH'))->getValue();
-    $info = password_get_info($hash);
-    check($info['algoName'] === 'bcrypt' && ($info['options']['cost'] ?? 0) === (password_get_info(password_hash('x', PASSWORD_DEFAULT))['options']['cost']), json_encode($info));
-    check(!password_needs_rehash($hash, PASSWORD_DEFAULT), 'no rehash at the default cost');
+test('users: unknown names are checked against a stored dummy hash at the current default cost', function () {
+    $app = new App(install());
+    $file = $app->varDir . '/users.json';
+    $users = new Users($file);
+    $dummy = new ReflectionMethod(Users::class, 'dummyHash');
+    $hash = $dummy->invoke($users);
+    check(!password_needs_rehash($hash, PASSWORD_DEFAULT), 'same cost as a real password hash on this PHP: ' . json_encode(password_get_info($hash)));
+    check($dummy->invoke(new Users($file)) === $hash, 'kept, not made again on every login');
+    file_put_contents("$file.dummy", password_hash('x', PASSWORD_BCRYPT, ['cost' => 4]) . "\n");
+    check(!password_needs_rehash($dummy->invoke(new Users($file)), PASSWORD_DEFAULT), 'a hash made at another cost is replaced');
+    check($users->verify('nobody', 'whatever') === null, 'unknown names are refused');
 });
 
 test('users: two requests can\'t spend the same recovery code', function () {
