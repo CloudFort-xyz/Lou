@@ -218,7 +218,11 @@ site/fields/<template>.json                         optional field schema for th
   `base`, entries have no pages and are only listed by templates (team
   members, testimonials, logos).
 - `sort`: `title` (default), `order`, `date` or any field; `-` in front sorts
-  newest or highest first. Entries without the value go last.
+  newest or highest first. Entries without the value go last, so a new
+  entry without an `order` ends up at the end of a manual order.
+  `order` (the manual order, in `shared.json`) is set by rearranging the
+  entries in the admin (8) or with `reorder_entries` (9): they are numbered
+  10, 20, 30…
 - `search: false` keeps the entries out of the site search (6.4).
 - `feed: true` (or a number from 1 to 100; true = 20) builds an Atom feed
   per language at `<base page URL>feed.xml` (`/en/news/feed.xml`) in live
@@ -876,6 +880,13 @@ expiry).
     as a copy of the default language to translate. Web address and search
     engine settings and the list position sit in folds; only admins change
     slugs. An emptied field is removed from the file.
+  - *Order:* a page that lists a collection gets an "Order of the list"
+    panel in the editor: newest or oldest first (the collection's date
+    field), A to Z, Z to A, manual, or the collection's default. It sets
+    `list.sort` in every language of the page, so entries added later take
+    their place by themselves. With manual order the panel and the entry
+    list ("Change the order", shown when the collection or a list page sorts
+    by `order`) have a list to drag, or move with ↑/↓, saved in one go.
   - *Page fields* (`?r=page-fields&page=<id>&lang=<lang>`): the same form
     for a page whose template has a field schema (4.1), linked from the
     Pages list ("Fields") and the editor ("All fields in a form", which
@@ -1389,6 +1400,7 @@ without approval.
   slugs come from the title; a call that would add a problem to the site is
   undone and returns the problems), `delete_entry`, `save_terms` (add,
   rename, translate, nest, delete; deleted terms come off entries) and
+  `reorder_entries` (all entry ids first to last; sets the manual order),
   `save_schema` (a collection or taxonomy definition, or a page template's
   field schema with `kind: page_fields`, checked; problems of existing
   entries or pages are returned, the draft keeps it).

@@ -20,6 +20,28 @@
       <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
     </div>
     <?php if (!empty($formLink)): ?><p class="small"><a href="<?= $e($formLink) ?>"><?= $t('All fields in a form') ?></a></p><?php endif ?>
+    <?php if (!empty($listPanel)): $lp = $listPanel; $kinds = [
+        'default' => $t->plain('Default (as set for the collection)'), 'newest' => $t->plain('Newest first'), 'oldest' => $t->plain('Oldest first'),
+        'az' => $t->plain('A to Z'), 'za' => $t->plain('Z to A'), 'manual' => $t->plain('Manual order'),
+    ]; ?>
+    <details class="fold fold-panel" id="list-box"<?= $lp['manual'] ? ' open' : '' ?>><summary><h2><?= $t('Order of the list') ?></h2></summary>
+      <form method="post" action="<?= $self ?>?r=list-sort" class="stack">
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <input type="hidden" name="page" value="<?= $e($page->id) ?>">
+        <input type="hidden" name="lang" value="<?= $e($page->lang) ?>">
+        <label><?= $t('How {name} are ordered on this page', ['name' => $lp['label']]) ?>
+          <select name="sort">
+            <?php foreach ($lp['choices'] as $value => $kind): ?><option value="<?= $e($value) ?>"<?= $value === $lp['sort'] ? ' selected' : '' ?>><?= $e($kinds[$kind]) ?></option><?php endforeach ?>
+            <?php if (!array_key_exists($lp['sort'], $lp['choices'])): ?><option value="" selected><?= $t('Set by a developer: {sort}', ['sort' => $lp['sort']]) ?></option><?php endif ?>
+          </select></label>
+        <p class="muted small"><?= $t('New entries take their place by this order by themselves. It applies to every language.') ?></p>
+        <button class="btn" type="submit"><?= $t('Save') ?></button>
+      </form>
+      <?php if ($lp['manual'] && $lp['entries'] !== []): $reorder = ['collection' => $lp['collection'], 'entries' => $lp['entries'], 'page' => $page->id, 'lang' => $page->lang]; ?>
+        <?php require __DIR__ . '/_reorder.php' ?>
+      <?php endif ?>
+    </details>
+    <?php endif ?>
     <details class="fold fold-panel"><summary><h2><?= $t('Page settings') ?></h2></summary>
     <form id="meta-form" class="stack">
       <label><?= $t('Title') ?> <input name="title" maxlength="200" value="<?= $e($page->title) ?>"></label>

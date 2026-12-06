@@ -128,6 +128,8 @@ final class AdminApp
         'POST entry-duplicate' => 'contributor',
         'GET terms'           => 'contributor',
         'POST terms'          => 'contributor',
+        'POST entry-order'    => 'contributor',
+        'POST list-sort'      => 'contributor',
         'GET page-fields'     => 'contributor',
         'POST page-fields'    => 'contributor',
         'POST publish'        => 'editor',
@@ -1028,6 +1030,7 @@ final class AdminApp
             'site'    => $site,
             'page'    => $page,
             'formLink' => $form !== null ? $this->self() . '?' . http_build_query($form, '', '&', PHP_QUERY_RFC3986) : null,
+            'listPanel' => $this->listPanel($site, $page),
             'preview' => Previews::urlPrefix($this->app, $token) . $site->path($id, $lang),
             'assets'  => Previews::urlPrefix($this->app, $token),
             'seo'     => $this->seoInfo($site, $page),
@@ -1947,6 +1950,18 @@ final class AdminApp
                 'new' => !is_dir($this->app->siteDir . "/content/entries/$key"),
                 'url' => $site?->entryPage($main) !== null ? $site->path($key, $main->lang) : null];
         }
+        // the manual order, where something shows it: the collection sorts by order, or a list page does
+        $manual = ltrim($col->sort, '-') === 'order';
+        foreach ($site?->allPages() ?? [] as $p) {
+            $spec = $p->kind === Page::KIND_PAGE ? $site->listSpec($p) : null;
+            $manual = $manual || ($spec !== null && $spec['collection'] === $col->id && $spec['sort'] === 'order');
+        }
+        $reorder = null;
+        if ($manual && $term === '' && $q === '') {
+            $list = $c->entries($col->id, $lang);
+            Collections::sort($list, 'order');
+            $reorder = ['collection' => $col->id, 'entries' => array_column(array_map(fn ($e) => ['id' => $e->id, 'title' => $e->title], $list), 'title', 'id')];
+        }
         $perPage = 50;
         $page = max(1, (int) ($this->req->query['p'] ?? 1));
         $terms = [];
@@ -1959,7 +1974,7 @@ final class AdminApp
             'languages' => $langs, 'lang' => $lang, 'term' => $term, 'q' => (string) ($this->req->query['q'] ?? ''), 'terms' => $terms,
             'sortField' => in_array($sortField, ['title', 'order'], true) ? null : $sortField,
             'sortLabel' => isset($col->fields->defs[$sortField]) ? Fields::label($col->fields->defs[$sortField], $sortField, $this->i18n()->lang) : '',
-            'siteError' => $siteError ?? null, 'uiLang' => $this->i18n()->lang,
+            'siteError' => $siteError ?? null, 'uiLang' => $this->i18n()->lang, 'reorder' => $reorder,
         ]);
     }
 
@@ -2032,6 +2047,76 @@ final class AdminApp
             'assets' => Previews::urlPrefix($this->app, (new Previews($this->app))->editor($this->owner())),
             'history' => $id !== '' ? $this->historyState("{$col->id}/$id") : null,
         ]);
+    }
+
+    /** Saves the manual order of a collection's entries (the reorder list on the entry list and in the editor). */
+    private function rPostEntryOrder(): Response
+    {
+        $col = $this->collectionParam($this->collectionsInDraft());
+        $ids = is_array($this->req->post['ids'] ?? null) ? array_values(array_map('strval', $this->req->post['ids'])) : [];
+        $page = $this->req->input('page');
+        $this->inDraft(fn () => (new EntryTools($this->draft()))->reorder(['collection' => $col->id, 'ids' => $ids]),
+            $page !== '' ? [$page, $this->req->input('lang') ?: (string) $this->app->config['default_language'], 'Order of the list'] : null);
+        $this->db->audit('editor', 'entry-order', $col->id, $this->user());
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $back = $page !== '' ? ['r' => 'edit', 'page' => $page, 'lang' => $this->req->input('lang')] : ['r' => 'entries', 'collection' => $col->id];
+        return $this->doneAt(http_build_query($back, '', '&', PHP_QUERY_RFC3986), $this->tr('The new order is saved in your draft.'));
+    }
+
+    /** The order setting of a page that lists entries (page editor → List). */
+    private function rPostListSort(): Response
+    {
+        [$id, $lang] = $this->pageParams();
+        $site = Site::load($this->draft()->app());
+        $page = $site->page($id, $lang);
+        $spec = $page !== null ? $site->listSpec($page) : null;
+        if ($page === null || $page->kind !== Page::KIND_PAGE || $spec === null || $spec['collection'] === '') {
+            throw new LouException($this->tr('This page lists no entries'));
+        }
+        $sort = $this->req->input('sort');
+        $col = $site->collections()->collection($spec['collection']);
+        if ($col === null || !array_key_exists($sort, self::sortChoices($col))) {
+            throw new LouException($this->tr('Invalid sort order'));
+        }
+        $this->inDraft(fn (ContentStore $c) => $c->setListSort($id, $sort), [$id, $lang, 'Order of the list']);
+        $this->db->audit('editor', 'list-sort', "$id $sort", $this->user());
+        return $this->doneAt(http_build_query(['r' => 'edit', 'page' => $id, 'lang' => $lang], '', '&', PHP_QUERY_RFC3986),
+            $this->tr('Saved to your draft. It goes live once it is published on the Review page.'));
+    }
+
+    /**
+     * The orders an editor can pick for a list of a collection's entries: sort value => kind (views/_list-order.php
+     * names them). '' is the collection's own order; newest/oldest first use its date field; "order" is manual.
+     * @return array<string, string>
+     */
+    public static function sortChoices(Collection $col): array
+    {
+        $out = ['' => 'default'];
+        if (($date = $col->dateField()) !== null) {
+            $out["-$date"] = 'newest';
+            $out[$date] = 'oldest';
+        }
+        return $out + ['title' => 'az', '-title' => 'za', 'order' => 'manual'];
+    }
+
+    /** What the editor's "Order of the list" panel needs for a page that lists a collection, or null. */
+    private function listPanel(Site $site, Page $page): ?array
+    {
+        $spec = $page->kind === Page::KIND_PAGE ? $site->listSpec($page) : null;
+        $col = $spec !== null && $spec['collection'] !== '' ? $site->collections()->collection($spec['collection']) : null;
+        if ($col === null) {
+            return null;
+        }
+        $sort = array_key_exists($spec['sort'], self::sortChoices($col)) ? $spec['sort'] : '';
+        $manual = ($sort === '' ? $col->sort : $sort) === 'order';
+        $entries = [];
+        if ($manual) {
+            foreach ($site->collections()->query($col->id, $page->lang, '', [], 'order') as $e) {
+                $entries[$e->id] = $e->title;
+            }
+        }
+        return ['collection' => $col->id, 'label' => Collection::in($col->label, $this->i18n()->lang), 'sort' => $spec['sort'],
+            'choices' => self::sortChoices($col), 'manual' => $manual, 'entries' => $entries];
     }
 
     /** The page fields form: a form built from fields/<template>.json for a page with that template. */
