@@ -149,10 +149,10 @@ final class Feeds
         return mb_strlen($text) > 300 ? rtrim(mb_substr($text, 0, 299)) . '…' : $text;
     }
 
-    /** A date (YYYY-MM-DD) or date and time from a field as an Atom date (RFC 3339), in PHP's time zone; null if it isn't one. */
+    /** A date (YYYY-MM-DD) or date and time from a field as an Atom date (RFC 3339): in its own zone (Z or an offset) when it has one, else PHP's; null if it isn't one. */
     public static function atomDate(mixed $v): ?string
     {
-        if (!is_string($v) || !preg_match('/^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?)?$/', $v)) {
+        if (!is_string($v) || !preg_match('/^\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d)?(?:Z|[+-]\d\d:\d\d)?)?$/', $v)) {
             return null;
         }
         try {

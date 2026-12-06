@@ -3,6 +3,13 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Fixed
+
+- A collection's Atom feed reads `datetime` fields that end in `Z` or an offset (such as
+  `2026-12-06T22:31:46Z`) as their publication time; before, it ignored them and used the build date.
+
 ## 0.7.1
 
 ### Fixed
