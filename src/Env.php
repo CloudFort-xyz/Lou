@@ -35,12 +35,32 @@ final class Env
 
     public static function load(App $app): self
     {
-        $file = $app->envFile();
-        $values = is_file($file) ? require $file : [];
-        if (!is_array($values)) {
-            throw new LouException('.env.php must return an array');
+        return new self(array_replace(self::readFile($app->envFile()), self::adminSecrets($app)), $app->varDir . '/app.key');
+    }
+
+    /**
+     * The array a .env.php returns. A missing file, and one that returns no array, count as no settings: an empty file
+     * or one with only a comment has no return statement, so `require` gives int 1. Failing on that would take the
+     * admin (and forms) down over a file that sets nothing; fileProblem() lets the dashboard point it out instead.
+     * A syntax error still throws (ParseError): that file meant to set something, and ignoring it could silently drop
+     * a lock such as 'mcp' => false.
+     *
+     * @return array<string, mixed>
+     */
+    public static function readFile(string $file): array
+    {
+        if (!is_file($file)) {
+            return [];
         }
-        return new self(array_replace($values, self::adminSecrets($app)), $app->varDir . '/app.key');
+        $values = require $file;
+        return is_array($values) ? $values : [];
+    }
+
+    /** A note for admins when .env.php exists but returns no array (so nothing in it applies), else null. */
+    public static function fileProblem(App $app): ?string
+    {
+        $file = $app->envFile();
+        return is_file($file) && !is_array(require $file) ? 'not-an-array' : null;
     }
 
     /** @return array<string, mixed> what the admin saved (only ADMIN_KEYS) */

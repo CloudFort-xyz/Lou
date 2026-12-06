@@ -161,6 +161,8 @@ final class Requirements
         }
         if (!is_file($app->envFile())) {
             $r[] = $this->item(self::WARN, '.env.php', 'missing: copy .env.example.php to .env.php for API keys (SMTP can be set in Admin → Settings)');
+        } elseif (\Lou\Env::fileProblem($app) !== null) {
+            $r[] = $this->item(self::WARN, '.env.php', 'returns no array (empty, or no return [...] line), so none of its settings apply');
         }
         $transport = $app->config['mail']['transport'] ?? 'log';
         if ($transport === 'log') {
