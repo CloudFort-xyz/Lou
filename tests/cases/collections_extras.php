@@ -65,6 +65,8 @@ test('feeds: off by default; "feed" and "schema" need a base page and valid valu
         contains($e->getMessage(), 'need a "base" page');
     }
     check(Feeds::atomDate('2026-03-01') !== null && Feeds::atomDate('2026-03-01T09:30') !== null && Feeds::atomDate('soon') === null, 'atom dates');
+    check(Feeds::atomDate('2026-12-06T22:31:46Z') === '2026-12-06T22:31:46+00:00'
+        && Feeds::atomDate('2026-12-06T23:31:46+01:00') === '2026-12-06T23:31:46+01:00', 'atom dates keep a datetime field\'s zone (Z or offset)');
 });
 
 test('article data: entries of a collection with "schema" get Article JSON-LD and og:type article', function () {
