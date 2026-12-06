@@ -28,6 +28,10 @@ text of its GitHub release (`php lou release-notes --version=X`).
   hero). Those pages are checked like entries, assistants write the schema with
   `save_schema` (`kind: page_fields`), and editors get a form with every field of the page, also the ones
   with no visible spot on it. Optional; templates without a schema work as before.
+- **Order of entry lists.** In the page editor, a page that lists a collection gets an "Order of the
+  list" setting: newest first, oldest first, A to Z, Z to A or manual. New entries then take their
+  place by themselves (in a manual order they go last). The manual order is rearranged by dragging
+  or with ↑/↓, in the editor or on the entry list. Assistants use `reorder_entries`.
 - **Atom feeds.** A collection with `"feed": true` gets `/<list page>/feed.xml` per language with its
   newest entries, linked from the list and entry pages.
 - **Article structured data.** A collection with `"schema": "Article"` (or `NewsArticle`,

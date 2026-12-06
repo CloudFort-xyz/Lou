@@ -95,6 +95,33 @@ final class ContentStore
         });
     }
 
+    /**
+     * The order of a list page's entries ("list": {"sort": …}) in every language of the page: '' (the collection's
+     * own order), "order" (manual), or a field / title with - for descending ("-date" = newest first).
+     */
+    public function setListSort(string $id, string $sort): void
+    {
+        if ($sort !== '' && !preg_match('/^-?[a-z][a-z0-9_]*$/', $sort)) {
+            throw new LouException('Invalid sort order');
+        }
+        foreach ($this->app->config['languages'] as $lang) {
+            if (!is_file($this->app->siteDir . '/' . Site::contentDir($id) . "/$lang.json")) {
+                continue;
+            }
+            $this->update($id, $lang, function (array $data) use ($sort): array {
+                if (!is_array($data['list'] ?? null)) {
+                    throw new LouException('This page lists no entries');
+                }
+                if ($sort === '') {
+                    unset($data['list']['sort']);
+                } else {
+                    $data['list']['sort'] = $sort;
+                }
+                return $data;
+            });
+        }
+    }
+
     /** @param array{src: string, alt?: string, width?: int, height?: int} $image */
     public function setImage(string $id, string $lang, string $path, array $image): void
     {
