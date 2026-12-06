@@ -2812,11 +2812,11 @@ final class AdminApp
         $keys = array_keys($keys);
         $fh = fopen('php://temp', 'r+');
         fwrite($fh, "\xEF\xBB\xBF"); // BOM so Excel reads UTF-8
-        fputcsv($fh, ['id', 'form', 'lang', 'status', 'created_at', ...$keys]);
+        fputcsv($fh, ['id', 'form', 'lang', 'status', 'created_at', ...$keys], ',', '"', '');
         foreach ($rows as $r) {
             $d = json_decode($r['data'], true) ?: [];
             $cells = array_map(fn ($k) => preg_match('/^[=+\-@\t\r]/', (string) ($d[$k] ?? '')) ? "'" . $d[$k] : (string) ($d[$k] ?? ''), $keys);
-            fputcsv($fh, [$r['id'], $r['form'], $r['lang'], $r['status'], $r['created_at'], ...$cells]);
+            fputcsv($fh, [$r['id'], $r['form'], $r['lang'], $r['status'], $r['created_at'], ...$cells], ',', '"', '');
         }
         rewind($fh);
         $csv = (string) stream_get_contents($fh);

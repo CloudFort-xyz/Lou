@@ -41,11 +41,9 @@ final class CurlHttpClient implements HttpClient
         $res = curl_exec($ch);
         if ($res === false) {
             $err = curl_error($ch);
-            curl_close($ch);
             throw new LouException("HTTP $method $url failed: $err");
         }
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-        curl_close($ch);
         return ['status' => $status, 'body' => (string) $res];
     }
 }

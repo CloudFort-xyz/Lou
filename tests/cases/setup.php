@@ -39,6 +39,14 @@ test('check: missing required extension or old PHP fails, missing recommended on
     $old = (new Requirements($root, fn () => true, fn () => true, 80227))->php();
     check(check_item($old, 'PHP 8.2.27')['level'] === Requirements::FAIL, 'PHP 8.2 should fail');
 
+    foreach ([80400 => 'PHP 8.4.0', 80500 => 'PHP 8.5.0', 80612 => 'PHP 8.6.12'] as $id => $label) {
+        $r = (new Requirements($root, fn () => true, fn () => true, $id, '256M'))->php();
+        check(check_item($r, $label)['level'] === Requirements::OK, "$label is supported");
+    }
+    $newer = (new Requirements($root, fn () => true, fn () => true, 80700, '256M'))->php();
+    check(Requirements::passed($newer), 'a newer PHP than tested still passes');
+    check(check_item($newer, 'PHP 8.7.0')['level'] === Requirements::WARN, 'a newer PHP than tested warns');
+
     $soft = (new Requirements($root, fn ($e) => !in_array($e, ['intl', 'exif'], true), fn ($f) => $f !== 'imagewebp', 80300, '64M'))->php();
     check(Requirements::passed($soft), 'intl/exif/WebP/memory are recommendations');
     check(check_item($soft, 'GD WebP support')['level'] === Requirements::WARN, 'no WebP warns');

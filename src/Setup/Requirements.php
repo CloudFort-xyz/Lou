@@ -16,6 +16,10 @@ final class Requirements
     public const WARN = 'warn';
     public const FAIL = 'fail';
 
+    /** Supported PHP range: the oldest version Lou runs on and the newest one CI tests (PHP_VERSION_ID). */
+    public const PHP_MIN = 80300;
+    public const PHP_TESTED_UP_TO = 80699;
+
     /** extension => what needs it */
     private const REQUIRED = [
         'pdo_sqlite' => 'form submissions and subscribers (SQLite)',
@@ -71,9 +75,11 @@ final class Requirements
         if (!$forVisitors) {
             $v .= '.' . $this->phpVersionId % 100;
         }
-        $r[] = $this->phpVersionId >= 80300
-            ? $this->item(self::OK, "PHP $v", $forVisitors ? '' : PHP_BINARY)
-            : $this->item(self::FAIL, "PHP $v", 'Lou needs PHP 8.3 or newer. Pick ea-php83 in MultiPHP Manager and call it by full path.');
+        $r[] = match (true) {
+            $this->phpVersionId < self::PHP_MIN => $this->item(self::FAIL, "PHP $v", 'Lou needs PHP 8.3 or newer. Pick ea-php83 in MultiPHP Manager and call it by full path.'),
+            $this->phpVersionId > self::PHP_TESTED_UP_TO => $this->item(self::WARN, "PHP $v", 'newer than the versions Lou is tested on (8.3 to 8.6). It should work, but if something breaks, pick PHP 8.6.'),
+            default => $this->item(self::OK, "PHP $v", $forVisitors ? '' : PHP_BINARY),
+        };
 
         foreach (self::REQUIRED as $ext => $why) {
             $r[] = ($this->hasExtension)($ext)

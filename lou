@@ -247,12 +247,12 @@ try {
                 $keys += array_flip(array_keys(json_decode($r['data'], true) ?: []));
             }
             $keys = array_keys($keys);
-            fputcsv($out, ['id', 'form', 'lang', 'status', 'created_at', ...$keys]);
+            fputcsv($out, ['id', 'form', 'lang', 'status', 'created_at', ...$keys], ',', '"', '');
             foreach ($rows as $r) {
                 $d = json_decode($r['data'], true) ?: [];
                 // neutralise spreadsheet formulas (CSV injection)
                 $cell = fn ($k) => preg_match('/^[=+\-@\t\r]/', (string) ($d[$k] ?? '')) ? "'" . $d[$k] : (string) ($d[$k] ?? '');
-                fputcsv($out, [$r['id'], $r['form'], $r['lang'], $r['status'], $r['created_at'], ...array_map($cell, $keys)]);
+                fputcsv($out, [$r['id'], $r['form'], $r['lang'], $r['status'], $r['created_at'], ...array_map($cell, $keys)], ',', '"', '');
             }
             break;
 
