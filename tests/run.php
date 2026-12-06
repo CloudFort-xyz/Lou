@@ -20,6 +20,16 @@ require dirname(__DIR__) . '/src/autoload.php';
 $tests = [];
 $failures = 0;
 
+// Lou must run warning-free on every supported PHP version (8.3 to 8.6), so any warning, notice or
+// deprecation that isn't silenced with @ fails the test that caused it.
+error_reporting(E_ALL);
+set_error_handler(function (int $level, string $message, string $file, int $line): bool {
+    if (!(error_reporting() & $level)) {
+        return false; // silenced with @
+    }
+    throw new ErrorException($message, 0, $level, $file, $line);
+});
+
 function test(string $name, callable $fn): void
 {
     $GLOBALS['tests'][$name] = $fn;
@@ -52,6 +62,17 @@ function editJson(string $file, callable $fn): void
 }
 
 // ------------------------------------------------------------------------- tests
+
+test('a PHP deprecation or warning fails the test that raised it', function () {
+    try {
+        trigger_error('old API', E_USER_DEPRECATED);
+    } catch (ErrorException $e) {
+        check($e->getSeverity() === E_USER_DEPRECATED, 'deprecation turned into an exception');
+        check(@file_get_contents('/nonexistent/lou') === false, '@ still silences a warning');
+        return;
+    }
+    throw new RuntimeException('a deprecation did not fail the test');
+});
 
 test('builds every page in both languages with pretty URLs', function () {
     $root = install();

@@ -2,7 +2,7 @@
 
 Read docs/SPEC.md first. House rules:
 
-- Plain PHP 8.3+ and vanilla JS only. No frameworks, no Composer runtime dependencies, no Node or build tools.
+- Plain PHP 8.3+ (supported and tested: 8.3–8.6) and vanilla JS only. No frameworks, no Composer runtime dependencies, no Node or build tools.
   A single well-known library may be bundled in `vendor-bundled/` (e.g. PHPMailer) if agreed.
 - `declare(strict_types=1);`, `final` classes, readonly properties, small classes in `src/` under `Lou\`.
 - Nothing per-request except the stubs in `stubs/_lou/`. Everything else runs at build time or in the CLI.

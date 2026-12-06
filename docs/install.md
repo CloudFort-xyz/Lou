@@ -1,6 +1,6 @@
 # Installing Lou without Git
 
-This is the main way to install Lou. You need PHP 8.3+ hosting and a way to upload files (FTP or the hosting panel's file manager). Git, SSH and Composer are not needed.
+This is the main way to install Lou. You need hosting with PHP 8.3, 8.4, 8.5 or 8.6 and a way to upload files (FTP or the hosting panel's file manager). Git, SSH and Composer are not needed.
 
 ## 1. Download
 
