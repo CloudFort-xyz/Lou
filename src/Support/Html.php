@@ -23,12 +23,50 @@ final class Html
     /** Classes rich text may keep: a code sample's language and syntax highlighting tokens. */
     private const CLASS_PATTERN = '/^(language|hl)-[a-z0-9-]{1,30}$/';
 
+    /**
+     * The wider allow-list of HTML fields (type "html"): layout and media elements with class, id, aria-* and data-*
+     * attributes, for embeds of structured markup. Scripts, styles, frames, forms, event handlers, style attributes
+     * and javascript:/data: URLs never pass; images and media load only from /assets/ or https://.
+     */
+    private const MARKUP_TAGS = [
+        'div' => [], 'section' => [], 'article' => [], 'aside' => [], 'header' => [], 'footer' => [], 'nav' => [],
+        'figure' => [], 'figcaption' => [], 'h1' => [], 'h2' => [], 'h3' => [], 'h4' => [], 'h5' => [], 'h6' => [],
+        'p' => [], 'br' => [], 'hr' => [], 'span' => [], 'strong' => [], 'b' => [], 'em' => [], 'i' => [], 'u' => [],
+        's' => [], 'small' => [], 'mark' => [], 'sub' => [], 'sup' => [], 'abbr' => [], 'cite' => [], 'q' => ['cite'],
+        'kbd' => [], 'code' => [], 'pre' => [], 'blockquote' => ['cite'], 'address' => [], 'time' => ['datetime'],
+        'ul' => [], 'ol' => ['start', 'reversed'], 'li' => [], 'dl' => [], 'dt' => [], 'dd' => [],
+        'details' => ['open'], 'summary' => [],
+        'table' => [], 'caption' => [], 'colgroup' => ['span'], 'col' => ['span'], 'thead' => [], 'tbody' => [], 'tfoot' => [],
+        'tr' => [], 'th' => ['scope', 'colspan', 'rowspan'], 'td' => ['colspan', 'rowspan'],
+        'a' => ['href', 'target', 'rel', 'hreflang', 'download'],
+        'img' => ['src', 'srcset', 'sizes', 'alt', 'width', 'height', 'loading', 'decoding'],
+        'picture' => [], 'source' => ['src', 'srcset', 'sizes', 'type', 'media', 'width', 'height'],
+        'video' => ['src', 'poster', 'controls', 'muted', 'loop', 'playsinline', 'autoplay', 'preload', 'width', 'height'],
+        'audio' => ['src', 'controls', 'muted', 'loop', 'preload'], 'track' => ['src', 'kind', 'srclang', 'label', 'default'],
+    ];
+    /** Attributes every element of an HTML field may have (data-lou-* and data-embed* are Lou's own hooks: never). */
+    private const MARKUP_ATTRS = ['class', 'id', 'title', 'lang', 'dir', 'role', 'hidden'];
+    /** Removed with their content (everything else unknown is unwrapped, keeping its text). */
+    private const DROP = ['script', 'style', 'iframe', 'object', 'embed', 'template', 'noscript', 'form', 'input', 'button',
+        'select', 'textarea', 'base', 'meta', 'link', 'svg', 'math', 'frame', 'frameset', 'applet', 'portal'];
+
     public static function escape(string $s): string
     {
         return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
     }
 
     public static function sanitise(string $html): string
+    {
+        return self::run($html, false);
+    }
+
+    /** Sanitises an HTML field (see MARKUP_TAGS). */
+    public static function markup(string $html): string
+    {
+        return self::run($html, true);
+    }
+
+    private static function run(string $html, bool $wide): string
     {
         if (trim($html) === '') {
             return '';
@@ -43,7 +81,7 @@ final class Html
         if ($root === null) {
             return self::escape(strip_tags($html));
         }
-        self::clean($root);
+        $wide ? self::cleanWide($root) : self::clean($root);
 
         $out = '';
         foreach ($root->childNodes as $child) {
@@ -98,5 +136,60 @@ final class Html
                 $node->removeChild($child);
             }
         }
+    }
+
+    private static function cleanWide(\DOMNode $node): void
+    {
+        foreach (iterator_to_array($node->childNodes) as $child) {
+            if ($child instanceof \DOMElement) {
+                $tag = strtolower($child->tagName);
+                if (in_array($tag, self::DROP, true)) {
+                    $node->removeChild($child);
+                    continue;
+                }
+                if (!isset(self::MARKUP_TAGS[$tag])) {
+                    self::cleanWide($child);
+                    while ($child->firstChild) {
+                        $node->insertBefore($child->firstChild, $child);
+                    }
+                    $node->removeChild($child);
+                    continue;
+                }
+                foreach (iterator_to_array($child->attributes) as $attr) {
+                    $name = strtolower($attr->name);
+                    $ok = in_array($name, self::MARKUP_TAGS[$tag], true) || in_array($name, self::MARKUP_ATTRS, true)
+                        || (bool) preg_match('/^aria-[a-z]+$/', $name)
+                        || ((bool) preg_match('/^data-[a-z0-9-]+$/', $name) && !str_starts_with($name, 'data-lou') && !str_starts_with($name, 'data-embed'));
+                    $value = $attr->value;
+                    if ($ok && in_array($name, ['href', 'cite'], true)) {
+                        $ok = trim($value) === '' || (bool) preg_match('#^\s*(https?:|mailto:|tel:|/|\#)#i', $value);
+                    }
+                    if ($ok && in_array($name, ['src', 'poster'], true)) {
+                        $ok = self::mediaUrl($value);
+                    }
+                    if ($ok && $name === 'srcset') {
+                        foreach (explode(',', $value) as $candidate) {
+                            $ok = $ok && self::mediaUrl((string) (preg_split('/\s+/', trim($candidate))[0] ?? ''));
+                        }
+                    }
+                    if (!$ok) {
+                        $child->removeAttribute($attr->name);
+                    }
+                }
+                if ($tag === 'a' && $child->getAttribute('target') === '_blank') {
+                    $child->setAttribute('rel', 'noopener noreferrer');
+                }
+                self::cleanWide($child);
+            } elseif ($child instanceof \DOMComment || $child instanceof \DOMProcessingInstruction) {
+                $node->removeChild($child);
+            }
+        }
+    }
+
+    /** Media in HTML fields loads from the site's own files or over https, never from data: or javascript: URLs. */
+    private static function mediaUrl(string $url): bool
+    {
+        $url = trim($url);
+        return (str_starts_with($url, '/') && !str_starts_with($url, '//')) || (bool) preg_match('#^https://[^\s"\'<>]+$#i', $url);
     }
 }

@@ -8,6 +8,7 @@ use Lou\Build\Feeds;
 use Lou\Build\SearchIndex;
 use Lou\Captcha\ProofOfWork;
 use Lou\Captcha\Protection;
+use Lou\Content\Embeds;
 use Lou\Content\Entry;
 use Lou\Content\Fields;
 use Lou\Content\Page;
@@ -32,6 +33,7 @@ final class View
     private bool $needsFormsJs = false;
     private bool $needsCaptchaJs = false;
     private bool $needsSearchJs = false;
+    private bool $needsEmbedJs = false;
     private int $searchBoxes = 0;
     private string $content = '';
     /** @var array<string, string> */
@@ -182,6 +184,118 @@ final class View
         return $this->imgTag($img, $class, $lazy) . $this->editable($path, 'image') . '>';
     }
 
+    /** Sanitised markup of an HTML field (type "html"): the wider allow-list, still without scripts, styles or frames. */
+    public function markup(string $path): string
+    {
+        $v = $this->field($path, '');
+        return Html::markup(is_string($v) ? $v : '');
+    }
+
+    /**
+     * <video> from a video field ({src, poster?, width?, height?}): the browser's own player, with a link to the file
+     * for browsers that can't play it. Nothing plays by itself.
+     */
+    public function video(string $path, string $class = ''): string
+    {
+        $v = $this->field($path);
+        if (!is_array($v) || !is_string($v['src'] ?? null) || $v['src'] === '') {
+            return '';
+        }
+        $src = $this->assetUrl($v['src']);
+        $ext = strtolower(pathinfo((string) parse_url($v['src'], PHP_URL_PATH), PATHINFO_EXTENSION));
+        $type = ['mp4' => 'video/mp4', 'webm' => 'video/webm', 'ogv' => 'video/ogg', 'mov' => 'video/quicktime'][$ext] ?? '';
+        $attrs = ' controls preload="metadata" playsinline';
+        if (is_array($v['poster'] ?? null) && is_string($v['poster']['src'] ?? null) && $v['poster']['src'] !== '') {
+            $attrs .= ' poster="' . Html::escape($this->assetUrl($v['poster']['src'])) . '"';
+        }
+        $w = $v['width'] ?? $v['poster']['width'] ?? null;
+        $h = $v['height'] ?? $v['poster']['height'] ?? null;
+        if (is_int($w) && is_int($h)) {
+            $attrs .= ' width="' . $w . '" height="' . $h . '"';
+        }
+        $attrs .= $class !== '' ? ' class="' . Html::escape($class) . '"' : '';
+        return '<video' . $attrs . '><source src="' . Html::escape($src) . '"' . ($type !== '' ? ' type="' . $type . '"' : '') . '>'
+            . '<a href="' . Html::escape($src) . '">' . Html::escape(basename((string) parse_url($v['src'], PHP_URL_PATH))) . '</a></video>';
+    }
+
+    /**
+     * A link to the file of a file field ({src, label?}). The text is $text, else the field's label, else the file name.
+     * Show the type and size next to it with fileSize() and fileType().
+     */
+    public function file(string $path, string $class = '', string $text = ''): string
+    {
+        $v = $this->field($path);
+        if (!is_array($v) || !is_string($v['src'] ?? null) || $v['src'] === '') {
+            return '';
+        }
+        $label = $text !== '' ? $text : (is_string($v['label'] ?? null) && $v['label'] !== '' ? $v['label']
+            : basename((string) parse_url($v['src'], PHP_URL_PATH)));
+        return '<a href="' . Html::escape($this->assetUrl($v['src'])) . '"' . ($class !== '' ? ' class="' . Html::escape($class) . '"' : '')
+            . '>' . Html::escape($label) . '</a>';
+    }
+
+    /** The size of a file field's file, such as "1.4 MB" ("1,4 MB" in languages with a decimal comma). Empty if unknown. */
+    public function fileSize(string $path): string
+    {
+        $v = $this->field($path);
+        if (!is_array($v) || !is_string($v['src'] ?? null)) {
+            return '';
+        }
+        $bytes = is_int($v['size'] ?? null) ? $v['size'] : null;
+        $file = $this->site->app->siteDir . (string) parse_url($v['src'], PHP_URL_PATH);
+        if ($bytes === null && str_starts_with($v['src'], '/assets/') && !str_contains($v['src'], '..') && is_file($file)) {
+            $bytes = (int) filesize($file);
+        }
+        if ($bytes === null) {
+            return '';
+        }
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $n = (float) $bytes;
+        $i = 0;
+        while ($n >= 1024 && $i < 3) {
+            $n /= 1024;
+            $i++;
+        }
+        $point = in_array($this->page->lang, ['en', 'ja', 'zh', 'ko', 'he', 'th', 'ga', 'mt'], true) ? '.' : ',';
+        return Html::escape(number_format($n, $i === 0 || $n >= 100 ? 0 : 1, $point, '') . ' ' . $units[$i]);
+    }
+
+    /** The type of a file field's file in capitals, such as "PDF". */
+    public function fileType(string $path): string
+    {
+        $v = $this->field($path);
+        return is_array($v) && is_string($v['src'] ?? null)
+            ? Html::escape(strtoupper(pathinfo((string) parse_url($v['src'], PHP_URL_PATH), PATHINFO_EXTENSION))) : '';
+    }
+
+    /**
+     * An embedded player from an oembed field ({url, title?}, or just the address): a link to the video or track with
+     * its thumbnail and title, which embed.js turns into the provider's player on click. Nothing is loaded from the
+     * provider before that. Style it with .embed, .embed-link, .embed-play and .embed-frame (the player).
+     */
+    public function embed(string $path, string $class = ''): string
+    {
+        $v = $this->field($path);
+        $v = is_string($v) ? ['url' => $v] : $v;
+        if (!is_array($v) || !is_string($v['url'] ?? null) || ($embed = Embeds::parse($v['url'])) === null) {
+            return '';
+        }
+        $info = $this->site->embeds()->info($embed);
+        $title = is_string($v['title'] ?? null) && trim($v['title']) !== '' ? trim($v['title'])
+            : ($info['title'] !== '' ? $info['title'] : Embeds::PROVIDERS[$embed['provider']]['name']);
+        $this->needsEmbedJs = true;
+        $img = '';
+        if ($info['thumb'] !== null) {
+            $img = '<img src="' . Html::escape($this->assetUrl('/assets/embeds/' . $info['thumb']['name'])) . '" alt=""'
+                . ($info['thumb']['width'] > 0 ? ' width="' . $info['thumb']['width'] . '" height="' . $info['thumb']['height'] . '"' : '')
+                . ' loading="lazy" decoding="async">';
+        }
+        return '<figure class="embed embed-' . $embed['provider'] . ($class !== '' ? ' ' . Html::escape($class) : '') . '">'
+            . '<a class="embed-link" href="' . Html::escape($embed['page']) . '" data-embed="' . Html::escape($embed['frame']) . '"'
+            . ' data-embed-title="' . Html::escape($title) . '" data-embed-width="' . $info['width'] . '" data-embed-height="' . $info['height'] . '">'
+            . $img . '<span class="embed-play">' . Html::escape($title) . '</span></a></figure>';
+    }
+
     /** "<img …" without the closing ">", so callers can add the editor's attributes. */
     private function imgTag(array $img, string $class, bool $lazy): string
     {
@@ -284,6 +398,9 @@ final class View
         }
         if ($this->needsSearchJs) {
             $out .= '<script src="' . Html::escape($this->site->app->endpoint('search.js')) . '" defer></script>';
+        }
+        if ($this->needsEmbedJs) {
+            $out .= '<script src="' . Html::escape($this->site->app->endpoint('embed.js')) . '" defer></script>';
         }
         return $out;
     }

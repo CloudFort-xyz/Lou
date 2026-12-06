@@ -32,6 +32,7 @@ final class Site
     private ?Collections $collections = null;
     /** @var array<string, list<Entry>> memoised list contents, "id|lang" => entries */
     private array $lists = [];
+    private ?Embeds $embeds = null;
 
     /** The word in the address of a list's further pages (/news/page/2/), and their title, when strings lack pagination.*. */
     private const PAGING = [
@@ -56,6 +57,17 @@ final class Site
     }
 
     // ---------------------------------------------------------------- accessors
+
+    /** Embedded players (oembed fields): the build sets one that may fetch titles and thumbnails; otherwise only the cache is read. */
+    public function embeds(): Embeds
+    {
+        return $this->embeds ??= new Embeds($this->app);
+    }
+
+    public function useEmbeds(Embeds $embeds): void
+    {
+        $this->embeds = $embeds;
+    }
 
     /** @return list<string> */
     public function languages(): array

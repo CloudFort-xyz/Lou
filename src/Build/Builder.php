@@ -6,9 +6,11 @@ namespace Lou\Build;
 
 use Lou\Admin\AdminAccess;
 use Lou\App;
+use Lou\Content\Embeds;
 use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
+use Lou\Http\CurlHttpClient;
 use Lou\Http\HttpClient;
 use Lou\LouException;
 use Lou\Support\Fs;
@@ -45,6 +47,8 @@ final class Builder
         $out = rtrim($outDir ?? $this->app->outputDir(), '/');
         $id = gmdate('Ymd-His') . '-' . bin2hex(random_bytes(3));
         $site = Site::load($this->app, $urlPrefix);
+        $embeds = new Embeds($this->app, $this->http ?? new CurlHttpClient(8));
+        $site->useEmbeds($embeds);
         $warnings = $site->warnings();
         // admin code (analytics and the like) is for the live site only: previews run inside the admin's folder
         $code = $live ? CustomCode::load($this->app->siteDir) : new CustomCode();
@@ -115,6 +119,8 @@ final class Builder
             if (is_dir($this->app->siteDir . '/assets')) {
                 Fs::copyDir($this->app->siteDir . '/assets', $tmp . '/assets');
             }
+            $embeds->writeThumbs($tmp);
+            array_push($warnings, ...$embeds->warnings());
             if ($live) {
                 // stubs/.htaccess goes to the web root, stubs/_lou/ to the endpoint folder (setting endpoint_dir)
                 $endpoints = $tmp . $this->app->endpoint();
@@ -132,7 +138,7 @@ final class Builder
                 if ($maintenance->isOn()) {
                     $maintenance->writePages($site, $tmp);   // the maintenance page follows the published design
                 }
-                $this->writeHtaccess($tmp, $site, $rules, $out, $code, $warnings);
+                $this->writeHtaccess($tmp, $site, $rules, $out, $code, $warnings, $embeds->origins());
                 foreach ($rules as $r) {
                     $target = $tmp . rtrim($r['from'], '/') . '/index.html';
                     if ($r['to'] !== null && !str_ends_with($r['from'], '.html') && !is_file($target)) {
@@ -270,10 +276,14 @@ final class Builder
             . "    RewriteRule !^($dir/|\\.well-known/) - [R=404,L]";
     }
 
-    private function writeHtaccess(string $dir, Site $site, array $rules, string $out, CustomCode $code, array &$warnings): void
+    /** @param list<string> $frames player origins of embeds on the site (frame-src) */
+    private function writeHtaccess(string $dir, Site $site, array $rules, string $out, CustomCode $code, array &$warnings, array $frames = []): void
     {
         $file = $dir . '/.htaccess';
         $base = is_file($file) ? (string) file_get_contents($file) : '';
+        if ($frames !== []) {
+            $base = CustomCode::extendCsp($base, ['frame-src' => $frames]);
+        }
         if (!$code->isEmpty()) {
             $extended = CustomCode::extendCsp($base, $code->sources());
             if ($extended === $base && $code->sources() !== []) {

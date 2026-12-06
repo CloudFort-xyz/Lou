@@ -246,8 +246,18 @@ site/fields/<template>.json                         optional field schema for th
   language; `multiple`), `image` (`{src, alt}` under `/assets/`), `gallery`,
   `link` (`{page}` or `{href}`, plus `label`), `url`, `email`, `entry`
   (`collection`, `multiple`), `list` (rows with their own `fields`, `min`,
-  `max`) and `group` (one object with its own `fields`, such as a hero with
-  a title and an image); lists and groups nest two levels at most. Every
+  `max`), `group` (one object with its own `fields`, such as a hero with
+  a title and an image), `video` (`{src, poster?}`: an mp4, webm, ogv or mov
+  under `/assets/`, used as uploaded; `poster` is an image), `file`
+  (`{src, label?, size?}`: a download under `/assets/`, one of pdf, doc(x),
+  xls(x), ppt(x), odt, ods, odp, rtf, txt, csv, zip, mp3, m4a, ogg, wav,
+  epub; `accept` limits the types), `oembed` (`{url, title?}`, or the
+  address alone: a YouTube, Vimeo, Spotify or SoundCloud address; `providers`
+  limits them; see 5) and `html` (markup with a wider allow-list than
+  `rich`: layout elements, tables, figures, pictures, video and audio, with
+  `class`, `id`, `aria-*` and `data-*`; scripts, styles, frames, forms,
+  event handlers, style attributes and `javascript:`/`data:` URLs are
+  removed when saved and again when printed); lists and groups nest two levels at most. Every
   field can have `label`, `help`
   (text or per language), `required` and `translate: false`. A string is a
   shortcut for the type (`"body": "rich"`).
@@ -363,6 +373,30 @@ Templates are plain PHP files that receive a `View` helper as `$v`.
   en/hu/de built in, overridable with the strings `date.long`, `date.short`,
   `date.months`; no intl needed). In an entry's template the usual field
   helpers work on its fields.
+- **Media and embed fields:** `$v->video('intro', class: 'x')` prints the
+  browser's own `<video controls preload="metadata">` with the poster and a
+  link to the file as fallback. `$v->file('price_list', text: 'Download')`
+  prints a link to the file (text: the argument, the field's `label`, or
+  the file name); `$v->fileType()` and `$v->fileSize()` give "PDF" and
+  "1.4 MB" (decimal comma in languages that use one). `$v->markup('snippet')`
+  prints an `html` field. `$v->embed('trailer')` prints a click-to-load
+  player: a `<figure class="embed embed-youtube">` with a link to the
+  video, its thumbnail and title (`.embed-link`, `.embed-play`). Nothing is
+  loaded from the provider until the visitor clicks; then `embed.js`
+  (added by `$v->scripts()` only on pages with an embed) swaps in the
+  player (`iframe.embed-frame`, with `width`/`height` attributes; size it
+  in CSS, e.g. `width: 100%; height: auto; aspect-ratio: 16 / 9`). Without
+  JavaScript the link opens the provider's page. YouTube plays from
+  youtube-nocookie.com and Vimeo with `dnt=1`. The title and thumbnail
+  come from the provider's oEmbed endpoint at build time, cached in
+  `var/cache/embeds/` (a failed lookup is a build warning and is retried
+  after a day; the link then shows the provider's name); thumbnails are
+  re-encoded like uploads and only downloaded from the provider's own image
+  hosts, then written to the build's `assets/embeds/`. Live builds add the
+  players' origins to `frame-src` in the CSP, only for providers the site
+  uses. Previews are served under the live site's policy, so in a preview
+  a player opens once the live site uses that provider; until then its
+  link still leads to the provider.
 - Templates run **only at build time**, never per request.
 
 ## 6. Build and deploy
@@ -1525,6 +1559,7 @@ without approval.
   lifetimes with hashed file names.
 - The live CSP can be strict (default), report-only or off (Settings →
   Security); custom code widens it only by the hashes and sources it needs.
+  Embed fields add only their players' origins to `frame-src` (5).
   The admin folder and previews always keep their own strict policy.
 - Secrets live outside the web root: `.env.php`, plus `var/secrets.json` (0600) for the SMTP settings saved in the admin. Passwords are never echoed back.
 - The admin's login page has a secret address (7); every other address in
@@ -1584,6 +1619,8 @@ Built (0.6):
   static paged lists, schema checks, MCP entry tools, and admin screens
   (entry lists, a form built from the schema, terms); field schemas for
   page templates, Atom feeds and Article structured data.
+- Video, file, oEmbed and HTML fields, with uploads for videos and
+  downloads (admin and MCP `upload_site_file`).
 
 Planned or under consideration:
 

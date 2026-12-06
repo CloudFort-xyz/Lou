@@ -14,7 +14,9 @@ use Lou\Support\Html;
  *     "date":  { "type": "date", "required": true, "translate": false },
  *     "lead":  { "type": "textarea", "max": 300, "label": { "en": "Lead", "hu": "Bevezető" } },
  *     "facts": { "type": "list", "fields": { "label": { "type": "text" }, "value": { "type": "text" } } },
- *     "hero":  { "type": "group", "fields": { "title": "text", "image": "image" } }
+ *     "hero":  { "type": "group", "fields": { "title": "text", "image": "image" } },
+ *     "clip":  { "type": "oembed", "providers": ["youtube", "vimeo"] },
+ *     "price_list": { "type": "file", "accept": ["pdf"] }
  *   }
  *
  * A list is repeated rows; a group is one object with named fields (hero.title), as page templates often use.
@@ -25,9 +27,14 @@ use Lou\Support\Html;
 final class Fields
 {
     public const TYPES = ['text', 'textarea', 'rich', 'number', 'date', 'datetime', 'boolean', 'select', 'image',
-        'gallery', 'link', 'url', 'email', 'entry', 'list', 'group'];
+        'gallery', 'link', 'url', 'email', 'entry', 'list', 'group', 'video', 'file', 'oembed', 'html'];
     private const KEYS = ['type', 'label', 'help', 'required', 'translate', 'options', 'multiple', 'min', 'max', 'step',
-        'collection', 'fields', 'default'];
+        'collection', 'fields', 'default', 'accept', 'providers'];
+    /** Video files a video field may point to (stored as uploaded, not converted). */
+    public const VIDEO_TYPES = ['mp4', 'webm', 'ogv', 'mov'];
+    /** Downloads a file field may point to: documents, spreadsheets, slides, archives and audio. Never markup or code. */
+    public const FILE_TYPES = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'odt', 'ods', 'odp', 'rtf', 'txt', 'csv',
+        'zip', 'mp3', 'm4a', 'ogg', 'wav', 'epub'];
     private const NAME_RE = '/^[a-z][a-z0-9_]{0,39}$/';
     private const MAX_DEPTH = 3;
 
@@ -78,6 +85,18 @@ final class Fields
             }
             if ($type === 'entry' && !preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/', (string) ($def['collection'] ?? ''))) {
                 throw new LouException("$at: an entry field needs \"collection\": the id of the collection it links to");
+            }
+            if (isset($def['accept'])) {
+                if ($type !== 'file' || !is_array($def['accept']) || $def['accept'] === [] || !array_is_list($def['accept'])
+                    || array_diff(array_map('strval', $def['accept']), self::FILE_TYPES)) {
+                    throw new LouException("$at: \"accept\" is for file fields: a list of file types out of " . implode(', ', self::FILE_TYPES));
+                }
+            }
+            if (isset($def['providers'])) {
+                if ($type !== 'oembed' || !is_array($def['providers']) || $def['providers'] === [] || !array_is_list($def['providers'])
+                    || array_diff(array_map('strval', $def['providers']), array_keys(Embeds::PROVIDERS))) {
+                    throw new LouException("$at: \"providers\" is for oembed fields: a list out of " . implode(', ', array_keys(Embeds::PROVIDERS)));
+                }
             }
             if ($type === 'list' || $type === 'group') {
                 if ($depth >= self::MAX_DEPTH) {
@@ -179,6 +198,11 @@ final class Fields
                 'text', 'url', 'email' => is_string($v) ? trim(preg_replace('/\s+/u', ' ', strip_tags($v)) ?? '') : $v,
                 'textarea'  => is_string($v) ? trim(strip_tags($v)) : $v,
                 'rich'      => is_string($v) ? Html::sanitise($v) : $v,
+                'html'      => is_string($v) ? Html::markup($v) : $v,
+                'oembed'    => is_string($v) ? ['url' => trim($v)] : (is_array($v) && isset($v['title']) && is_string($v['title'])
+                    ? ['title' => trim(preg_replace('/\s+/u', ' ', strip_tags($v['title'])) ?? '')] + $v : $v),
+                'file'      => is_array($v) && isset($v['label']) && is_string($v['label'])
+                    ? ['label' => trim(preg_replace('/\s+/u', ' ', strip_tags($v['label'])) ?? '')] + $v : $v,
                 'number'    => is_string($v) && is_numeric($v) ? $v + 0 : $v,
                 'boolean'   => is_string($v) && in_array($v, ['true', 'false', '1', '0'], true) ? in_array($v, ['true', '1'], true) : $v,
                 'list'      => is_array($v) && array_is_list($v)
@@ -230,10 +254,11 @@ final class Fields
             case 'text':
             case 'textarea':
             case 'rich':
+            case 'html':
                 if (!is_string($v)) {
                     return 'must be text';
                 }
-                if (isset($def['max']) && mb_strlen($type === 'rich' ? strip_tags($v) : $v) > $def['max']) {
+                if (isset($def['max']) && mb_strlen($type === 'rich' || $type === 'html' ? strip_tags($v) : $v) > $def['max']) {
                     return "is longer than {$def['max']} characters";
                 }
                 return null;
@@ -279,6 +304,34 @@ final class Fields
                     }
                 }
                 return null;
+            case 'video':
+                if (!is_array($v) || !is_string($v['src'] ?? null)) {
+                    return 'must be a video: {"src": "/assets/….mp4", "poster": {"src": "/assets/….webp"}}';
+                }
+                if (($p = self::assetProblem($v['src'], self::VIDEO_TYPES)) !== null) {
+                    return $p;
+                }
+                return isset($v['poster']) && ($p = self::imageProblem($v['poster'])) !== null ? "poster $p" : null;
+            case 'file':
+                if (!is_array($v) || !is_string($v['src'] ?? null)) {
+                    return 'must be a file: {"src": "/assets/….pdf", "label": "…"}';
+                }
+                if (isset($v['label']) && !is_string($v['label'])) {
+                    return 'label must be text';
+                }
+                return self::assetProblem($v['src'], isset($def['accept']) ? array_map('strval', $def['accept']) : self::FILE_TYPES);
+            case 'oembed':
+                if (!is_array($v) || !is_string($v['url'] ?? null)) {
+                    return 'must be {"url": "https://…"} (a YouTube, Vimeo, Spotify or SoundCloud address), with an optional "title"';
+                }
+                $embed = Embeds::parse($v['url']);
+                if ($embed === null) {
+                    return 'must be a YouTube, Vimeo, Spotify or SoundCloud address';
+                }
+                if (isset($def['providers']) && !in_array($embed['provider'], $def['providers'], true)) {
+                    return 'must be from ' . implode(', ', array_map(fn ($p) => Embeds::PROVIDERS[$p]['name'], $def['providers']));
+                }
+                return isset($v['title']) && !is_string($v['title']) ? 'title must be text' : null;
             case 'link':
                 if (!is_array($v) || (!isset($v['page']) && !isset($v['href']))) {
                     return 'must be {"page": "<page id>"} or {"href": "https://…"}, with an optional "label"';
@@ -343,9 +396,20 @@ final class Fields
         return null;
     }
 
+    /** @param list<string> $types allowed file extensions */
+    private static function assetProblem(string $src, array $types): ?string
+    {
+        if (!str_starts_with($src, '/assets/') || str_contains($src, '..')) {
+            return 'must point to a file under /assets/';
+        }
+        $ext = strtolower(pathinfo(parse_url($src, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION));
+        return in_array($ext, $types, true) ? null : 'must be one of these file types: ' . implode(', ', $types);
+    }
+
     public static function isEmpty(mixed $v): bool
     {
-        return $v === null || $v === '' || $v === [] || (is_array($v) && array_key_exists('src', $v) && $v['src'] === '' && count($v) <= 2);
+        return $v === null || $v === '' || $v === [] || (is_array($v) && array_key_exists('src', $v) && $v['src'] === '' && count($v) <= 2)
+            || (is_array($v) && array_key_exists('url', $v) && $v['url'] === '' && count($v) <= 2);
     }
 
     public static function validDate(string $s): bool

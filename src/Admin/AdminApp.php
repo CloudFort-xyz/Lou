@@ -1182,6 +1182,20 @@ final class AdminApp
         return Response::redirect($this->self() . '?r=site-details&lang=' . rawurlencode($lang) . '#images');
     }
 
+    /** Stores the video or download of a video / file field in the draft (EntryForm's $uploadFile). */
+    private function fileUploader(): \Closure
+    {
+        return function (array $file, string $kind, ?array $accept): ?array {
+            if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+                return null;
+            }
+            if ($file['error'] !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
+                throw new LouException($this->tr('Upload failed (the file may be too large for the server)'));
+            }
+            return (new FileUpload())->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir(), $kind, null, $accept);
+        };
+    }
+
     /** The uploaded image (re-encoded into the draft) and alt text of an image form, as setImage/setSharedImage take it. */
     private function sharedImageInput(): array
     {
@@ -2241,7 +2255,7 @@ final class AdminApp
             }
             return (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
                 ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
-        });
+        }, $this->fileUploader());
         $values = $form->values($schema->defs, is_array($this->req->post['f'] ?? null) ? $this->req->post['f'] : []);
         $this->inDraft(fn (ContentStore $cs) => $cs->setFields($page->id, $page->lang, $values, $schema), [$page->id, $page->lang, 'Page fields']);
         $this->db->audit('editor', 'page-fields', "{$page->id}/{$page->lang}", $this->user());
@@ -2298,7 +2312,7 @@ final class AdminApp
             }
             return (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
                 ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
-        });
+        }, $this->fileUploader());
         $posted = is_array($this->req->post['f'] ?? null) ? $this->req->post['f'] : [];
         $sharedNames = array_flip($col->fields->sharedNames());
         $own = $form->values(array_diff_key($col->fields->defs, $sharedNames), $posted);
