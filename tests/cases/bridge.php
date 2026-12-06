@@ -102,6 +102,15 @@ test('bridge: redirects.json entries cannot inject .htaccess lines or write outs
     contains(file_get_contents($app->outputDir() . '/.htaccess'), '"https://example.org/a?b=1&c=2"', 'normal URLs and UTF-8 paths still work');
 });
 
+test('bridge: a draft config.php can\'t set where or how the build writes', function () {
+    foreach (['output_dir' => '/tmp/x', 'output_swap' => 'contents', 'keep_builds' => 1] as $k => $v) {
+        $code = "<?php return ['name' => 'X', '$k' => " . var_export($v, true) . "];\n";
+        $problems = \Lou\Bridge\PathPolicy::checkContent('config.php', $code);
+        check($problems !== [] && str_contains(implode(' ', $problems), 'server settings'), "$k should be refused");
+    }
+    check(\Lou\Bridge\PathPolicy::checkContent('config.php', "<?php return ['name' => 'X', 'languages' => ['en']];\n") === [], 'normal config.php is fine');
+});
+
 test('bridge: path policy keeps writes inside site content, templates and assets', function () {
     foreach (['../src/App.php', '/etc/passwd', '.env.php', 'templates/.htaccess', 'content/../../x', 'árvíz.txt'] as $p) {
         try {

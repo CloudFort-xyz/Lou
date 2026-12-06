@@ -19,7 +19,10 @@ final class Endpoint
         $app = null;
         try {
             $app = new App($root);
-            $https = ($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off';
+            // also true when the site address is https:// but TLS ends at a proxy or CDN in front of PHP, so the
+            // cookie is Secure (and __Host-) there as well. (X-Forwarded-Proto is not trusted: a visitor can send it.)
+            $https = (($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off')
+                || ($app->baseUrlConfigured() && str_starts_with(strtolower((string) $app->config['base_url']), 'https://'));
             $session = new NativeSession($app->varDir . '/sessions', $https);
             $admin = new AdminApp($app, new Database($app->databaseFile()), $session, null, $oauthFlow);
             $admin->handle(Request::fromGlobals())->send();

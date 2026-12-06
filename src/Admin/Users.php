@@ -25,8 +25,41 @@ final class Users
     public const INVITE_TTL = 172800;
     public const FORGOT_TTL = 3600;
 
+    private int $lockDepth = 0;
+    /** @var resource|null */
+    private $lockHandle = null;
+
     public function __construct(private readonly string $file)
     {
+    }
+
+    /**
+     * Runs a read-modify-write of users.json under an exclusive lock (re-entrant), so two requests can't both
+     * spend a recovery code, or overwrite each other's change.
+     * @template T
+     * @param callable(): T $fn
+     * @return T
+     */
+    private function locked(callable $fn): mixed
+    {
+        if ($this->lockDepth === 0) {
+            Fs::ensureDir(dirname($this->file));
+            $h = fopen($this->file . '.lock', 'c');
+            if ($h === false || !flock($h, LOCK_EX)) {
+                throw new LouException('Cannot lock ' . basename($this->file));
+            }
+            $this->lockHandle = $h;
+        }
+        $this->lockDepth++;
+        try {
+            return $fn();
+        } finally {
+            if (--$this->lockDepth === 0 && $this->lockHandle !== null) {
+                flock($this->lockHandle, LOCK_UN);
+                fclose($this->lockHandle);
+                $this->lockHandle = null;
+            }
+        }
     }
 
     /** True when $role may do what $need may do (admin ⊃ editor ⊃ contributor). */
@@ -45,29 +78,31 @@ final class Users
     /** Create a user with a password, or reset an existing user's password and role (keeping email and preferences). */
     public function add(string $name, string $password, string $role = 'editor', ?string $email = null): void
     {
-        self::validate($name, $password, $role);
-        if ($email !== null && $email !== '') {
-            self::validateEmail($email);
-        }
-        $users = $this->all();
-        $key = strtolower($name);
-        $old = $users[$key] ?? [];
-        if (($old['role'] ?? null) === 'admin' && $role !== 'admin' && $this->adminCount() <= 1) {
-            throw new LouException('Make someone else an administrator before demoting the last one.');
-        }
-        $users[$key] = ['hash' => password_hash($password, PASSWORD_DEFAULT), 'role' => $role] + $old + ['created' => gmdate('c')];
-        if ($email !== null) {
-            $users[$key]['email'] = $email;
-        }
-        unset($users[$key]['link']);
-        if ($old) {
-            // a new password signs out the sessions started with the old one
-            $users[$key]['sv'] = (int) ($old['sv'] ?? 0) + 1;
-        } else {
-            // a random start, so the session of an earlier user of this name (sv 0) never matches the new account
-            $users[$key]['sv'] = self::freshSessionVersion();
-        }
-        $this->save($users);
+        $this->locked(function () use ($name, $password, $role, $email) {
+            self::validate($name, $password, $role);
+            if ($email !== null && $email !== '') {
+                self::validateEmail($email);
+            }
+            $users = $this->all();
+            $key = strtolower($name);
+            $old = $users[$key] ?? [];
+            if (($old['role'] ?? null) === 'admin' && $role !== 'admin' && $this->adminCount() <= 1) {
+                throw new LouException('Make someone else an administrator before demoting the last one.');
+            }
+            $users[$key] = ['hash' => password_hash($password, PASSWORD_DEFAULT), 'role' => $role] + $old + ['created' => gmdate('c')];
+            if ($email !== null) {
+                $users[$key]['email'] = $email;
+            }
+            unset($users[$key]['link']);
+            if ($old) {
+                // a new password signs out the sessions started with the old one
+                $users[$key]['sv'] = (int) ($old['sv'] ?? 0) + 1;
+            } else {
+                // a random start, so the session of an earlier user of this name (sv 0) never matches the new account
+                $users[$key]['sv'] = self::freshSessionVersion();
+            }
+            $this->save($users);
+        });
     }
 
     /**
@@ -78,16 +113,18 @@ final class Users
      */
     public function invite(string $name, string $email, string $role, string $by, int $now): string
     {
-        self::validateNameAndRole($name, $role);
-        self::validateEmail($email);
-        $users = $this->all();
-        $key = strtolower($name);
-        if (isset($users[$key])) {
-            throw new LouException('There is already a user with that name.');
-        }
-        $users[$key] = ['hash' => '', 'role' => $role, 'created' => gmdate('c', $now), 'email' => $email, 'sv' => self::freshSessionVersion()];
-        $this->save($users);
-        return $this->link($key, 'invite', $by, $now, self::INVITE_TTL);
+        return $this->locked(function () use ($name, $email, $role, $by, $now) {
+            self::validateNameAndRole($name, $role);
+            self::validateEmail($email);
+            $users = $this->all();
+            $key = strtolower($name);
+            if (isset($users[$key])) {
+                throw new LouException('There is already a user with that name.');
+            }
+            $users[$key] = ['hash' => '', 'role' => $role, 'created' => gmdate('c', $now), 'email' => $email, 'sv' => self::freshSessionVersion()];
+            $this->save($users);
+            return $this->link($key, 'invite', $by, $now, self::INVITE_TTL);
+        });
     }
 
     /**
@@ -97,15 +134,17 @@ final class Users
      */
     public function link(string $name, string $purpose, string $by, int $now, int $ttl): string
     {
-        $users = $this->all();
-        $key = strtolower($name);
-        if (!isset($users[$key])) {
-            throw new LouException("No such user: $name");
-        }
-        $token = bin2hex(random_bytes(32));
-        $users[$key]['link'] = ['hash' => hash('sha256', $token), 'purpose' => $purpose, 'expires' => $now + $ttl, 'by' => $by];
-        $this->save($users);
-        return $token;
+        return $this->locked(function () use ($name, $purpose, $by, $now, $ttl) {
+            $users = $this->all();
+            $key = strtolower($name);
+            if (!isset($users[$key])) {
+                throw new LouException("No such user: $name");
+            }
+            $token = bin2hex(random_bytes(32));
+            $users[$key]['link'] = ['hash' => hash('sha256', $token), 'purpose' => $purpose, 'expires' => $now + $ttl, 'by' => $by];
+            $this->save($users);
+            return $token;
+        });
     }
 
     /** @return string|null the user a valid, unexpired link token belongs to */
@@ -126,14 +165,16 @@ final class Users
     /** Set a password with a link token. The link works once; every older session of the user ends. */
     public function setPasswordWithToken(string $token, string $password, int $now): string
     {
-        $name = $this->findByToken($token, $now) ?? throw new LouException('This link has expired or was already used. Ask an administrator for a new one.');
-        $users = $this->all();
-        self::validate($name, $password, $users[$name]['role']);
-        $users[$name]['hash'] = password_hash($password, PASSWORD_DEFAULT);
-        $users[$name]['sv'] = (int) ($users[$name]['sv'] ?? 0) + 1;
-        unset($users[$name]['link']);
-        $this->save($users);
-        return $name;
+        return $this->locked(function () use ($token, $password, $now) {
+            $name = $this->findByToken($token, $now) ?? throw new LouException('This link has expired or was already used. Ask an administrator for a new one.');
+            $users = $this->all();
+            self::validate($name, $password, $users[$name]['role']);
+            $users[$name]['hash'] = password_hash($password, PASSWORD_DEFAULT);
+            $users[$name]['sv'] = (int) ($users[$name]['sv'] ?? 0) + 1;
+            unset($users[$name]['link']);
+            $this->save($users);
+            return $name;
+        });
     }
 
     /** @return string|null the user with this name or email address (case-insensitive) */
@@ -271,30 +312,32 @@ final class Users
      */
     public function verifySecondFactor(string $name, string $code, int $now): ?string
     {
-        $u = $this->get($name);
-        if (!isset($u['totp']['secret'])) {
-            return null;
-        }
-        $step = Totp::verify($u['totp']['secret'], $code, $now, (int) ($u['totp']['step'] ?? -1));
-        if ($step !== null) {
-            $this->update($name, function (array $u) use ($step): array {
-                $u['totp']['step'] = $step;
-                return $u;
-            });
-            return 'app';
-        }
-        $hash = self::recoveryHash($code);
-        foreach ($u['recovery'] ?? [] as $i => $h) {
-            if (hash_equals($h, $hash)) {
-                $this->update($name, function (array $u) use ($i): array {
-                    unset($u['recovery'][$i]);
-                    $u['recovery'] = array_values($u['recovery']);
+        return $this->locked(function () use ($name, $code, $now) {
+            $u = $this->get($name);
+            if (!isset($u['totp']['secret'])) {
+                return null;
+            }
+            $step = Totp::verify($u['totp']['secret'], $code, $now, (int) ($u['totp']['step'] ?? -1));
+            if ($step !== null) {
+                $this->update($name, function (array $u) use ($step): array {
+                    $u['totp']['step'] = $step;
                     return $u;
                 });
-                return 'recovery';
+                return 'app';
             }
-        }
-        return null;
+            $hash = self::recoveryHash($code);
+            foreach ($u['recovery'] ?? [] as $i => $h) {
+                if (hash_equals($h, $hash)) {
+                    $this->update($name, function (array $u) use ($i): array {
+                        unset($u['recovery'][$i]);
+                        $u['recovery'] = array_values($u['recovery']);
+                        return $u;
+                    });
+                    return 'recovery';
+                }
+            }
+            return null;
+        });
     }
 
     /** @return list<string> ten codes like 4f2a9-c81b0 (40 random bits each) */
@@ -373,23 +416,43 @@ final class Users
     /** Remove a user. Their sessions end on their next request. The last administrator can't be removed. */
     public function remove(string $name): void
     {
-        $users = $this->all();
-        if (!isset($users[strtolower($name)])) {
-            throw new LouException("No such user: $name");
+        $this->locked(function () use ($name) {
+            $users = $this->all();
+            if (!isset($users[strtolower($name)])) {
+                throw new LouException("No such user: $name");
+            }
+            if ($users[strtolower($name)]['role'] === 'admin' && $this->adminCount() <= 1) {
+                throw new LouException('Make someone else an administrator before removing the last one.');
+            }
+            unset($users[strtolower($name)]);
+            $this->save($users);
+        });
+    }
+
+    /**
+     * A password hash nobody knows the password of, kept next to users.json so a login for an unknown name costs one
+     * password_verify at the same cost as a real one (the default cost changes with PHP: 10 up to 8.3, 12 from 8.4).
+     * It is made again when the default cost has changed.
+     */
+    private function dummyHash(): string
+    {
+        $file = $this->file . '.dummy';
+        $hash = is_file($file) ? trim((string) file_get_contents($file)) : '';
+        if ($hash === '' || password_needs_rehash($hash, PASSWORD_DEFAULT)) {
+            $hash = password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
+            Fs::write($file, $hash . "\n");
+            @chmod($file, 0600);
         }
-        if ($users[strtolower($name)]['role'] === 'admin' && $this->adminCount() <= 1) {
-            throw new LouException('Make someone else an administrator before removing the last one.');
-        }
-        unset($users[strtolower($name)]);
-        $this->save($users);
+        return $hash;
     }
 
     /** @return string|null the role on success */
     public function verify(string $name, string $password): ?string
     {
         $user = $this->all()[strtolower($name)] ?? null;
-        // constant-ish time: always run one password_verify (also for invited users, who have no password yet)
-        $hash = ($user['hash'] ?? '') !== '' ? $user['hash'] : password_hash('not-a-user', PASSWORD_DEFAULT);
+        // same time for every answer: always exactly one password_verify (also for unknown names and invited users, who
+        // have no password yet), against a stored hash of a random string at the current default cost
+        $hash = ($user['hash'] ?? '') !== '' ? $user['hash'] : $this->dummyHash();
         $ok = password_verify($password, $hash);
         if (!$ok || $user === null || $user['hash'] === '') {
             return null;
@@ -403,14 +466,16 @@ final class Users
     /** @return array<string, mixed> the updated record */
     private function update(string $name, callable $fn): array
     {
-        $users = $this->all();
-        $key = strtolower($name);
-        if (!isset($users[$key])) {
-            throw new LouException("No such user: $name");
-        }
-        $users[$key] = $fn($users[$key]);
-        $this->save($users);
-        return $users[$key];
+        return $this->locked(function () use ($name, $fn) {
+            $users = $this->all();
+            $key = strtolower($name);
+            if (!isset($users[$key])) {
+                throw new LouException("No such user: $name");
+            }
+            $users[$key] = $fn($users[$key]);
+            $this->save($users);
+            return $users[$key];
+        });
     }
 
     private function save(array $users): void

@@ -35,6 +35,7 @@ final class Updater
      * @param string|false|null $publicKey null: this install's release-key.pub, false: don't check signatures
      * @param string            $commit    the commit this code was built from (App::COMMIT; tests pass another)
      * @param string            $sameAs    the release a main build's commit equals (App::SAME_AS_RELEASE)
+     * @param string            $version   the version of the running code (App::VERSION; tests pass a main build)
      */
     public function __construct(
         private readonly App $app,
@@ -42,6 +43,7 @@ final class Updater
         private readonly string|false|null $publicKey = null,
         private readonly string $commit = App::COMMIT,
         private readonly string $sameAs = App::SAME_AS_RELEASE,
+        private readonly string $version = App::VERSION,
     ) {
         $this->http = $http ?? new CurlHttpClient(60, true);
     }
@@ -267,6 +269,10 @@ final class Updater
                 throw new LouException("Lou {$release['version']} needs PHP {$release['php']} or newer, this is " . PHP_VERSION);
             }
             $mainBuild = self::isMainBuild((string) $release['version']) && $this->channel() === 'main';
+            // main builds are ordered by build time: a replayed older (genuinely signed) build is a downgrade too
+            if (!$force && $mainBuild && self::isMainBuild($this->version) && self::buildTime((string) $release['version']) < self::buildTime($this->version)) {
+                throw new LouException("This zip is the main build {$release['version']}, older than the installed " . $this->version);
+            }
             if (!$force && !$mainBuild && version_compare($release['version'], App::VERSION, '<')) {
                 throw new LouException("This zip is Lou {$release['version']}, older than the installed " . App::VERSION);
             }
