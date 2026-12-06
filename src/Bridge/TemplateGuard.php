@@ -96,6 +96,11 @@ final class TemplateGuard
                 }
             } elseif ($t->is(T_STRING) && in_array(strtolower($t->text), ['assert', 'create_function'], true)) {
                 $bad($t->text);
+            } elseif ($t->is([T_FILE, T_DIR, T_LINE, T_CLASS_C, T_FUNC_C, T_METHOD_C, T_NS_C, T_TRAIT_C])) {
+                $bad($t->text . ' (it would print server paths)');
+            } elseif ($t->is([T_STRING, T_NAME_FULLY_QUALIFIED]) && !($prev !== null && $prev->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR]))
+                && preg_match('/^\\\\?(PHP_(?!EOL$|INT_|FLOAT_|ROUND_)|DEFAULT_INCLUDE_PATH$|PEAR_|DIRECTORY_SEPARATOR$|PATH_SEPARATOR$)/i', $t->text)) {
+                $bad($t->text . ' (it would show server details)');
             }
         }
         return array_values(array_unique($problems));
