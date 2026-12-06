@@ -92,6 +92,32 @@ test('users: a new password and "sign out everywhere" end other sessions but kee
     check($laptop->handle(admin_req('GET', 'dashboard', [], HTML))->status === 303, 'an admin signs someone else out');
 });
 
+test('users: the session of a removed user never works for a new account of the same name', function () {
+    $app = new App(install());
+    $users = new Users($app->varDir . '/users.json');
+    $users->add('boss', 'long-enough-pw-1', 'admin');
+    $users->add('anna', 'long-enough-pw-2', 'contributor');
+    $old = $users->sessionVersion('anna');   // what an open session of anna remembers
+    $users->remove('anna');                  // her cookie is not used before she is re-created
+    $users->add('anna', 'long-enough-pw-3', 'admin');
+    check($users->sessionVersion('anna') !== $old, 'a re-created user starts at a different session version (add)');
+    $users->remove('anna');
+    $users->invite('anna', 'anna@example.com', 'admin', 'boss', time());
+    check($users->sessionVersion('anna') !== $old, 'and when invited');
+    // an account that never had a session version must not be a fixed target either
+    check($users->sessionVersion('boss') !== 0, 'new accounts get a random start');
+});
+
+test('users: a reset or invite link stops working once the user changes their password', function () {
+    $app = new App(install());
+    $users = new Users($app->varDir . '/users.json');
+    $users->add('anna', 'long-enough-pw-2', 'editor', 'anna@example.com');
+    $token = $users->link('anna', 'reset', 'anna', time(), 3600);
+    check($users->findByToken($token, time()) === 'anna', 'the link works before');
+    $users->changePassword('anna', 'long-enough-pw-2', 'another-long-pw-3');
+    check($users->findByToken($token, time()) === null, 'the link is dead after the password changed');
+});
+
 test('users: the last administrator can\'t be demoted or removed, and nobody removes themselves or changes their own role', function () {
     [$admin, , $app] = admin_setup();
     $users = new Users($app->varDir . '/users.json');
@@ -241,8 +267,9 @@ test('cli: user invite prints a one-time link, user list shows invited users, si
     check((new Users("$root/var/users.json"))->findByToken($token, time()) === 'anna', 'the printed link works');
     exec("$lou user list 2>&1", $list);
     check((bool) preg_match('/^anna\s+contributor\s+-\s+\S+\s+invited\s+anna@pelda\.hu$/m', implode("\n", $list)), implode("\n", $list));
+    $before = (new Users("$root/var/users.json"))->sessionVersion('anna');
     exec("$lou user signout anna 2>&1", $o2, $c2);
-    check($c2 === 0 && (new Users("$root/var/users.json"))->sessionVersion('anna') === 1, implode("\n", $o2));
+    check($c2 === 0 && (new Users("$root/var/users.json"))->sessionVersion('anna') === $before + 1, implode("\n", $o2));
 });
 
 test('users: assistant tokens remember who created them', function () {

@@ -364,6 +364,13 @@ final class Backup
                 @unlink($this->app->databaseFile() . $suffix);
             }
             rename("$tmp/lou.sqlite", $this->app->databaseFile());
+            // A restored database may hold assistant sign-ins that nobody approved on this install: drop them,
+            // assistants connect again. (Site files are reviewed before they go live; the database is not.)
+            $db = new \Lou\Db\Database($this->app->databaseFile());
+            foreach (['oauth_tokens', 'oauth_codes', 'oauth_grants'] as $table) {
+                $db->run("DELETE FROM $table");
+            }
+            $db->audit('backup', 'restore-revoked-oauth', 'assistant sign-ins from the backup were removed');
         }
         foreach (array_intersect(self::VAR_PARTS, $parts) as $part) {
             Fs::removeDir($this->app->varDir . '/' . $part);
@@ -384,6 +391,8 @@ final class Backup
         foreach (Fs::files($dir) as $rel) {
             if (preg_match('#(^|/)\.#', $rel)) {
                 $problems[] = "$part/$rel: hidden files (starting with a dot) are not allowed";
+            } elseif (PathPolicy::isExecutableName($rel) && !str_ends_with($rel, '.php')) {
+                $problems[] = "$part/$rel: script files other than templates are not allowed";
             } elseif (str_ends_with(strtolower($rel), '.php')) {
                 $as = basename($rel) === 'config.php' ? 'config.php' : 'templates/' . basename($rel);
                 foreach (PathPolicy::checkContent($as, (string) file_get_contents("$dir/$rel")) as $p) {
@@ -401,7 +410,7 @@ final class Backup
         foreach (Fs::files($siteDir) as $rel) {
             if (preg_match('#(^|/)\.#', $rel)) {
                 $problems[] = "$rel: hidden files (starting with a dot) are not allowed";
-            } elseif (str_ends_with(strtolower($rel), '.php') && !str_starts_with($rel, 'templates/') && $rel !== 'config.php') {
+            } elseif (PathPolicy::isExecutableName($rel) && !((str_starts_with($rel, 'templates/') || $rel === 'config.php') && str_ends_with($rel, '.php'))) {
                 $problems[] = "$rel: PHP files may only be in templates/ or be config.php";
             } elseif (str_starts_with($rel, 'templates/') || $rel === 'config.php' || $rel === \Lou\Build\CustomCode::FILE) {
                 array_push($problems, ...PathPolicy::checkContent($rel, (string) file_get_contents("$siteDir/$rel")));
