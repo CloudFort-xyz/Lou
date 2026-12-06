@@ -902,7 +902,10 @@ expiry).
   as a grid of thumbnails or a list, filtered by type (images, videos, audio,
   PDFs, documents, archives, other), by folder and by name, sorted by date,
   name or size. The theme's images (the rest of `site/assets/`) are shown
-  under "Theme images": they can be replaced, but not moved or deleted.
+  under "Theme images": they can be replaced, but not moved or deleted. They
+  still belong to the design, so a replaced one shows in Review as a design
+  change and the next design upload or theme switch may bring the theme's
+  version back (the UI says so).
   - *Uploads*: several files at once (or dropped on the box). Images go
     through `ImageProcessor` (resized, re-encoded to WebP). Other files go
     through `FileUpload`: an allow-list of extensions (video: mp4, webm, ogv,
