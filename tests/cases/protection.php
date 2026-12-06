@@ -163,7 +163,7 @@ test('protection: the login asks for the built-in check after a few failures, an
     check($guest4->handle(login_req(['user' => 'kliens', 'password' => 'kliens-jelszo-12'], '198.51.100.52'))->status === 303, 'off: never asked');
 });
 
-test('protection: the account owner is emailed once when logins to their account pause; limits are configurable', function () {
+test('protection: the account owner is emailed once when their account is being guessed; limits are configurable', function () {
     [, , $app] = admin_setup();
     (new Users($app->varDir . '/users.json'))->setEmail('kliens', 'kliens@pelda.hu');
     $app = protection_settings($app, ['login' => ['captcha' => 'off', 'account_limit' => 5, 'ip_limit' => 100]]);
@@ -173,10 +173,12 @@ test('protection: the account owner is emailed once when logins to their account
     }
     check(count($mailer->sent) === 1 && $mailer->sent[0]->to === ['kliens@pelda.hu'], 'one email, to the owner: ' . count($mailer->sent));
     contains($mailer->sent[0]->text, 'There were 5 failed attempts to log in to your account kliens');
-    contains($mailer->sent[0]->subject, 'paused');
-    check($guest->handle(login_req(['user' => 'kliens', 'password' => 'kliens-jelszo-12'], '198.51.100.99'))->status === 429, 'paused after 5');
+    contains($mailer->sent[0]->text, 'every login to it asks for an extra security check');
+    contains($mailer->sent[0]->subject, 'Someone is trying to log in to your account');
+    $r = $guest->handle(login_req(['user' => 'kliens', 'password' => 'kliens-jelszo-12'], '198.51.100.99'));
+    check($r->status === 422 && pow_from_page($r->body) !== null, 'after 5 it asks for the check, not a pause: ' . $r->status);
     $db = new Database($app->databaseFile());
-    check((int) $db->run("SELECT COUNT(*) FROM audit_log WHERE action = 'login-paused' AND actor = 'kliens'")->fetchColumn() === 1, 'the pause is in the audit log');
+    check((int) $db->run("SELECT COUNT(*) FROM audit_log WHERE action = 'login-guarded' AND actor = 'kliens'")->fetchColumn() === 1, 'it is in the audit log');
 
     $app = protection_settings($app, ['login' => ['captcha' => 'off', 'account_limit' => 5, 'notify' => false]]);
     [$guest, $mailer] = protection_admin($app);
@@ -187,12 +189,106 @@ test('protection: the account owner is emailed once when logins to their account
     check($mailer->sent === [], 'no email when turned off');
 });
 
+/** The known-browser cookie a response sets, as a Cookie request header, or ''. */
+function kb_cookie(Lou\Http\Response $r): string
+{
+    return preg_match('/^(__Host-kb=[^;]+)/', $r->headers['Set-Cookie'] ?? '', $m) ? $m[1] : '';
+}
+
+test('protection: strangers\' failed guesses never pause an account; only the guessing address pauses', function () {
+    [, , $app] = admin_setup();
+    [$guest] = protection_admin($app);
+    // one address guessing: it pauses itself, even with the right password, and only itself
+    for ($i = 0; $i < 10; $i++) {
+        $guest->handle(login_req(['user' => 'bence', 'password' => 'wrong'], '203.0.113.66'));
+    }
+    check($guest->handle(login_req(['user' => 'bence', 'password' => 'correct horse battery'], '203.0.113.66'))->status === 429, 'the guessing address is paused');
+    check($guest->handle(login_req(['user' => 'kliens', 'password' => 'kliens-jelszo-12'], '203.0.113.66'))->status === 429, 'for every account');
+    [$owner] = protection_admin($app);
+    $page = $owner->handle(admin_req('GET', 'login', [], HTML));
+    $r = $owner->handle(login_req(['user' => 'bence', 'password' => 'correct horse battery'], '198.51.100.20'));
+    check($r->status === 422, 'the owner, elsewhere, is asked for the check (the account saw 10 failures), not paused: ' . $r->status);
+    $r = $owner->handle(login_req(['user' => 'bence', 'password' => 'correct horse battery', 'pow' => pow_solve(pow_from_page($r->body))], '198.51.100.20'));
+    check($r->status === 303, 'and gets in with it');
+
+    // many addresses guessing one account (more than the account limit): still never a pause for the account
+    for ($i = 0; $i < 40; $i++) {
+        $guest->handle(login_req(['user' => 'kliens', 'password' => 'wrong'], '192.0.2.' . $i));
+    }
+    $r = $owner->handle(login_req(['user' => 'kliens', 'password' => 'kliens-jelszo-12'], '198.51.100.21'));
+    check($r->status === 422 && pow_from_page($r->body) !== null, 'asks for the check: ' . $r->status);
+    $r = $owner->handle(login_req(['user' => 'kliens', 'password' => 'kliens-jelszo-12', 'pow' => pow_solve(pow_from_page($r->body))], '198.51.100.21'));
+    check($r->status === 303, 'the owner gets in');
+    check(pow_from_page($owner->handle(admin_req('GET', 'forgot', [], HTML))->body) === null, 'a fresh address\'s forgot password form is not affected');
+});
+
+test('protection: a browser that logged in before skips the pause and the check, until it guesses wrong itself', function () {
+    [, , $app] = admin_setup();
+    [$a] = protection_admin($app);
+    $r = $a->handle(login_req(['user' => 'bence', 'password' => 'correct horse battery'], '203.0.113.5'));
+    $cookie = kb_cookie($r);
+    check($r->status === 303 && $cookie !== '', 'a login sets the known-browser cookie');
+    contains($r->headers['Set-Cookie'], 'HttpOnly; SameSite=Lax; Secure');
+    contains($r->headers['Set-Cookie'], 'Path=/');
+
+    // someone behind the same address guesses the account (and others) until the address pauses
+    [$attacker] = protection_admin($app);
+    for ($i = 0; $i < 12; $i++) {
+        $attacker->handle(login_req(['user' => 'bence', 'password' => 'wrong'], '203.0.113.5'));
+    }
+    for ($i = 0; $i < 25; $i++) {
+        $attacker->handle(login_req(['user' => 'bence', 'password' => 'wrong'], '192.0.2.' . $i));
+    }
+    $known = fn (array $post): Lou\Http\Response => protection_admin($app)[0]->handle(login_req($post, '203.0.113.5', ['accept' => 'text/html', 'cookie' => "other=1; $cookie"]));
+    check(pow_from_page(protection_admin($app)[0]->handle(new Request('GET', ['r' => 'login'], [], ['accept' => 'text/html', 'host' => 'example.com', 'cookie' => $cookie], '203.0.113.5', 0, [], https: true))->body) === null,
+        'the known browser sees no puzzle');
+    $r = $known(['user' => 'bence', 'password' => 'correct horse battery']);
+    check($r->status === 303, 'the known browser gets straight in: ' . $r->status);
+    check(kb_cookie($r) !== '' && explode('.', kb_cookie($r))[1] === explode('.', $cookie)[1], 'and keeps its device id');
+    check($attacker->handle(login_req(['user' => 'bence', 'password' => 'correct horse battery'], '203.0.113.5'))->status === 429, 'without the cookie that address is paused');
+    check($known(['user' => 'kliens', 'password' => 'kliens-jelszo-12'])->status === 429, 'the cookie is only good for its own account');
+    $parts = explode('.', substr($cookie, strlen('__Host-kb=')));
+    $forged = '__Host-kb=' . base64_encode('kliens') . ".{$parts[1]}.{$parts[2]}.{$parts[3]}";
+    check(protection_admin($app)[0]->handle(login_req(['user' => 'kliens', 'password' => 'kliens-jelszo-12'], '203.0.113.5', ['accept' => 'text/html', 'cookie' => $forged]))->status === 429, 'a changed cookie is worthless');
+    $plain = protection_admin($app)[0]->handle(new Request('POST', ['r' => 'login'], ['user' => 'bence', 'password' => 'correct horse battery'], ['accept' => 'text/html', 'host' => 'example.com', 'cookie' => str_replace('__Host-kb', 'kb', $cookie)], '203.0.113.5', 0, [], https: true));
+    check($plain->status === 429, 'over HTTPS only the __Host- cookie counts');
+
+    // the known browser guessing wrong itself loses the exemption for the hour
+    for ($i = 0; $i < 10; $i++) {
+        $known(['user' => 'bence', 'password' => 'wrong']);
+    }
+    check($known(['user' => 'bence', 'password' => 'correct horse battery'])->status === 429, 'after 10 wrong passwords of its own it is treated like any other browser');
+
+    // a new password (or signing out everywhere) makes old cookies worthless
+    (new Database($app->databaseFile()))->run(AdminApp::UNBLOCK_SQL);
+    check($known(['user' => 'bence', 'password' => 'correct horse battery'])->status === 303, 'unblock lifts the browser\'s own count too');
+    (new Users($app->varDir . '/users.json'))->bumpSessions('bence');
+    for ($i = 0; $i < 10; $i++) {
+        $attacker->handle(login_req(['user' => 'kliens', 'password' => 'wrong'], '203.0.113.5'));
+    }
+    check($known(['user' => 'bence', 'password' => 'correct horse battery'])->status === 429, 'after "sign out everywhere" the old cookie no longer helps');
+});
+
+test('protection: known-browser cookies expire and are bound to the key, the user and the session version', function () {
+    $kb = new Lou\Admin\KnownBrowser('app-key-0123456789abcdef0123456789', 1_000_000);
+    $v = $kb->issue('Bence', 3);
+    $device = $kb->device($v, 'bence', 3);
+    check($device !== null && strlen($device) === 32, 'valid for the same user (any case) and version');
+    check($kb->device($v, 'kliens', 3) === null && $kb->device($v, 'bence', 4) === null, 'not for another user or version');
+    check((new Lou\Admin\KnownBrowser('another-key-0123456789abcdef012345', 1_000_000))->device($v, 'bence', 3) === null, 'not with another key');
+    check((new Lou\Admin\KnownBrowser('app-key-0123456789abcdef0123456789', 1_000_000 + Lou\Admin\KnownBrowser::TTL + 1))->device($v, 'bence', 3) === null, 'expires');
+    check($kb->device($kb->issue('bence', 3, $device), 'bence', 3) === $device, 'a new cookie can keep the device id');
+    foreach (['', 'a.b.c', 'a.b.c.d', str_repeat('x', 40), "$v.extra"] as $bad) {
+        check($kb->device($bad, 'bence', 3) === null, 'rejects ' . $bad);
+    }
+});
+
 test('protection: Security page saves login protection, refuses outside checks without keys, and lifts pauses', function () {
     [, , $app] = admin_setup();
     [$admin] = protection_admin($app, 'bence');
     $page = $admin->handle(admin_req('GET', 'security', [], HTML));
     contains($page->body, 'id="login-protection"');
-    contains($page->body, 'After 10 wrong attempts from one address, or 20 for one account');
+    contains($page->body, 'After 10 wrong attempts from one address, logins from there pause for an hour. After 20 wrong attempts for one account');
     $r = $admin->handle(admin_req('POST', 'security-login', ['captcha' => 'always', 'provider' => 'turnstile', 'after' => '3', 'ip_limit' => '10', 'account_limit' => '20', 'notify' => '1']));
     check($r->status === 422 && str_contains(body($r)['message'], 'Spam protection'), 'Turnstile without keys is refused');
     $r = $admin->handle(admin_req('POST', 'security-login', ['captcha' => 'always', 'provider' => 'builtin', 'after' => '2', 'ip_limit' => '15', 'account_limit' => '30', 'notify' => '0'], HTML));
@@ -205,7 +301,7 @@ test('protection: Security page saves login protection, refuses outside checks w
         $db->run('INSERT INTO rate_limits (key, ts) VALUES (?, ?)', [$key, time()]);
     }
     [$admin] = protection_admin(new App($app->root), 'bence');
-    contains($admin->handle(admin_req('GET', 'security', [], HTML))->body, 'Paused right now: addresses 1, accounts 0.');
+    contains($admin->handle(admin_req('GET', 'security', [], HTML))->body, 'Right now: paused addresses: 1, accounts asking for the check: 0.');
     check($admin->handle(admin_req('POST', 'security-unblock', [], HTML))->status === 303, 'unblocked');
     check((int) $db->run("SELECT COUNT(*) FROM rate_limits WHERE key LIKE 'login|%'")->fetchColumn() === 0, 'pauses gone');
     [$editor] = protection_admin(new App($app->root), 'kliens');

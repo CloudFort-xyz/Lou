@@ -37,7 +37,8 @@ final class Response
         header('Cache-Control: no-store');
         header('X-Content-Type-Options: nosniff');
         foreach ($this->headers as $k => $v) {
-            header("$k: " . str_replace(["\r", "\n"], '', $v));
+            // replace=false for Set-Cookie: it must not replace the session cookie PHP already queued
+            header("$k: " . str_replace(["\r", "\n"], '', $v), strcasecmp($k, 'Set-Cookie') !== 0);
         }
         echo $this->body;
     }
