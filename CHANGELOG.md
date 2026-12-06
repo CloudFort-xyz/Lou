@@ -34,8 +34,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
   an explicit escape character; submission CSV exports now use plain RFC 4180 quoting). The test suite
   fails on any PHP warning or deprecation. The installer and `php lou check` warn, without blocking,
   on a PHP version newer than the ones tested.
-- Image uploads can replace an existing upload in place (same address, same format), for the coming
-  media library.
+- Image uploads can replace an existing upload in place (same address, same format), as the media
+  library does.
 
 ### Fixed
 
