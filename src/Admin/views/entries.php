@@ -75,6 +75,12 @@ $typeNames = [
 <?php endif ?>
 <?php endif ?>
 
+<?php if (!empty($reorder) && count($reorder['entries']) > 1): ?>
+<details class="fold fold-small"><summary><?= $t('Change the order') ?></summary>
+  <?php require __DIR__ . '/_reorder.php' ?>
+</details>
+<?php endif ?>
+
 <details class="fold fold-small"><summary><?= $t('Fields of this collection') ?></summary>
   <p class="muted"><?= $t('What every entry holds. Your assistant can add or change fields; ask it, for example: “Add a field for the salary to the {name} collection.”', ['name' => $label]) ?></p>
   <ul>

@@ -355,6 +355,37 @@ final class EntryTools
     }
 
     /** Creates or changes a collection or taxonomy definition (kind: collection | taxonomy). */
+    /**
+     * Sets the manual order of a collection's entries: ids in the order they should be shown. Each gets "order"
+     * 10, 20, 30… in its shared.json (so later entries can go in between); entries not named keep their number.
+     */
+    public function reorder(array $args): array
+    {
+        $col = $this->collections()->collection(self::str($args, 'collection'))
+            ?? throw new LouException("There is no collection '" . self::str($args, 'collection') . "'");
+        $ids = $args['ids'] ?? null;
+        if (!is_array($ids) || $ids === [] || !array_is_list($ids)) {
+            throw new LouException('ids must be a list of entry ids, first to last');
+        }
+        $root = $this->s->app()->siteDir;
+        $files = [];
+        foreach (array_values(array_unique(array_map('strval', $ids))) as $i => $id) {
+            $dir = "content/entries/{$col->id}/$id";
+            if (!preg_match(Collections::ID_RE, $id) || !is_dir("$root/$dir")) {
+                throw new LouException("There is no entry '$id' in '{$col->id}'");
+            }
+            $shared = is_file("$root/$dir/shared.json") ? Fs::readJson("$root/$dir/shared.json") : [];
+            if (($shared['order'] ?? null) !== ($i + 1) * 10) {
+                $files["$dir/shared.json"] = ['order' => ($i + 1) * 10] + $shared;
+            }
+        }
+        if ($files !== []) {
+            $this->writeChecked($files, $this->problems(), $col->id);
+        }
+        return ['ok' => true, 'changed' => count($files), 'next' => ltrim($col->sort, '-') === 'order' ? 'Run build_preview to see the new order.'
+            : "Lists show this order where they sort by \"order\" (the collection sorts by \"{$col->sort}\"; a list page can set \"list\": {\"sort\": \"order\"})."];
+    }
+
     public function saveSchema(array $args): array
     {
         $kind = self::str($args, 'kind');

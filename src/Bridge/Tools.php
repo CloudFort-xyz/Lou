@@ -70,6 +70,10 @@ final class Tools
                 'collection' => ['type' => 'string'],
                 'id'         => ['type' => 'string'],
             ], ['collection', 'id']),
+            self::def('reorder_entries', 'Set the manual order of a collection\'s entries in your draft: give every entry id, first to last. Lists sorted by "order" show them that way.', [
+                'collection' => ['type' => 'string'],
+                'ids'        => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Entry ids in the order to show them, e.g. ["packer", "machine-operator"]'],
+            ], ['collection', 'ids']),
             self::def('save_terms', 'Add, rename, translate, nest or delete terms of a taxonomy (categories, tags) in your draft. Deleted terms are taken off every entry.', [
                 'taxonomy' => ['type' => 'string'],
                 'terms'    => ['type' => 'object', 'description' => 'Term id => {"<lang>": {"name": "…", "slug"?: "…", "description"?: "…"}, "parent"?: "<term id>", "fields"?: {…}}, e.g. {"company": {"en": {"name": "Company"}, "hu": {"name": "Cég"}}}'],
@@ -244,6 +248,7 @@ final class Tools
             'get_entry'         => (new EntryTools($staging))->get($args),
             'save_entry'        => (new EntryTools($staging))->save($args),
             'delete_entry'      => (new EntryTools($staging))->delete($args),
+            'reorder_entries'   => (new EntryTools($staging))->reorder($args),
             'save_terms'        => (new EntryTools($staging))->saveTerms($args),
             'save_schema'       => (new EntryTools($staging))->saveSchema($args),
             default             => throw new LouException("Unknown tool '$name'"),
@@ -471,8 +476,10 @@ final class Tools
           for its rows, "min", "max"), group (one object with its own "fields", e.g. hero: {title, image}). "translate": false = the same in every language (date, price, photo): kept once in shared.json.
           A string is a shortcut: "body": "rich".
         Entries: content/entries/<collection>/<id>/<lang>.json ({slug, title, description, fields, seo_title?, noindex?}) and
-        shared.json ({fields, terms, order}). Use list_entries, get_entry, save_entry (merges what you send) and delete_entry.
-        The base page lists them: give it "list": {"collection": "news", "per_page": 10} and its template uses $v->entries() and
+        shared.json ({fields, terms, order}). Use list_entries, get_entry, save_entry (merges what you send), delete_entry and
+        reorder_entries (manual order: all ids first to last; entries without an order go last).
+        The base page lists them: give it "list": {"collection": "news", "per_page": 10, "sort"?: "-date" | "title" | "order"}
+        (editors can change the sort in the page editor) and its template uses $v->entries() and
         $v->pagination(); pages 2+ are built at /<base>/page/2/ (word from the string pagination.path).
         Taxonomies, taxonomies/<id>.json: label, base (page id) + path (text or per language): each term with entries gets a
         page at /<base>/<path>/<term slug>/ rendered with templates/term-<id>.php or term.php ($v->term(), $v->entries());

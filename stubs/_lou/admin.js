@@ -143,6 +143,45 @@
     list.appendChild(add);
   });
 
+  // Manual order of entries (views/_reorder.php): drag an item, or use its ↑/↓ buttons. The hidden ids are posted in
+  // page order, so moving an item changes the saved order. Without JavaScript the list just shows the current order.
+  document.querySelectorAll('[data-reorder]').forEach(function (list) {
+    var dragged = null;
+    list.querySelectorAll(':scope > li').forEach(function (li) {
+      var box = document.createElement('span');
+      box.className = 'row-tools';
+      [['↑', t('Move up'), -1], ['↓', t('Move down'), 1]].forEach(function (b) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-small';
+        btn.textContent = b[0];
+        btn.setAttribute('aria-label', b[1]);
+        btn.title = b[1];
+        btn.addEventListener('click', function () {
+          var other = b[2] < 0 ? li.previousElementSibling : li.nextElementSibling;
+          if (!other) return;
+          b[2] < 0 ? list.insertBefore(li, other) : list.insertBefore(other, li);
+          btn.focus();
+        });
+        box.appendChild(btn);
+      });
+      li.appendChild(box);
+      li.addEventListener('dragstart', function (e) {
+        dragged = li;
+        li.classList.add('is-dragged');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', '');
+      });
+      li.addEventListener('dragend', function () { li.classList.remove('is-dragged'); dragged = null; });
+      li.addEventListener('dragover', function (e) {
+        if (!dragged || dragged === li) return;
+        e.preventDefault();
+        var r = li.getBoundingClientRect();
+        list.insertBefore(dragged, e.clientY > r.top + r.height / 2 ? li.nextElementSibling : li);
+      });
+    });
+  });
+
   // Profile: show a colour theme as soon as it is picked. It is kept only when the form is saved.
   document.querySelectorAll('input[name=accent]').forEach(function (r) {
     r.addEventListener('change', function () {

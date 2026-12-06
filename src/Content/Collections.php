@@ -285,7 +285,7 @@ final class Collections
         $key = ltrim($spec, '-');
         $value = static fn (Entry $e): mixed => match ($key) {
             'title' => mb_strtolower($e->title),
-            'order' => (float) ($e->data['order'] ?? 0),
+            'order' => is_numeric($e->data['order'] ?? null) ? (float) $e->data['order'] : null, // new entries go last
             default => $e->fields[$key] ?? null,
         };
         usort($list, static function (Entry $a, Entry $b) use ($value, $desc): int {

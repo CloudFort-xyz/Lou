@@ -535,3 +535,8 @@ fieldset.form-protection p{margin:0}
 .danger-zone{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line)}
 .terms-table input[type=text]{width:100%}
 .terms-table td{vertical-align:top}
+.reorder-list{list-style:decimal;margin:.4rem 0 .6rem;padding-left:1.6rem;display:grid;gap:.3rem}
+.reorder-list li{display:flex;align-items:center;gap:.5rem;padding:.3rem .5rem;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);cursor:grab}
+.reorder-list li.is-dragged{opacity:.5}
+.reorder-list .reorder-title{flex:1}
+.reorder-list .row-tools{margin:0}
