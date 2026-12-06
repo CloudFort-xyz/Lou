@@ -11,6 +11,7 @@ $typeNames = [
     'date' => $t->plain('Date'), 'datetime' => $t->plain('Date and time'), 'boolean' => $t->plain('Yes or no'), 'select' => $t->plain('Choice'),
     'image' => $t->plain('Image'), 'gallery' => $t->plain('Images'), 'link' => $t->plain('Link'), 'url' => $t->plain('Web address'),
     'email' => $t->plain('Email address'), 'entry' => $t->plain('Link to an entry'), 'list' => $t->plain('Repeating rows'), 'group' => $t->plain('Group of fields'),
+    'video' => $t->plain('Video'), 'file' => $t->plain('File to download'), 'oembed' => $t->plain('Embedded video or audio'), 'html' => $t->plain('HTML'),
 ];
 ?>
 <div class="page-head">

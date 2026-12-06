@@ -180,6 +180,8 @@ final class ChangeList
             str_starts_with($path, 'assets/js/')          => self::say($tr, 'Script: {file}', ['file' => $file]),
             (bool) preg_match('#^assets/fonts?/#', $path) => self::say($tr, 'Font: {file}', ['file' => $file]),
             (bool) preg_match('/\.(png|jpe?g|gif|webp|avif|svg|ico)$/i', $path) => self::say($tr, 'Image: {file}', ['file' => $file]),
+            (bool) preg_match('/\.(mp4|webm|ogv|mov)$/i', $path) => self::say($tr, 'Video: {file}', ['file' => $file]),
+            str_starts_with($path, 'assets/uploads/')     => self::say($tr, 'File: {file}', ['file' => $file]),
             default                                       => $path,
         };
     }

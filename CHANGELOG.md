@@ -3,6 +3,26 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### New
+
+- **Video, file, embed and HTML fields.** Four new custom field types: `video` (a self-hosted mp4 or
+  webm with a cover image, played by the browser's own player), `file` (a PDF, office file, CSV, zip or
+  audio file to download; `accept` limits the types), `oembed` (a YouTube, Vimeo, Spotify or SoundCloud
+  address) and `html` (markup with a wider allow-list than rich text). Templates get `$v->video()`,
+  `$v->file()`, `$v->fileType()`, `$v->fileSize()`, `$v->embed()` and `$v->markup()`. Embeds load
+  nothing from the provider until the visitor clicks: the page shows the title and a self-hosted
+  thumbnail, both fetched at build time and cached, and the live CSP allows only the players the site
+  uses. The entry and page field forms upload videos and files, and assistants get `upload_site_file`.
+  Uploads are checked against an allow-list and by their content, so markup, SVG and scripts are never
+  accepted. See SPEC 4.1 and 5.
+
+### Changed
+
+- Image uploads can replace an existing upload in place (same address, same format), for the coming
+  media library.
+
 ## 0.6.0
 
 ### New

@@ -17,8 +17,12 @@ use Lou\LouException;
  */
 final class EntryForm
 {
-    /** @param \Closure(array): ?array $upload turns one $_FILES item into an image value ({src, width, height}), or null without a file */
-    public function __construct(private readonly array $files, private readonly \Closure $upload)
+    /**
+     * @param \Closure(array): ?array $upload turns one $_FILES item into an image value ({src, width, height}), or null without a file
+     * @param (\Closure(array, string, ?array): ?array)|null $uploadFile the same for videos and downloads: ($file, 'video'|'file',
+     *        accepted types or null) → {src, size, type} (FileUpload::process)
+     */
+    public function __construct(private readonly array $files, private readonly \Closure $upload, private readonly ?\Closure $uploadFile = null)
     {
     }
 
@@ -45,6 +49,7 @@ final class EntryForm
             case 'email':
             case 'textarea':
             case 'rich':
+            case 'html':
             case 'date':
                 $v = is_string($raw) ? trim($raw) : '';
                 return $v === '' ? null : $v;
@@ -77,6 +82,41 @@ final class EntryForm
                 return $link === null ? null : $link + ($label !== '' ? ['label' => $label] : []);
             case 'image':
                 return $this->image(is_array($raw) ? $raw : [], $this->file($path));
+            case 'oembed':
+                $raw = is_array($raw) ? $raw : ['url' => $raw];
+                $url = trim((string) ($raw['url'] ?? ''));
+                $title = trim((string) ($raw['title'] ?? ''));
+                return $url === '' ? null : ['url' => $url] + ($title !== '' ? ['title' => $title] : []);
+            case 'video':
+                $raw = is_array($raw) ? $raw : [];
+                if (!empty($raw['remove'])) {
+                    return null;
+                }
+                $up = $this->uploadKind($path, 'video', null);
+                $src = $up['src'] ?? trim((string) ($raw['src'] ?? ''));
+                if ($src === '') {
+                    return null;
+                }
+                $out = ['src' => $src];
+                $poster = $this->image(is_array($raw['poster'] ?? null) ? $raw['poster'] + ['alt' => ''] : [], $this->file("$path.poster"));
+                if ($poster !== null) {
+                    unset($poster['alt']);
+                    $out['poster'] = $poster;
+                }
+                return $out;
+            case 'file':
+                $raw = is_array($raw) ? $raw : [];
+                if (!empty($raw['remove'])) {
+                    return null;
+                }
+                $up = $this->uploadKind($path, 'file', isset($def['accept']) ? array_map('strval', $def['accept']) : null);
+                $src = $up['src'] ?? trim((string) ($raw['src'] ?? ''));
+                if ($src === '') {
+                    return null;
+                }
+                $label = trim((string) ($raw['label'] ?? ''));
+                $size = $up['size'] ?? (ctype_digit((string) ($raw['size'] ?? '')) ? (int) $raw['size'] : null);
+                return ['src' => $src] + ($label !== '' ? ['label' => $label] : []) + ($size !== null ? ['size' => $size] : []);
             case 'gallery':
                 $out = [];
                 foreach (is_array($raw) ? $raw : [] as $item) {
@@ -130,6 +170,19 @@ final class EntryForm
             }
         }
         return $out;
+    }
+
+    /** @return array{src: string, size: int, type: string}|null the stored video or download, null without an upload */
+    private function uploadKind(string $path, string $kind, ?array $accept): ?array
+    {
+        $file = $this->file($path);
+        if ($file === null) {
+            return null;
+        }
+        if ($this->uploadFile === null) {
+            throw new LouException("'$path': files can't be uploaded here");
+        }
+        return ($this->uploadFile)($file, $kind, $accept);
     }
 
     /** The upload for a path, if one was chosen. */

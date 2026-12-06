@@ -87,6 +87,56 @@ return static function (array $def, string $field, mixed $value, string $name, s
                 $out .= '<label class="check"><input type="checkbox" name="' . $e($name) . '[remove]" value="1"> ' . $t('Remove the image') . '</label>';
             }
             return $out . '</fieldset>';
+        case 'html':
+            return '<label>' . $label . $shared . $helpHtml . '<textarea name="' . $e($name) . '" rows="12" class="snippet-input" spellcheck="false" autocapitalize="off"' . $req . '>' . $e($str) . '</textarea>'
+                . '<small class="muted">' . $t('HTML. Scripts, styles, frames and forms are removed when saved.') . '</small></label>';
+        case 'oembed':
+            $v = is_array($value) ? $value : ['url' => $str];
+            return '<fieldset class="embed-field"><legend>' . $label . $shared . '</legend>' . $helpHtml
+                . '<label>' . $t('Address of the video or track') . '<input name="' . $e($name) . '[url]" value="' . $e((string) ($v['url'] ?? '')) . '" inputmode="url" placeholder="https://www.youtube.com/watch?v=…"' . $req . '></label>'
+                . '<small class="muted">' . $t('YouTube, Vimeo, Spotify or SoundCloud. The player loads only when a visitor clicks it.') . '</small>'
+                . '<label>' . $t('Title (optional, the provider\'s title otherwise)') . '<input name="' . $e($name) . '[title]" value="' . $e((string) ($v['title'] ?? '')) . '" maxlength="300"></label></fieldset>';
+        case 'video':
+            $v = is_array($value) ? $value : [];
+            $src = (string) ($v['src'] ?? '');
+            $poster = is_array($v['poster'] ?? null) ? $v['poster'] : [];
+            $out = '<fieldset class="video-field"><legend>' . $label . $shared . '</legend>' . $helpHtml;
+            if ($src !== '') {
+                $out .= '<p><a href="' . $e($thumb($src)) . '" target="_blank" rel="noopener">' . $e(basename($src)) . '</a></p>'
+                    . '<input type="hidden" name="' . $e($name) . '[src]" value="' . $e($src) . '">';
+            }
+            $out .= '<label>' . ($src !== '' ? $t('Replace with') : $t('Upload a video')) . ' <input type="file" name="' . $e($file) . '" accept="video/mp4,video/webm,video/ogg,video/quicktime"></label>'
+                . '<small class="muted">' . $t('MP4 plays everywhere. The file is used as it is, so keep it small.') . '</small>';
+            if (!empty($poster['src'])) {
+                $out .= '<img class="thumb" src="' . $e($thumb((string) $poster['src'])) . '" alt="">'
+                    . '<input type="hidden" name="' . $e($name) . '[poster][src]" value="' . $e((string) $poster['src']) . '">';
+                foreach (['width', 'height'] as $k) {
+                    $out .= isset($poster[$k]) ? '<input type="hidden" name="' . $e($name) . '[poster][' . $k . ']" value="' . (int) $poster[$k] . '">' : '';
+                }
+            }
+            $out .= '<label>' . $t('Cover image (shown before it plays)') . ' <input type="file" name="' . $e($file . '__poster') . '" accept="image/jpeg,image/png,image/webp,image/gif"></label>';
+            if ($src !== '') {
+                $out .= '<label class="check"><input type="checkbox" name="' . $e($name) . '[remove]" value="1"> ' . $t('Remove the video') . '</label>';
+            }
+            return $out . '</fieldset>';
+        case 'file':
+            $v = is_array($value) ? $value : [];
+            $src = (string) ($v['src'] ?? '');
+            $types = isset($def['accept']) ? array_map('strval', $def['accept']) : Fields::FILE_TYPES;
+            $out = '<fieldset class="file-field"><legend>' . $label . $shared . '</legend>' . $helpHtml;
+            if ($src !== '') {
+                $out .= '<p><a href="' . $e($thumb($src)) . '" target="_blank" rel="noopener">' . $e(basename($src)) . '</a>'
+                    . (isset($v['size']) ? ' <small class="muted">' . $e(number_format((int) $v['size'] / 1048576, 1)) . ' MB</small>' : '') . '</p>'
+                    . '<input type="hidden" name="' . $e($name) . '[src]" value="' . $e($src) . '">'
+                    . (isset($v['size']) ? '<input type="hidden" name="' . $e($name) . '[size]" value="' . (int) $v['size'] . '">' : '');
+            }
+            $out .= '<label>' . ($src !== '' ? $t('Replace with') : $t('Upload a file')) . ' <input type="file" name="' . $e($file) . '" accept="' . $e(implode(',', array_map(fn ($x) => ".$x", $types))) . '"></label>'
+                . '<small class="muted">' . $t('Allowed: {types}', ['types' => implode(', ', $types)]) . '</small>'
+                . '<label>' . $t('Link text (the file name otherwise)') . ' <input name="' . $e($name) . '[label]" maxlength="200" value="' . $e((string) ($v['label'] ?? '')) . '"></label>';
+            if ($src !== '') {
+                $out .= '<label class="check"><input type="checkbox" name="' . $e($name) . '[remove]" value="1"> ' . $t('Remove the file') . '</label>';
+            }
+            return $out . '</fieldset>';
         case 'gallery':
             $out = '<fieldset class="gallery-field"><legend>' . $label . $shared . '</legend>' . $helpHtml . '<div class="gallery">';
             foreach (is_array($value) ? array_values($value) : [] as $i => $img) {

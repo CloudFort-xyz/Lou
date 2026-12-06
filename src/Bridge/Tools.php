@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Lou\Bridge;
 
+use Lou\Admin\FileUpload;
 use Lou\Admin\ImageProcessor;
 use Lou\Admin\Previews;
 use Lou\App;
+use Lou\Content\Fields;
 use Lou\Content\Site;
 use Lou\Content\Workspace;
 use Lou\Db\Database;
@@ -37,6 +39,7 @@ final class Tools
             self::def('read_site_file', 'Read a text file of the site as you see it (your draft).', ['path' => $path], ['path']),
             self::def('write_site_file', 'Create or replace a text file in your draft. PHP is checked against the template rules; JSON must be valid. code.json (custom code) is read-only.', ['path' => $path, 'content' => ['type' => 'string', 'description' => 'Full new file content (UTF-8)']], ['path', 'content']),
             self::def('delete_site_file', 'Delete a file from your draft (e.g. a page language file or an unused template).', ['path' => $path], ['path']),
+            self::def('upload_site_file', 'Add a video or a download (PDF, office file, CSV, zip, audio) to your draft, as it is (not converted). Returns the src to use in a video or file field. Use upload_site_image for images.', ['filename' => ['type' => 'string', 'description' => 'Its name with the extension, e.g. price-list.pdf or intro.mp4'], 'data_base64' => ['type' => 'string', 'description' => 'The file, base64-encoded']], ['filename', 'data_base64']),
             self::def('upload_site_image', 'Add an image to your draft (it is re-encoded to WebP and resized). Returns the src to use in content JSON.', ['filename' => ['type' => 'string'], 'data_base64' => ['type' => 'string', 'description' => 'JPEG, PNG, GIF or WebP, base64-encoded']], ['filename', 'data_base64']),
             self::def('build_preview', 'Build your draft into a private preview. Returns the preview URL, build warnings, search engine suggestions (seo), and the URLs that will redirect once published. Fix any errors it reports.', []),
             self::def('get_changes', 'Show the changes in your draft: changed files with diffs, validation problems and conflicts with staging.', []),
@@ -237,6 +240,7 @@ final class Tools
             'write_site_file'        => $this->write($staging, $str('path'), $str('content')),
             'delete_site_file'       => $this->delete($staging, $str('path')),
             'upload_site_image'      => $this->upload($staging, $str('filename'), $str('data_base64')),
+            'upload_site_file'       => $this->uploadFile($staging, $str('filename'), $str('data_base64')),
             'build_preview'     => $this->preview($staging),
             'get_changes'       => $this->changes($staging),
             'submit_for_review' => $this->submit($staging, $str('summary')),
@@ -304,6 +308,28 @@ final class Tools
             @unlink($tmp);
         }
         return $img + ['note' => 'Use {"src": "' . $img['src'] . '", "alt": "…", "width": ' . $img['width'] . ', "height": ' . $img['height'] . '} in an image field.'];
+    }
+
+    private function uploadFile(Workspace $s, string $filename, string $b64): array
+    {
+        $bytes = base64_decode($b64, true);
+        if ($bytes === false) {
+            throw new LouException('data_base64 is not valid base64');
+        }
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $kind = in_array($ext, Fields::VIDEO_TYPES, true) ? 'video' : 'file';
+        $s->open();
+        $tmp = $this->app->varDir . '/.upload-' . bin2hex(random_bytes(4));
+        Fs::write($tmp, $bytes);
+        try {
+            $file = (new FileUpload())->process($tmp, $filename, $s->siteDir(), $kind);
+            $s->touch();
+        } finally {
+            @unlink($tmp);
+        }
+        return $file + ['note' => $kind === 'video'
+            ? 'Use {"src": "' . $file['src'] . '"} in a video field (add "poster": {"src": …} with an image from upload_site_image).'
+            : 'Use {"src": "' . $file['src'] . '", "label": "…", "size": ' . $file['size'] . '} in a file field.'];
     }
 
     private function preview(Workspace $s): array
@@ -473,7 +499,11 @@ final class Tools
           fields: name => {"type", "label"?, "help"?, "required"?, "translate"?, …}. Types: text, textarea, rich, number (min, max,
           step), date (2026-12-31), datetime, boolean, select ("options": ["a", "b"] or {"a": {"en": "A"}}, "multiple"), image
           ({src, alt}), gallery, link ({page} or {href} + label), url, email, entry ("collection": id, "multiple"), list ("fields"
-          for its rows, "min", "max"), group (one object with its own "fields", e.g. hero: {title, image}). "translate": false = the same in every language (date, price, photo): kept once in shared.json.
+          for its rows, "min", "max"), group (one object with its own "fields", e.g. hero: {title, image}), video ({src: an mp4/webm/ogv/mov
+          under /assets/, poster?: {src}}), file ({src: a pdf, office file, csv, zip or audio file under /assets/, label?}; "accept":
+          ["pdf"] limits the types), oembed ({url: a YouTube, Vimeo, Spotify or SoundCloud address, title?}, or just the address;
+          "providers": ["youtube", "vimeo"] limits them), html (markup with a wider allow-list than rich: div, section, figure, tables,
+          picture, video, class/id/aria-*/data-*; scripts, styles, iframes, forms and event handlers are removed). "translate": false = the same in every language (date, price, photo): kept once in shared.json.
           A string is a shortcut: "body": "rich".
         Entries: content/entries/<collection>/<id>/<lang>.json ({slug, title, description, fields, seo_title?, noindex?}) and
         shared.json ({fields, terms, order}). Use list_entries, get_entry, save_entry (merges what you send), delete_entry and
@@ -493,7 +523,9 @@ final class Tools
         ## Template helper $v (output is escaped unless noted)
         $v->layout('layout'), $v->content(), $v->partial('name', [vars])
         $v->text('hero.title'), $v->html('body') (sanitised rich text), $v->field('features', []) (raw value for loops), $v->has('x')
-        $v->image('hero.image', class: 'x', lazy: true), $v->editable('path', 'text'|'html') (marks inline-editable elements)
+        $v->image('hero.image', class: 'x', lazy: true), $v->video('clip'), $v->file('price_list', text: 'Download') with $v->fileType()
+        and $v->fileSize() ("PDF", "1.4 MB"), $v->embed('trailer') (click-to-load player: nothing loads from the provider until
+        clicked; style .embed, .embed-link, .embed-play, .embed-frame), $v->markup('snippet') (an html field), $v->editable('path', 'text'|'html') (marks inline-editable elements)
         $v->url('page-id'), $v->asset('path'), $v->t('key', ['name' => 'value']), $v->global('company')
         $v->editableGlobal('footer') (marks the element that shows a site text, so editors can click it), $v->globalImage('logo', class: 'x')
         (<img> of a shared image, editable in the editor), $v->hasGlobal('logo'). Mark header and footer texts and images this way.

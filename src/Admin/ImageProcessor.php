@@ -28,9 +28,43 @@ final class ImageProcessor
      * @param string $tmpFile  the uploaded file
      * @param string $origName the client's file name (only used for the slug)
      * @param string $siteDir  site/ directory; files go to site/assets/uploads/YYYY/
+     * @param string|null $replacePath an existing upload (/assets/uploads/…) to overwrite in place: the new image is
+     *                                 saved in that file's format, so its address stays the same
      * @return array{src: string, width: int, height: int}
      */
-    public function process(string $tmpFile, string $origName, string $siteDir): array
+    public function process(string $tmpFile, string $origName, string $siteDir, ?string $replacePath = null): array
+    {
+        if ($replacePath !== null) {
+            $ext = strtolower(pathinfo($replacePath, PATHINFO_EXTENSION));
+            if (!FileUpload::replaceable($replacePath) || !in_array($ext, ['webp', 'png', 'jpg', 'jpeg', 'gif'], true)) {
+                throw new LouException('Only uploaded images (under /assets/uploads/) can be replaced');
+            }
+            $rel = ltrim($replacePath, '/');
+            [$w, $h] = $this->encode($tmpFile, $siteDir . '/' . $rel, $ext === 'jpeg' ? 'jpg' : $ext);
+            return ['src' => '/' . $rel, 'width' => $w, 'height' => $h];
+        }
+        $info = $this->check($tmpFile);
+        $ext = function_exists('imagewebp') ? 'webp' : ($info[2] === IMAGETYPE_PNG ? 'png' : 'jpg');
+        $rel = 'assets/uploads/' . gmdate('Y') . '/' . Str::slug(pathinfo($origName, PATHINFO_FILENAME), 'image')
+            . '-' . substr(bin2hex(random_bytes(4)), 0, 8) . '.' . $ext;
+        [$w, $h] = $this->encode($tmpFile, $siteDir . '/' . $rel, $ext);
+        return ['src' => '/' . $rel, 'width' => $w, 'height' => $h];
+    }
+
+    /**
+     * Re-encodes an image to $dest (any path, such as a cache file) as WebP when GD can, else PNG or JPEG.
+     * @return array{file: string, width: int, height: int} file: the name written ($destWithoutExt + extension)
+     */
+    public function processTo(string $tmpFile, string $destWithoutExt): array
+    {
+        $info = $this->check($tmpFile);
+        $ext = function_exists('imagewebp') ? 'webp' : ($info[2] === IMAGETYPE_PNG ? 'png' : 'jpg');
+        [$w, $h] = $this->encode($tmpFile, "$destWithoutExt.$ext", $ext);
+        return ['file' => basename("$destWithoutExt.$ext"), 'width' => $w, 'height' => $h];
+    }
+
+    /** @return array<int|string, mixed> getimagesize() of an image that may be processed */
+    private function check(string $tmpFile): array
     {
         if (!is_file($tmpFile) || filesize($tmpFile) === 0) {
             throw new LouException('Upload failed');
@@ -46,6 +80,13 @@ final class ImageProcessor
         if ($w * $h > self::MAX_PIXELS) {
             throw new LouException('Image dimensions are too large');
         }
+        return $info;
+    }
+
+    /** @return array{0: int, 1: int} width and height written */
+    private function encode(string $tmpFile, string $dest, string $ext): array
+    {
+        $info = $this->check($tmpFile);
         $img = match ($info[2]) {
             IMAGETYPE_JPEG => @imagecreatefromjpeg($tmpFile),
             IMAGETYPE_PNG  => @imagecreatefrompng($tmpFile),
@@ -76,21 +117,18 @@ final class ImageProcessor
         $w = imagesx($img);
         $h = imagesy($img);
 
-        $ext = function_exists('imagewebp') ? 'webp' : ($info[2] === IMAGETYPE_PNG ? 'png' : 'jpg');
-        $rel = 'assets/uploads/' . gmdate('Y') . '/' . Str::slug(pathinfo($origName, PATHINFO_FILENAME), 'image')
-            . '-' . substr(bin2hex(random_bytes(4)), 0, 8) . '.' . $ext;
-        $dest = $siteDir . '/' . $rel;
         Fs::ensureDir(dirname($dest));
         $ok = match ($ext) {
-            'webp' => imagewebp($img, $dest, $this->quality),
+            'webp' => function_exists('imagewebp') && imagewebp($img, $dest, $this->quality),
             'png'  => imagepng($img, $dest, 9),
-            'jpg'  => imagejpeg($img, $dest, 85),
+            'gif'  => imagegif($img, $dest),
+            default => imagejpeg($img, $dest, 85),
         };
         imagedestroy($img);
         if (!$ok) {
             throw new LouException('Saving the image failed');
         }
-        return ['src' => '/' . $rel, 'width' => $w, 'height' => $h];
+        return [$w, $h];
     }
 
     private function orient(\GdImage $img, string $file): \GdImage
