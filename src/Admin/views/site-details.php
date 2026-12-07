@@ -67,15 +67,18 @@ $links = array_diff_key($details, $main);
   <h2><?= $t('Images') ?></h2>
   <p class="muted"><?= $t('Logos and other images of the header and footer. A new file replaces the image in every language; the description is for this language.') ?></p>
   <?php foreach ($images as $k => $img): ?>
-  <form method="post" action="<?= $self ?>?r=site-image" enctype="multipart/form-data" class="site-image">
+  <?php $imgUrl = (str_starts_with((string) $img['src'], '/') ? $assets : '') . $img['src'] ?>
+  <form method="post" action="<?= $self ?>?r=site-image" enctype="multipart/form-data" class="site-image" data-image-slot
+    data-current-src="<?= $e($img['src']) ?>" data-current-url="<?= $e($imgUrl) ?>"<?= isset($img['width'], $img['height']) ? ' data-current-w="' . (int) $img['width'] . '" data-current-h="' . (int) $img['height'] . '"' : '' ?>>
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
     <input type="hidden" name="lang" value="<?= $e($lang) ?>">
     <input type="hidden" name="key" value="<?= $e($k) ?>">
-    <img class="thumb" id="site-thumb-<?= $e($k) ?>" src="<?= $e((str_starts_with((string) $img['src'], '/') ? $assets : '') . $img['src']) ?>" alt="">
+    <img class="thumb" id="site-thumb-<?= $e($k) ?>" src="<?= $e($imgUrl) ?>" alt="" data-slot-preview>
     <div class="stack">
       <strong><?= $e($label($k)) ?><?= isset($names[$k]) ? '' : ' <small class="muted"><code>' . $e($k) . '</code></small>' ?></strong>
       <label><?= $t('Replace with') ?> <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
-      <input type="hidden" name="media" id="site-media-<?= $e($k) ?>">
+      <input type="hidden" name="media" id="site-media-<?= $e($k) ?>" data-slot-media>
+      <input type="hidden" name="crop" data-slot-crop>
       <p class="row"><button class="btn" type="button" data-media-pick="image" data-media-target="site-media-<?= $e($k) ?>" data-media-preview="site-thumb-<?= $e($k) ?>" data-media-label="site-picked-<?= $e($k) ?>" hidden><?= $t('Choose from Media') ?></button> <span class="muted" id="site-picked-<?= $e($k) ?>"></span></p>
       <label><?= $t('Description (alt text)') ?> <input name="alt" maxlength="300" value="<?= $e((string) ($img['alt'] ?? '')) ?>"></label>
       <p><button class="btn" type="submit"><?= $t('Save image') ?></button></p>

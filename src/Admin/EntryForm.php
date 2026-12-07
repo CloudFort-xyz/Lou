@@ -18,11 +18,13 @@ use Lou\LouException;
 final class EntryForm
 {
     /**
-     * @param \Closure(array): ?array $upload turns one $_FILES item into an image value ({src, width, height}), or null without a file
+     * @param \Closure(array, ?array): ?array $upload turns one $_FILES item into an image value ({src, width, height}), or null without
+     *        a file; the second argument is the crop sent with it (ImageProcessor::crop()), or null
      * @param (\Closure(array, string, ?array): ?array)|null $uploadFile the same for videos and downloads: ($file, 'video'|'file',
      *        accepted types or null) → {src, size, type} (FileUpload::process)
      * @param (\Closure(string, string): array)|null $media a file picked from the Media library (the field's "media" input, or
-     *        "_media" for a gallery): ($src, 'image'|'video'|'file') → {src, width?, height?, size?}; throws when it doesn't fit
+     *        "_media" for a gallery): ($src, 'image'|'video'|'file', crop or null) → {src, width?, height?, size?}; throws when it
+     *        doesn't fit. A cropped image comes back as a new file.
      */
     public function __construct(private readonly array $files, private readonly \Closure $upload, private readonly ?\Closure $uploadFile = null,
         private readonly ?\Closure $media = null)
@@ -166,7 +168,10 @@ final class EntryForm
         if (!empty($raw['remove'])) {
             return null;
         }
-        $img = $file !== null ? ($this->upload)($file) : $this->picked($raw['media'] ?? null, 'image');
+        // the crop box's rectangle ("crop"): for a new file, a picked one, or the current image (sent as "media" by the crop box)
+        $crop = ImageProcessor::crop(is_string($raw['crop'] ?? null) ? $raw['crop'] : '');
+        $img = $file !== null ? ($this->upload)($file, $crop) : null;
+        $img ??= $this->picked($raw['media'] ?? null, 'image', $crop);
         $src = $img['src'] ?? trim((string) ($raw['src'] ?? ''));
         if ($src === '') {
             return null;
@@ -183,7 +188,8 @@ final class EntryForm
     }
 
     /** A file chosen in the Media picker, or null when none was. */
-    private function picked(mixed $src, string $kind): ?array
+    /** @param array{0: float, 1: float, 2: float, 3: float}|null $crop */
+    private function picked(mixed $src, string $kind, ?array $crop = null): ?array
     {
         $src = is_string($src) ? trim($src) : '';
         if ($src === '') {
@@ -192,7 +198,7 @@ final class EntryForm
         if ($this->media === null) {
             throw new LouException('Files from Media cannot be used here');
         }
-        return ($this->media)($src, $kind);
+        return $crop !== null ? ($this->media)($src, $kind, $crop) : ($this->media)($src, $kind);
     }
 
     /** @return array{src: string, size: int, type: string}|null the stored video or download, null without an upload */

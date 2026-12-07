@@ -498,7 +498,7 @@ final class Tools
           date field; an entry field "author" linking to another collection names the author), and
           fields: name => {"type", "label"?, "help"?, "required"?, "translate"?, …}. Types: text, textarea, rich, number (min, max,
           step), date (2026-12-31), datetime, boolean, select ("options": ["a", "b"] or {"a": {"en": "A"}}, "multiple"), image
-          ({src, alt}), gallery, link ({page} or {href} + label), url, email, entry ("collection": id, "multiple"), list ("fields"
+          ({src, alt}; "ratio": "16:9" = the shape the design shows it at, so editors are offered a crop to it), gallery, link ({page} or {href} + label), url, email, entry ("collection": id, "multiple"), list ("fields"
           for its rows, "min", "max"), group (one object with its own "fields", e.g. hero: {title, image}), video ({src: an mp4/webm/ogv/mov
           under /assets/, poster?: {src}}), file ({src: a pdf, office file, csv, zip or audio file under /assets/, label?}; "accept":
           ["pdf"] limits the types), oembed ({url: a YouTube, Vimeo, Spotify or SoundCloud address, title?}, or just the address;
@@ -523,7 +523,7 @@ final class Tools
         ## Template helper $v (output is escaped unless noted)
         $v->layout('layout'), $v->content(), $v->partial('name', [vars])
         $v->text('hero.title'), $v->html('body') (sanitised rich text), $v->field('features', []) (raw value for loops), $v->has('x')
-        $v->image('hero.image', class: 'x', lazy: true), $v->video('clip'), $v->file('price_list', text: 'Download') with $v->fileType()
+        $v->image('hero.image', class: 'x', lazy: true, ratio: '16:9' = the shape the design shows it at, so editors get a crop to it), $v->video('clip'), $v->file('price_list', text: 'Download') with $v->fileType()
         and $v->fileSize() ("PDF", "1.4 MB"), $v->embed('trailer') (click-to-load player: nothing loads from the provider until
         clicked; style .embed, .embed-link, .embed-play, .embed-frame), $v->markup('snippet') (an html field), $v->editable('path', 'text'|'html') (marks inline-editable elements)
         $v->url('page-id'), $v->asset('path'), $v->t('key', ['name' => 'value']), $v->global('company')

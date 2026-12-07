@@ -10,6 +10,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **Download themes.** Admin → Theme has a Download button for every stored theme and for the theme in
   use (as it is now, server edits included). The zip holds only the design and can be uploaded under
   Theme on this or another Lou site. The web installer explains that such a zip cannot start a new site.
+- **Image hints and cropping.** When you replace an image, the dialog now says what shape the spot on the
+  page shows (for example "wide, 16:9") and what size looks sharp. A picture with a different shape, or one
+  that is too small, gets a plain warning and a **Crop to fit** button that opens a crop box locked to the
+  right shape. The current picture can be cropped too, and Media has a **Crop** section for any image (as a
+  new copy, or in place). Cropping happens on the server with GD, in the same step as the usual resize.
+  Templates can name an image's shape with `$v->image('hero', ratio: '16:9')`, and image fields take
+  `"ratio": "4:3"`.
 
 ### Changed
 
