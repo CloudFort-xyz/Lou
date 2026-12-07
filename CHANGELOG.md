@@ -3,6 +3,18 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## 0.8.2
+
+Internal work, with no change in how Lou behaves.
+
+### Changed
+
+- **Lighter admin pages.** The admin's script is split into a small core file and three parts (fields,
+  media and the editor) that load only on the pages that use them.
+- **Tidier code underneath.** The admin's routes are grouped by area, and the admin, assistants (MCP) and
+  backup restores now share one step for sending changes to Review.
+- **Faster tests.** `php tests/run.php` runs one process per CPU core (76 s down to about 27 s on four cores).
+
 ## 0.8.1
 
 ### Changed
