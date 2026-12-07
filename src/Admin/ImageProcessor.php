@@ -152,14 +152,24 @@ final class ImageProcessor
         $h = imagesy($img);
 
         Fs::ensureDir(dirname($dest));
+        // into a temp file first, which then replaces $dest: a replaced image may be a hard link that a preview,
+        // a build or another draft still shares (Fs::copyFile()), and those must keep the old picture
+        $tmp = dirname($dest) . '/.' . basename($dest) . '.' . bin2hex(random_bytes(4)) . '.tmp';
         $ok = match ($ext) {
-            'webp' => function_exists('imagewebp') && imagewebp($img, $dest, $this->quality),
-            'png'  => imagepng($img, $dest, 9),
-            'gif'  => imagegif($img, $dest),
-            default => imagejpeg($img, $dest, 85),
+            'webp' => function_exists('imagewebp') && imagewebp($img, $tmp, $this->quality),
+            'png'  => imagepng($img, $tmp, 9),
+            'gif'  => imagegif($img, $tmp),
+            default => imagejpeg($img, $tmp, 85),
         };
         unset($img); // frees the image; imagedestroy() is a no-op since PHP 8.0 and deprecated in 8.5
         if (!$ok) {
+            @unlink($tmp);
+            throw new LouException('Saving the image failed');
+        }
+        try {
+            Fs::moveInto($tmp, $dest);
+        } catch (LouException) {
+            @unlink($tmp);
             throw new LouException('Saving the image failed');
         }
         return [$w, $h];

@@ -93,8 +93,9 @@ final class Workspace
             return $this->meta();
         }
         Fs::removeDir($this->dir);
-        Fs::copyDir($this->upstreamDir(), $this->baseDir());
-        Fs::copyDir($this->upstreamDir(), $this->siteDir());
+        // hard links where possible: a draft only costs disk space for the files it changes
+        Fs::copyDir($this->upstreamDir(), $this->baseDir(), true);
+        Fs::copyDir($this->upstreamDir(), $this->siteDir(), true);
         $meta = ['owner' => $this->owner, 'created' => gmdate('c'), 'updated' => gmdate('c'), 'rev' => 0];
         if ($this->kind === 'staging') {
             $meta['submissions'] = [];
@@ -297,8 +298,7 @@ final class Workspace
         $src = $this->upstreamDir() . "/$path";
         foreach ([$this->baseDir(), $this->siteDir()] as $root) {
             if (is_file($src)) {
-                Fs::ensureDir(dirname("$root/$path"));
-                copy($src, "$root/$path");
+                Fs::copyFile($src, "$root/$path", true);
             } elseif (is_file("$root/$path")) {
                 unlink("$root/$path");
                 self::pruneDirs(dirname("$root/$path"), $root);
@@ -333,10 +333,7 @@ final class Workspace
                 $this->mergeRedirects($target);
                 continue;
             }
-            Fs::ensureDir(dirname("$target/$path"));
-            $tmp = "$target/$path.lou-tmp";
-            copy($this->siteDir() . "/$path", $tmp);
-            rename($tmp, "$target/$path");
+            Fs::copyFile($this->siteDir() . "/$path", "$target/$path", true);
         }
         foreach ($c['deleted'] as $path) {
             @unlink("$target/$path");
@@ -416,6 +413,8 @@ final class Workspace
         foreach ($b as $f => $_) {
             if (!isset($a[$f])) {
                 $out['added'][] = $f;
+            } elseif (Fs::sameFile("$from/$f", "$to/$f")) {
+                continue; // hard links of one file (see open()): unchanged, without reading it
             } elseif (filesize("$from/$f") !== filesize("$to/$f") || hash_file('sha256', "$from/$f") !== hash_file('sha256', "$to/$f")) {
                 $out['modified'][] = $f;
             }

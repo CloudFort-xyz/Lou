@@ -13,6 +13,7 @@ use Lou\Content\Site;
 use Lou\Http\CurlHttpClient;
 use Lou\Http\HttpClient;
 use Lou\LouException;
+use Lou\Support\FileHashes;
 use Lou\Support\Fs;
 use Lou\Support\Html;
 use Lou\View;
@@ -119,7 +120,7 @@ final class Builder
             }
 
             if (is_dir($this->app->siteDir . '/assets')) {
-                Fs::copyDir($this->app->siteDir . '/assets', $tmp . '/assets');
+                Fs::copyDir($this->app->siteDir . '/assets', $tmp . '/assets', true);   // hard links where possible
             }
             CustomCss::write($this->app->siteDir, $tmp);
             foreach (CustomCss::warnings(CustomCss::read($this->app->siteDir)) as $note) {
@@ -252,13 +253,16 @@ final class Builder
 
     public static function siteHash(App $app): string
     {
+        // the admin asks on every page (the "not published" note), so file hashes are remembered between requests
+        $hashes = new FileHashes($app->varDir . '/cache/file-hashes.json');
         $h = hash_init('sha256');
         foreach (Fs::files($app->siteDir) as $rel) {
             if ($rel === 'redirects.json') {
                 continue; // rewritten by the build itself
             }
-            hash_update($h, $rel . "\0" . hash_file('sha256', $app->siteDir . '/' . $rel) . "\0");
+            hash_update($h, $rel . "\0" . $hashes->hash($app->siteDir . '/' . $rel) . "\0");
         }
+        $hashes->save();
         return hash_final($h);
     }
 
@@ -376,7 +380,7 @@ final class Builder
         $builds = $this->app->varDir . '/builds';
         Fs::ensureDir($builds);
         if (!@rename($old, "$builds/before-$id")) {
-            Fs::copyDir($old, "$builds/before-$id");
+            Fs::copyDir($old, "$builds/before-$id", true);
             Fs::removeDir($old);
         }
         $all = glob($builds . '/*', GLOB_ONLYDIR) ?: [];

@@ -61,12 +61,10 @@ final class History
         $dir = $this->dir() . "/$id";
         foreach ($files as $path => $kind) {
             if ($kind !== 'added' && is_file($this->app->siteDir . "/$path")) {
-                Fs::ensureDir(dirname("$dir/before/$path"));
-                copy($this->app->siteDir . "/$path", "$dir/before/$path");
+                Fs::copyFile($this->app->siteDir . "/$path", "$dir/before/$path", true);
             }
             if ($kind !== 'deleted' && is_file("$newDir/$path")) {
-                Fs::ensureDir(dirname("$dir/after/$path"));
-                copy("$newDir/$path", "$dir/after/$path");
+                Fs::copyFile("$newDir/$path", "$dir/after/$path", true);
             }
         }
         $subs = array_map(fn ($s) => ['by' => $s['by'], 'summary' => $s['summary'], 'at' => $s['at'],
@@ -146,8 +144,7 @@ final class History
             $src = $this->dir() . "/$id/$side/$path";
             $dst = $draft->siteDir() . "/$path";
             if (is_file($src)) {
-                Fs::ensureDir(dirname($dst));
-                copy($src, $dst);
+                Fs::copyFile($src, $dst, true);
             } elseif (is_file($dst)) {
                 if (in_array($path, ['config.php', 'menu.json'], true)) {
                     continue;

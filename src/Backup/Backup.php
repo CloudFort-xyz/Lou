@@ -350,8 +350,7 @@ final class Backup
         }
         foreach (Fs::files($this->app->siteDir) as $rel) {
             if (!in_array(self::partOf($rel), $parts, true)) {
-                Fs::ensureDir(dirname("$dir/$rel"));
-                copy($this->app->siteDir . "/$rel", "$dir/$rel");
+                Fs::copyFile($this->app->siteDir . "/$rel", "$dir/$rel");
             }
         }
     }

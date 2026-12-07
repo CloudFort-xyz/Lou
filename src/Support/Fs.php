@@ -67,15 +67,76 @@ final class Fs
         self::write($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n");
     }
 
-    /** Recursively copy $from into $to (merging into existing dirs). */
-    public static function copyDir(string $from, string $to): void
+    /**
+     * Recursively copy $from into $to (merging into existing dirs).
+     * $link: hard-link the files instead where the file system allows it (see copyFile()).
+     */
+    public static function copyDir(string $from, string $to, bool $link = false): void
     {
         self::ensureDir($to);
         foreach (self::files($from) as $rel) {
-            self::ensureDir(dirname("$to/$rel"));
-            if (!copy("$from/$rel", "$to/$rel")) {
-                throw new LouException("Cannot copy $from/$rel");
+            self::copyFile("$from/$rel", "$to/$rel", $link);
+        }
+    }
+
+    /**
+     * Copy one file. An existing $to is replaced by a new file (temp file + rename), never overwritten in place,
+     * so when $to was a hard link the other names of that file keep their contents.
+     *
+     * $link: make $to a hard link to $from instead of a copy, when the file system allows it (same disk, link()
+     * not disabled); otherwise copy. Drafts, previews and builds link the files they don't change, so a site with
+     * many large uploads isn't copied for each of them. That is only safe because nothing in Lou writes into an
+     * existing file in place: Fs::write(), this method and the image and upload code all replace the file.
+     */
+    public static function copyFile(string $from, string $to, bool $link = false): void
+    {
+        $dir = dirname($to);
+        self::ensureDir($dir);
+        if (!file_exists($to)) {
+            if (($link && self::link($from, $to)) || @copy($from, $to)) {
+                return;
             }
+            throw new LouException("Cannot copy $from");
+        }
+        if ($link && self::sameFile($from, $to)) {
+            return; // already a link to it (and rename() would do nothing)
+        }
+        $tmp = $dir . '/.' . basename($to) . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (!(($link && self::link($from, $tmp)) || @copy($from, $tmp)) || !self::replace($tmp, $to)) {
+            @unlink($tmp);
+            throw new LouException("Cannot copy $from");
+        }
+    }
+
+    /** A temp file of write()/copyFile() (being written right now, or left by a crash): never part of a tree. */
+    public static function isTemp(string $name): bool
+    {
+        return (bool) preg_match('/^\..+\.[0-9a-f]{8}\.tmp$/', $name);
+    }
+
+    /** Whether two paths are the same file on disk (hard links of each other, or the same path). */
+    public static function sameFile(string $a, string $b): bool
+    {
+        $x = @stat($a);
+        $y = @stat($b);
+        return $x !== false && $y !== false && $x['ino'] !== 0 && $x['ino'] === $y['ino'] && $x['dev'] === $y['dev'];
+    }
+
+    private static function link(string $from, string $to): bool
+    {
+        return function_exists('link') && @link($from, $to);
+    }
+
+    /**
+     * Move a file someone just made (a temp file, an upload) to $to, replacing what is there in one step.
+     */
+    public static function moveInto(string $from, string $to): void
+    {
+        self::ensureDir(dirname($to));
+        if (!self::replace($from, $to)) {
+            // another file system: copy next to $to first, so $to is still replaced in one step
+            self::copyFile($from, $to);
+            @unlink($from);
         }
     }
 
@@ -106,7 +167,7 @@ final class Fs
         $out = [];
         $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
         foreach ($it as $f) {
-            if ($f->isFile()) {
+            if ($f->isFile() && !self::isTemp($f->getFilename())) {
                 $out[] = substr($f->getPathname(), strlen($dir) + 1);
             }
         }

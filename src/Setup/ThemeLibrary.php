@@ -68,8 +68,9 @@ final class ThemeLibrary
         $dir = $this->path($id);
         $bytes = 0;
         foreach (array_keys($hashes) as $rel) {
-            Fs::ensureDir(dirname("$dir/site/$rel"));
-            if (!copy("$siteDir/$rel", "$dir/site/$rel")) {
+            try {
+                Fs::copyFile("$siteDir/$rel", "$dir/site/$rel");
+            } catch (LouException) {
                 throw new LouException("Cannot store $rel in the theme library");
             }
             $bytes += (int) filesize("$dir/site/$rel");
@@ -194,8 +195,7 @@ final class ThemeLibrary
             if (preg_match('#^(templates|assets)/#', $rel) && !self::kept($rel)) {
                 continue;
             }
-            Fs::ensureDir(dirname("$out/$rel"));
-            copy("$live/$rel", "$out/$rel");
+            Fs::copyFile("$live/$rel", "$out/$rel");
         }
         Fs::copyDir($theme, $out);
         return $out;

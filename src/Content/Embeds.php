@@ -188,8 +188,7 @@ final class Embeds
     public function writeThumbs(string $outDir): void
     {
         foreach ($this->thumbs as $name => $file) {
-            Fs::ensureDir("$outDir/assets/embeds");
-            copy($file, "$outDir/assets/embeds/$name");
+            Fs::copyFile($file, "$outDir/assets/embeds/$name");
         }
     }
 

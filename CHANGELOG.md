@@ -5,6 +5,15 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ## Unreleased
 
+### Changed
+
+- **Sites with many uploads stay fast and small.** Drafts, staging, previews, live builds, archived builds
+  and History now share unchanged files as hard links instead of copying them, falling back to copies where
+  the server can't link. Before, every draft held two full copies of the site and every save or build copied
+  all of `assets/` again. With 300 MB of uploads, opening a draft took 0.4 s and 575 MB of disk, a build 1.8 s,
+  and every admin page spent up to 4 s reading every file. Now each takes a few milliseconds and uses no
+  extra disk, and file hashes are remembered between requests (`var/cache/file-hashes.json`).
+
 ### Fixed
 
 - **Files are written in one step.** Lou now writes every file to a temp file next to it and then swaps it

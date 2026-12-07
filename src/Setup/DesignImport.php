@@ -81,8 +81,9 @@ final class DesignImport
                 $out['rejected'][] = "$rel: " . implode('; ', $problems);
                 continue;
             }
-            Fs::ensureDir(dirname("$dir/$rel"));
-            if (!copy("$from/$rel", "$dir/$rel")) {
+            try {
+                Fs::copyFile("$from/$rel", "$dir/$rel");
+            } catch (LouException) {
                 throw new LouException("Cannot write site/$rel to your draft");
             }
             $out['written'][] = $rel;
