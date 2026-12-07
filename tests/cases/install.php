@@ -217,6 +217,36 @@ test('update: swaps in the code from a release zip, keeps site/, var/ and .env.p
     }
 });
 
+test('update: before the repository moves, asks the former address and trusts its downloads; afterwards, either address', function () {
+    $root = install();
+    $zip = release_zip('9.1.0');
+    $former = Updater::FORMER_REPOS[0];
+    check(Updater::REPO === 'Lou-CMS/Lou' && $former === 'CloudFort-xyz/Lou', 'current and former address');
+    $release = fn (string $asset) => ['status' => 200, 'body' => json_encode(['tag_name' => 'v9.1.0', 'assets' => [['name' => 'lou-9.1.0.zip', 'browser_download_url' => $asset]]])];
+
+    // before the move: the new address has no releases yet (404), the former one answers with its own links
+    $oldAsset = "https://github.com/$former/releases/download/v9.1.0/lou-9.1.0.zip";
+    $http = new FakeReleaseHttp([
+        "https://api.github.com/repos/$former/releases/latest" => $release($oldAsset),
+        $oldAsset => ['status' => 200, 'body' => (string) file_get_contents($zip)],
+    ]);
+    $u = new Updater(new App($root), $http, false);
+    $c = $u->check();
+    check($c['url'] === $oldAsset && $http->urls === ['https://api.github.com/repos/' . Updater::REPO . '/releases/latest', "https://api.github.com/repos/$former/releases/latest"], 'asked the new address first, then the former one');
+    check(hash_file('sha256', $u->download()) === hash_file('sha256', $zip), 'downloaded from the former address');
+
+    // an install that names its own repository trusts only that one
+    file_put_contents("$root/site/config.php", "<?php return ['updates' => ['repo' => 'acme/lou-fork']];");
+    $own = new Updater(new App($root), new FakeReleaseHttp(['https://api.github.com/repos/acme/lou-fork/releases/latest' => $release($oldAsset)]), false);
+    check($own->trustedRepos() === ['acme/lou-fork'], 'no former addresses for a configured repository');
+    try {
+        $own->check();
+        check(false, 'a download outside the configured repository is refused');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'no lou-9.1.0.zip');
+    }
+});
+
 test('update: checks GitHub for the latest release only when asked, then downloads that asset', function () {
     $root = install();
     $zip = release_zip('9.1.0');
@@ -763,9 +793,9 @@ test('update: admins get a daily background check (at most once a day, failures 
     check($down->urls === [], 'rendering never waits for GitHub');
     $r = $admin->handle(admin_req('POST', 'update-auto', [], ['headers' => ['accept' => 'application/json']]));
     check($r->status === 200 && json_decode($r->body, true) === ['ok' => true, 'available' => false], $r->body);
-    check(count($down->urls) === 1, 'one request');
+    check(count($down->urls) === 1 + count(Updater::FORMER_REPOS), 'one attempt (each address asked once)');
     $admin->handle(admin_req('POST', 'update-auto', [], ['headers' => ['accept' => 'application/json']]));
-    check(count($down->urls) === 1, 'a failed check is not retried on every page');
+    check(count($down->urls) === 1 + count(Updater::FORMER_REPOS), 'a failed check is not retried on every page');
     check(!str_contains($html(), ' data-update-check'), 'nothing due until tomorrow');
 
     touch($app->varDir . '/update-check.attempt', time() - Updater::AUTO_CHECK_EVERY - 1);

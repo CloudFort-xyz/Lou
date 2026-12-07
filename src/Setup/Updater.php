@@ -23,7 +23,13 @@ use Lou\Support\Fs;
  */
 final class Updater
 {
-    public const REPO = 'CloudFort-xyz/Lou';
+    public const REPO = 'Lou-CMS/Lou';
+    /**
+     * Where the repository lived before. Installs keep trusting release downloads from there and ask there when the
+     * current address doesn't answer yet (before a move is done). After a move GitHub redirects the old API address,
+     * but the release it returns links its zip under the new address, so both have to be trusted.
+     */
+    public const FORMER_REPOS = ['CloudFort-xyz/Lou'];
     /** The rolling GitHub pre-release that holds the latest build of main (.github/workflows/main-build.yml). */
     public const MAIN_TAG = 'latest-main';
     public const CHANNELS = ['stable', 'main'];
@@ -67,6 +73,27 @@ final class Updater
             throw new LouException("updates.repo must look like owner/name, not '$repo'");
         }
         return $repo;
+    }
+
+    /**
+     * The repositories release downloads are accepted from: the configured one, plus the former addresses when the
+     * install uses the default (an explicit updates.repo trusts only itself).
+     * @return list<string>
+     */
+    public function trustedRepos(): array
+    {
+        $repo = $this->repo();
+        return $repo === self::REPO ? [$repo, ...self::FORMER_REPOS] : [$repo];
+    }
+
+    private function trustedUrl(string $url): bool
+    {
+        foreach ($this->trustedRepos() as $repo) {
+            if (str_starts_with($url, "https://github.com/$repo/releases/download/")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Why this install can't update itself from a zip, or null when it can. */
@@ -141,11 +168,16 @@ final class Updater
      */
     public function check(): array
     {
-        $repo = $this->repo();
         $main = $this->channel() === 'main';
-        $res = $this->http->request('GET', "https://api.github.com/repos/$repo/releases/" . ($main ? 'tags/' . self::MAIN_TAG : 'latest'), [
-            'Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28',
-        ]);
+        foreach ($this->trustedRepos() as $repo) {   // a former address answers until the move is done, then redirects
+            $res = $this->http->request('GET', "https://api.github.com/repos/$repo/releases/" . ($main ? 'tags/' . self::MAIN_TAG : 'latest'), [
+                'Accept' => 'application/vnd.github+json', 'X-GitHub-Api-Version' => '2022-11-28',
+            ]);
+            if ($res['status'] !== 404) {
+                break;
+            }
+        }
+        $repo = $this->repo();
         if ($res['status'] === 404) {
             throw new LouException($main ? "$repo has no build of main yet (or one is being published right now, try again in a minute)" : "$repo has no releases yet");
         }
@@ -166,7 +198,7 @@ final class Updater
                 $url = $asset['browser_download_url'];
             }
         }
-        if (!str_starts_with($url, "https://github.com/$repo/releases/download/")) {
+        if (!$this->trustedUrl($url)) {
             throw new LouException($main ? 'The main build has no lou-<version>-main.<time>.zip attached' : "The latest release ($version) has no lou-$version.zip attached");
         }
         $result = [
@@ -235,7 +267,7 @@ final class Updater
     {
         $last = $this->lastCheck();
         $url = is_array($last) ? (string) ($last['url'] ?? '') : '';
-        if (!str_starts_with($url, 'https://github.com/' . $this->repo() . '/releases/download/')) {
+        if (!$this->trustedUrl($url)) {
             throw new LouException('Check for updates first');
         }
         $res = $this->http->request('GET', $url, ['Accept' => 'application/octet-stream']);

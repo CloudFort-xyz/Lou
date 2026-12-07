@@ -1,7 +1,7 @@
 # Lou: specification
 
 Status: describes Lou 0.8 (2026-12-06). The code is public on GitHub at
-[CloudFort-xyz/Lou](https://github.com/CloudFort-xyz/Lou).
+[Lou-CMS/Lou](https://github.com/Lou-CMS/Lou).
 
 ## 1. What Lou is
 

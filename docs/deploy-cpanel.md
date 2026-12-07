@@ -39,7 +39,7 @@ This guide sets Lou up on cPanel shared hosting with **Git Version Control**, us
 
 The Lou repository is public, so cPanel can clone it over HTTPS without a key. In cPanel, open **Git Version Control → Create**:
 
-- Clone URL: `https://github.com/CloudFort-xyz/Lou.git`
+- Clone URL: `https://github.com/Lou-CMS/Lou.git`
 - Repository path: `repositories/lou`. Don't use `lou` or anything inside `public_html`.
 - Repository name: `Lou`
 
@@ -81,7 +81,7 @@ A client's site can live in its own repository, with Lou pinned as a Git submodu
 
 ```
 example.com-site/
-  lou/           submodule → CloudFort-xyz/Lou at a pinned commit
+  lou/           submodule → Lou-CMS/Lou at a pinned commit
   site/          the client's config, content, templates and assets
   .cpanel.yml
 ```

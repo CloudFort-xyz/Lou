@@ -3,6 +3,21 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## 0.8.3
+
+### Changed
+
+- **Lou moves to its own GitHub organization: [Lou-CMS/Lou](https://github.com/Lou-CMS/Lou).** Updates now
+  look for releases there, and until the move is done they still find them at the old address
+  (`CloudFort-xyz/Lou`). Downloads from either address are accepted, so updates keep working before and after
+  the move, and every zip is still checked against the release signature.
+
+### Upgrading
+
+- Update to 0.8.3 before the repository moves. Older versions can't install updates from the new address;
+  if an install missed it, update it once with a zip (Admin → Updates → upload, or
+  `php lou update --zip=lou-0.8.3.zip`), or set `'updates' => ['repo' => 'Lou-CMS/Lou']` in `site/config.php`.
+
 ## 0.8.2
 
 Internal work, with no change in how Lou behaves.
