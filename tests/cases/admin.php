@@ -886,3 +886,14 @@ test('admin: site details edit the shared texts of every page in the draft, then
         check(str_contains($footer, 'New Name Ltd.') && !str_contains($footer, 'Example Ltd.'), "every page's footer shows the new name: $html");
     }
 });
+
+test('admin css: the full-width buttons on the login screens (log in, two-step code, forgot password, set password) are centred and a little taller', function () {
+    $css = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.css');
+    check(preg_match('/\.login>\.btn\{([^}]*)\}/', $css, $m) === 1, 'a rule for buttons directly in a login card');
+    contains($m[1], 'justify-content:center');
+    contains($m[1], 'padding-block:.6rem');
+    foreach (['login', 'login-code', 'forgot', 'welcome'] as $view) {
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . "/src/Admin/views/$view.php");
+        check(preg_match('~class="card login"[^>]*>(?:(?!</form>).)*?\n\s*<button class="btn btn-primary"~s', $src) === 1, "$view: the button sits directly in the login card");
+    }
+});

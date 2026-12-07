@@ -16,6 +16,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
   `2026-12-06T22:31:46Z`) as their publication time; before, it ignored them and used the build date.
 - Entries, terms and pages whose id is only digits (such as `10`) no longer break the admin's entry list,
   terms page and Pages list, or the assistants' `list_entries` tool (they answered with a server error).
+- The full-width buttons on the login screens (log in, two-step code, forgot password, choose a
+  password) are a little taller and centre their text, instead of sitting left-aligned.
 
 ## 0.7.1
 
