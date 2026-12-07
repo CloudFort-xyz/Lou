@@ -1307,7 +1307,16 @@ keys that change touched are put back.
   the error messages of settings, backups and updates (`LouException` text
   with `{name}` values, translated by the admin), has a Hungarian
   translation; `tests/cases/i18n.php` fails on a missing one and on English
-  left in `admin.js` or `editor.js` outside `t('…')`.
+  left in the admin's scripts or `editor.js` outside `t('…')`.
+- **Admin scripts.** Plain files in the endpoint folder, no build step.
+  `admin.js` (confirmations, busy buttons, copy buttons, local times,
+  folding sections, the mobile menu, the menu editor) loads on every admin
+  page and shares `window.LouAdmin` (`t`, `csrf`, `self`, …). The rest load
+  only on pages whose HTML has the elements they wire up
+  (`Lou\Admin\Scripts`): `admin-fields.js` (entry form rich text, repeating
+  rows, manual order), `admin-media.js` (the Media page, the picker, image
+  hints and cropping) and `admin-editor.js` (the page editor's sidebar,
+  after `admin-media.js`).
   Translations are plain PHP arrays in `src/Admin/lang/<code>.php`, keyed by
   the English text (`$t('Log out')`), so English needs no file and a missing
   translation falls back to English; a test checks that every text has a

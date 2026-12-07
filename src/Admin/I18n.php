@@ -22,7 +22,7 @@ final class I18n
     public const LANGUAGES = ['en' => 'English', 'hu' => 'Magyar'];
 
     /**
-     * Strings admin.js and editor.js need; they are handed to them in <body data-i18n> (editor.js, inside the
+     * Strings the admin's scripts need (admin.js, Scripts::OPTIONAL, editor.js); they are handed to them in <body data-i18n> (editor.js, inside the
      * same-origin preview, reads them from the admin page around it).
      */
     public const JS = [
