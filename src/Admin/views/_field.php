@@ -22,7 +22,7 @@ return static function (array $def, string $field, mixed $value, string $name, s
     $req = !empty($def['required']) ? ' required' : '';
     $str = is_scalar($value) ? (string) $value : '';
     // "Choose from Media" (admin.js): fills a hidden input with the picked file's address; hidden without JavaScript
-    $mediaPick = static fn (string $kind, string $input, string $id): string => '<input type="hidden" name="' . $e($input) . '" id="' . $id . '">'
+    $mediaPick = static fn (string $kind, string $input, string $id, bool $slot = false): string => '<input type="hidden" name="' . $e($input) . '" id="' . $id . '"' . ($slot ? ' data-slot-media' : '') . '>'
         . '<p class="row"><button class="btn" type="button" data-media-pick="' . $kind . '" data-media-target="' . $id . '" data-media-label="' . $id . '-name" hidden>'
         . $t('Choose from Media') . '</button> <span class="muted" id="' . $id . '-name"></span></p>';
     switch ($def['type']) {
@@ -78,16 +78,21 @@ return static function (array $def, string $field, mixed $value, string $name, s
             $v = is_array($value) ? $value : [];
             $pickId = 'pick-' . substr(md5($name), 0, 10);
             $src = (string) ($v['src'] ?? '');
-            $out = '<fieldset class="image-field"><legend>' . $label . $shared . '</legend>' . $helpHtml;
+            // data-image-slot (admin.js): the shape hints and the crop box; "ratio" is the shape the design shows the image at
+            $slot = ' data-image-slot' . (isset($def['ratio']) ? ' data-ratio="' . $e($def['ratio']) . '"' : '')
+                . ($src !== '' ? ' data-current-src="' . $e($src) . '" data-current-url="' . $e($thumb($src)) . '"' : '')
+                . (isset($v['width'], $v['height']) ? ' data-current-w="' . (int) $v['width'] . '" data-current-h="' . (int) $v['height'] . '"' : '');
+            $out = '<fieldset class="image-field"' . $slot . '><legend>' . $label . $shared . '</legend>' . $helpHtml;
             if ($src !== '') {
-                $out .= '<img class="thumb" src="' . $e($thumb($src)) . '" alt="">'
+                $out .= '<img class="thumb" src="' . $e($thumb($src)) . '" alt="" data-slot-preview>'
                     . '<input type="hidden" name="' . $e($name) . '[src]" value="' . $e($src) . '">';
                 foreach (['width', 'height'] as $k) {
                     $out .= isset($v[$k]) ? '<input type="hidden" name="' . $e($name) . '[' . $k . ']" value="' . (int) $v[$k] . '">' : '';
                 }
             }
             $out .= '<label>' . ($src !== '' ? $t('Replace with') : $t('Upload an image')) . ' <input type="file" name="' . $e($file) . '" accept="image/jpeg,image/png,image/webp,image/gif"></label>'
-                . $mediaPick('image', $name . '[media]', $pickId)
+                . $mediaPick('image', $name . '[media]', $pickId, true)
+                . '<input type="hidden" name="' . $e($name) . '[crop]" data-slot-crop>'
                 . '<label>' . $t('Description (alt text)') . ' <input name="' . $e($name) . '[alt]" maxlength="300" value="' . $e((string) ($v['alt'] ?? '')) . '"></label>';
             if ($src !== '') {
                 $out .= '<label class="check"><input type="checkbox" name="' . $e($name) . '[remove]" value="1"> ' . $t('Remove the image') . '</label>';

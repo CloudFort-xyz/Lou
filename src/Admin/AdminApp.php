@@ -69,13 +69,13 @@ final class AdminApp
      * The admin's own policy: it frames preview pages from this origin. stubs/_lou/.htaccess (copied into the endpoint folder) repeats it,
      * because the site-wide policy set there would otherwise win (or be combined) and block the frame.
      */
-    public const CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'";
+    public const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; frame-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'self'";
 
     /**
      * CSP for the login and "forgot password" pages when they show Cloudflare Turnstile or Google reCAPTCHA. stubs/_lou/.htaccess
      * sends this one for admin.php (browsers enforce both headers, so every other admin page still gets CSP).
      */
-    public const CSP_CAPTCHA = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; frame-src 'self' https://challenges.cloudflare.com https://www.google.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com; form-action 'self'; base-uri 'none'; frame-ancestors 'self'";
+    public const CSP_CAPTCHA = "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; frame-src 'self' https://challenges.cloudflare.com https://www.google.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com; form-action 'self'; base-uri 'none'; frame-ancestors 'self'";
 
     private const IDLE_TIMEOUT = 7200;
     /**
@@ -143,6 +143,7 @@ final class AdminApp
         'GET media-list'      => 'contributor',
         'POST media-upload'   => 'contributor',
         'POST media-replace'  => 'contributor',
+        'POST media-crop'     => 'contributor',
         'POST media-move'     => 'contributor',
         'POST media-delete'   => 'contributor',
         'POST media-folder'   => 'contributor',
@@ -1229,10 +1230,10 @@ final class AdminApp
             if ($file['error'] !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
                 throw new LouException($this->tr('Upload failed (the file may be too large for the server)'));
             }
-            $image += (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
-                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
+            $image += $this->images()
+                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir(), null, $this->cropInput());
         } elseif ($this->req->input('media') !== '') {
-            $image += $this->mediaImage($this->req->input('media'));
+            $image += $this->mediaImage($this->req->input('media'), $this->cropInput());
         }
         if ($image === []) {
             throw new LouException($this->tr('Choose an image to upload'));
@@ -1873,10 +1874,10 @@ final class AdminApp
             if ($file['error'] !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
                 throw new LouException($this->tr('Upload failed (the file may be too large for the server)'));
             }
-            $image += (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
-                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
+            $image += $this->images()
+                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir(), null, $this->cropInput());
         } elseif ($this->req->input('media') !== '') {
-            $image += $this->mediaImage($this->req->input('media'));
+            $image += $this->mediaImage($this->req->input('media'), $this->cropInput());
         }
         $this->inDraft(function (ContentStore $c) use ($id, $lang, $field, $image): void {
             $current = $c->read($id, $lang);
@@ -2275,15 +2276,15 @@ final class AdminApp
     private function rPostPageFields(): Response
     {
         [, $page, $schema] = $this->schemaPage($this->req->input('page'), $this->req->input('lang'));
-        $form = new EntryForm($this->req->files, function (array $file): ?array {
+        $form = new EntryForm($this->req->files, function (array $file, ?array $crop = null): ?array {
             if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
                 return null;
             }
             if ($file['error'] !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
                 throw new LouException($this->tr('Upload failed (the file may be too large for the server)'));
             }
-            return (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
-                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
+            return $this->images()
+                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir(), null, $crop);
         }, $this->fileUploader(), $this->mediaPicker());
         $values = $form->values($schema->defs, is_array($this->req->post['f'] ?? null) ? $this->req->post['f'] : []);
         $this->inDraft(fn (ContentStore $cs) => $cs->setFields($page->id, $page->lang, $values, $schema), [$page->id, $page->lang, 'Page fields']);
@@ -2332,15 +2333,15 @@ final class AdminApp
             throw new LouException($this->tr('Invalid page or language'));
         }
         $id = $this->req->input('id');
-        $form = new EntryForm($this->req->files, function (array $file): ?array {
+        $form = new EntryForm($this->req->files, function (array $file, ?array $crop = null): ?array {
             if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
                 return null;
             }
             if ($file['error'] !== UPLOAD_ERR_OK || !$this->isUploaded((string) $file['tmp_name'])) {
                 throw new LouException($this->tr('Upload failed (the file may be too large for the server)'));
             }
-            return (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))
-                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir());
+            return $this->images()
+                ->process((string) $file['tmp_name'], (string) $file['name'], $this->draftDir(), null, $crop);
         }, $this->fileUploader(), $this->mediaPicker());
         $posted = is_array($this->req->post['f'] ?? null) ? $this->req->post['f'] : [];
         $sharedNames = array_flip($col->fields->sharedNames());
@@ -2752,7 +2753,7 @@ final class AdminApp
         $dir = $this->draftDir();
         $lib = new MediaLibrary($dir, $this->app->siteDir);
         $src = $lib->src($this->req->input('src'));
-        $r = $this->storeUpload($files[0]['tmp_name'], $files[0]['name'], $dir, $src);
+        $r = $this->storeUpload($files[0]['tmp_name'], $files[0]['name'], $dir, $src, $this->cropInput());
         $sized = isset($r['width'], $r['height']) ? $lib->updateDimensions($src, (int) $r['width'], (int) $r['height']) : [];
         $this->draft()->touch();
         $this->db->audit('editor', 'media-replace', $src, $this->user());
@@ -2760,6 +2761,40 @@ final class AdminApp
         return $this->doneAt('r=media-item&src=' . rawurlencode($src),
             $this->tr('Replaced in your draft. Its address stays the same, so every page that uses it shows the new file once it is published.')
             . ($sized ? ' ' . $this->tr('The image has a new size, so the pages that use it were updated too.') : ''));
+    }
+
+    /**
+     * Crop an image of the library: as a new image next to it (the default, nothing else changes), or in place, so its
+     * address stays the same and every page that shows it shows the cropped version.
+     */
+    private function rPostMediaCrop(): Response
+    {
+        $crop = $this->cropInput();
+        if ($crop === null) {
+            throw new LouException($this->tr('Draw the part of the picture to keep'));
+        }
+        $dir = $this->draftDir();
+        $lib = new MediaLibrary($dir, $this->app->siteDir);
+        $src = $lib->src($this->req->input('src'));
+        if (MediaLibrary::typeOf($src) !== 'image' || str_ends_with(strtolower($src), '.svg')) {
+            throw new LouException($this->tr('Choose an image from Media'));
+        }
+        if ($this->req->input('as') === 'replace') {
+            $r = $this->images()->process($lib->path($src), basename($src), $dir, $src, $crop);
+            $sized = $lib->updateDimensions($src, $r['width'], $r['height']);
+            $msg = $this->tr('Cropped in your draft. Its address stays the same, so every page that uses it shows the cropped image once it is published.')
+                . ($sized ? ' ' . $this->tr('The image has a new size, so the pages that use it were updated too.') : '');
+        } else {
+            $r = $this->images()->process($lib->path($src), $this->copyName($src), $dir, null, $crop);
+            $item = $lib->item($src);
+            $lib->added($r['src'], (string) ($item['folder'] ?? ''), gmdate('c', $this->time()));
+            $msg = $this->tr('Saved the cropped part as a new image. The original is unchanged.');
+            $src = $r['src'];
+        }
+        $this->draft()->touch();
+        $this->db->audit('editor', 'media-crop', $src, $this->user());
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        return $this->doneAt('r=media-item&src=' . rawurlencode($src), $msg);
     }
 
     /** Put files into a folder (folders only sort the Media page; addresses don't change). */
@@ -2869,9 +2904,9 @@ final class AdminApp
      */
     private function mediaPicker(): \Closure
     {
-        return function (string $src, string $kind): array {
+        return function (string $src, string $kind, ?array $crop = null): array {
             if ($kind === 'image') {
-                return $this->mediaImage($src);
+                return $this->mediaImage($src, $crop);
             }
             $item = $this->media()->item($src);
             if ($item === null || !MediaLibrary::isUpload($item['src']) || ($kind === 'video' ? $item['type'] !== 'video' : $item['type'] === 'image')) {
@@ -2882,16 +2917,39 @@ final class AdminApp
     }
 
     /**
-     * An image picked from the Media library, as an image field holds it.
+     * An image picked from the Media library, as an image field holds it. With a crop (ImageProcessor::crop()), the cut part
+     * becomes a new upload, so other pages that show the original don't change.
+     * @param array{0: float, 1: float, 2: float, 3: float}|null $crop
      * @return array{src: string, width: int, height: int}
      */
-    private function mediaImage(string $src): array
+    private function mediaImage(string $src, ?array $crop = null): array
     {
         $item = $this->media()->item($src);
         if ($item === null || $item['type'] !== 'image' || $item['ext'] === 'svg' || $item['width'] === null) {
             throw new LouException($this->tr('Choose an image from Media'));
         }
+        if ($crop !== null) {
+            $dir = $this->draftDir();
+            return $this->images()->process((new MediaLibrary($dir, $this->app->siteDir))->path($item['src']), $this->copyName($item['src']), $dir, null, $crop);
+        }
         return ['src' => $item['src'], 'width' => (int) $item['width'], 'height' => (int) $item['height']];
+    }
+
+    /** The name a cropped copy is made from: the original's, without its random suffix (photo-1a2b3c4d.webp → photo.webp). */
+    private function copyName(string $src): string
+    {
+        return preg_replace('/-[a-f0-9]{8}$/', '', pathinfo($src, PATHINFO_FILENAME)) . '.' . pathinfo($src, PATHINFO_EXTENSION);
+    }
+
+    private function images(): ImageProcessor
+    {
+        return new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920));
+    }
+
+    /** The crop box's rectangle sent with an image form (the "crop" input), or null for the whole picture. */
+    private function cropInput(): ?array
+    {
+        return ImageProcessor::crop($this->req->input('crop'));
     }
 
     /** Record a change made straight in the draft's files; drop the draft if nothing differs any more. */
@@ -2909,7 +2967,7 @@ final class AdminApp
      * $replace: the address of a file to overwrite (same type).
      * @return array{src: string, width?: int, height?: int, size?: int}
      */
-    private function storeUpload(string $tmp, string $name, string $siteDir, ?string $replace = null): array
+    private function storeUpload(string $tmp, string $name, string $siteDir, ?string $replace = null, ?array $crop = null): array
     {
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
         $image = in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true);
@@ -2923,7 +2981,7 @@ final class AdminApp
             }
         }
         if ($image) {
-            return (new ImageProcessor((int) ($this->app->config['admin']['image_max_width'] ?? 1920)))->process($tmp, $name, $siteDir, $replace);
+            return $this->images()->process($tmp, $name, $siteDir, $replace, $crop);
         }
         if (!isset(FileUpload::VIDEO[$ext]) && !isset(FileUpload::FILES[$ext])) {
             throw new LouException($this->tr('This type of file is not allowed'));
@@ -4848,6 +4906,8 @@ final class AdminApp
             'drafted'     => $this->session->get('user') ? count($this->draft()->changedFiles()) : 0,
             'needsRebuild' => $this->session->get('user') ? Updater::needsRebuild($this->app) : false,
             'louVersion'  => App::VERSION,
+            // the widest image an upload is kept at: the image hints in admin.js recommend sizes up to it
+            'imageMax'    => (int) ($this->app->config['admin']['image_max_width'] ?? 1920),
             // admins: a badge on Updates, and admin.js asks for the daily background check when one is due
             'updateAvailable' => $this->role() === 'admin' && $this->updater()->available(),
             // editors and admins: a badge on Submissions with the unread count

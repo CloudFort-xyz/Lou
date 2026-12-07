@@ -9,6 +9,9 @@ $file = $self . '?r=media-file&amp;src=' . rawurlencode($item['src']);
 $small = $item['size'] <= 32 * 1024 * 1024;
 $back = $item['theme'] ? '&amp;folder=' . rawurlencode(':theme') : ($item['folder'] !== '' ? '&amp;folder=' . rawurlencode($item['folder']) : '');
 $n = count($uses);
+// a picture GD can crop: the Replace form gets the shape hints and crop box, and there is a Crop section (admin.js data-image-slot)
+$croppable = $item['type'] === 'image' && $item['ext'] !== 'svg' && $item['width'] && $small;
+$slot = $croppable ? ' data-image-slot data-current-src="' . $e($item['src']) . '" data-current-url="' . $file . '" data-current-w="' . (int) $item['width'] . '" data-current-h="' . (int) $item['height'] . '"' : '';
 ?>
 <p class="media-back"><a href="<?= $self ?>?r=media<?= $back ?>">← <?= $item['theme'] ? $t('Theme images') : ($item['folder'] !== '' ? $e($item['folder']) : $t('Media')) ?></a></p>
 <div class="page-head media-item-head">
@@ -79,11 +82,31 @@ $n = count($uses);
           : $t('Upload a new file of the same type to use instead. Its address stays the same, so every link to it gets the new file once it is published.') ?></p>
       <?php if ($n > 0): ?><p class="notice notice-warn media-small"><?= $t('This file is used in {n} place. All of them will change.|This file is used in {n} places. All of them will change.', ['n' => $n]) ?></p><?php endif ?>
       <?php if ($item['theme']): ?><p class="muted media-small"><?= $t('This image comes with the theme. A new theme upload may bring the designer\'s version back.') ?></p><?php endif ?>
-      <form method="post" action="<?= $self ?>?r=media-replace" enctype="multipart/form-data" class="media-replace">
+      <form method="post" action="<?= $self ?>?r=media-replace" enctype="multipart/form-data" class="media-replace"<?= $slot !== '' ? ' data-image-slot data-current-w="' . (int) $item['width'] . '" data-current-h="' . (int) $item['height'] . '"' : '' ?>>
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <input type="hidden" name="src" value="<?= $e($item['src']) ?>">
         <input type="file" name="file" accept="<?= $e($accept) ?>" required>
+        <?php if ($slot !== ''): ?><input type="hidden" name="crop" data-slot-crop><?php endif ?>
         <button class="btn btn-primary" type="submit"<?= $n > 0 ? ' data-confirm="' . $t('Replace this file everywhere it is used ({n} place)?|Replace this file everywhere it is used ({n} places)?', ['n' => $n]) . '"' : '' ?>><?= $t('Replace') ?></button>
+      </form>
+    </section>
+    <?php endif ?>
+
+    <?php if ($croppable): ?>
+    <section class="widget" hidden>
+      <h2><?= $t('Crop') ?></h2>
+      <p class="muted media-small"><?= $t('Cut away the edges of this picture, for example to give it the shape a spot on the page needs.') ?></p>
+      <form method="post" action="<?= $self ?>?r=media-crop" class="stack media-crop"<?= $slot ?> data-crop-only>
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <input type="hidden" name="src" value="<?= $e($item['src']) ?>">
+        <input type="hidden" name="crop" data-slot-crop>
+        <div class="stack" data-slot-save hidden>
+          <label class="check"><input type="radio" name="as" value="copy" checked> <?= $t('Save it as a new image (the original stays as it is)') ?></label>
+          <label class="check"><input type="radio" name="as" value="replace"> <?= $n > 0
+              ? $t('Replace this image, so the {n} place that uses it changes too|Replace this image, so the {n} places that use it change too', ['n' => $n])
+              : $t('Replace this image') ?></label>
+          <p><button class="btn btn-primary" type="submit"><?= $t('Save the crop') ?></button></p>
+        </div>
       </form>
     </section>
     <?php endif ?>

@@ -15,6 +15,7 @@ use Lou\Support\Html;
  *     "lead":  { "type": "textarea", "max": 300, "label": { "en": "Lead", "hu": "Bevezető" } },
  *     "facts": { "type": "list", "fields": { "label": { "type": "text" }, "value": { "type": "text" } } },
  *     "hero":  { "type": "group", "fields": { "title": "text", "image": "image" } },
+ *     "photo": { "type": "image", "ratio": "4:3" },
  *     "clip":  { "type": "oembed", "providers": ["youtube", "vimeo"] },
  *     "price_list": { "type": "file", "accept": ["pdf"] }
  *   }
@@ -29,7 +30,9 @@ final class Fields
     public const TYPES = ['text', 'textarea', 'rich', 'number', 'date', 'datetime', 'boolean', 'select', 'image',
         'gallery', 'link', 'url', 'email', 'entry', 'list', 'group', 'video', 'file', 'oembed', 'html'];
     private const KEYS = ['type', 'label', 'help', 'required', 'translate', 'options', 'multiple', 'min', 'max', 'step',
-        'collection', 'fields', 'default', 'accept', 'providers'];
+        'collection', 'fields', 'default', 'accept', 'providers', 'ratio'];
+    /** An image shape such as "16:9" or "1.91:1" (an image field's "ratio", $v->image(ratio: …)): width:height. */
+    public const RATIO_RE = '/^(?!0+(\.0+)?:)\d{1,4}(\.\d{1,3})?:(?!0+(\.0+)?$)\d{1,4}(\.\d{1,3})?$/';
     /** Video files a video field may point to (stored as uploaded, not converted). */
     public const VIDEO_TYPES = ['mp4', 'webm', 'ogv', 'mov'];
     /** Downloads a file field may point to: documents, spreadsheets, slides, archives and audio. Never markup or code. */
@@ -91,6 +94,9 @@ final class Fields
                     || array_diff(array_map('strval', $def['accept']), self::FILE_TYPES)) {
                     throw new LouException("$at: \"accept\" is for file fields: a list of file types out of " . implode(', ', self::FILE_TYPES));
                 }
+            }
+            if (isset($def['ratio']) && ($type !== 'image' || !is_string($def['ratio']) || !preg_match(self::RATIO_RE, $def['ratio']))) {
+                throw new LouException("$at: \"ratio\" is for image fields: the shape the design shows it at, such as \"16:9\" or \"1:1\"");
             }
             if (isset($def['providers'])) {
                 if ($type !== 'oembed' || !is_array($def['providers']) || $def['providers'] === [] || !array_is_list($def['providers'])
