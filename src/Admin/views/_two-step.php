@@ -2,6 +2,8 @@
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
 /** @var callable $time */
+use Lou\Admin\CopyField;
+
 // Profile: two-step login with an authenticator app.
 ?>
 <section class="widget settings-section" id="two-step">
@@ -10,8 +12,7 @@
     <div class="alert alert-ok">
       <strong><?= $t('Save these recovery codes now. They are shown only once.') ?></strong>
       <?= $t('If you lose your phone, each code lets you log in once instead of the app’s code. Keep them somewhere safe, such as a password manager or on paper.') ?>
-      <div class="snippet"><pre class="code" id="recovery-codes"><?= $e(implode("\n", $newRecovery)) ?></pre>
-        <button class="btn btn-copy" type="button" data-copy="recovery-codes"><?= $t('Copy') ?></button></div>
+      <?= CopyField::text('recovery-codes', implode("\n", $newRecovery), $t('Copy {what}', ['what' => $t->plain('the recovery codes')]), $t('Copy')) ?>
     </div>
   <?php endif ?>
 
@@ -42,13 +43,12 @@
         <div class="qr-box"><?= $totpQr /* SVG built by Lou\Support\QrCode from fixed parts and escaped text */ ?></div>
         <details class="fold-small"><summary><?= $t('Can’t scan it?') ?></summary>
           <p><?= $t('Type this key into the app instead (time-based, 6 digits):') ?></p>
-          <div class="snippet"><pre class="code wrap" id="totp-secret"><?= $e($totpSecret) ?></pre>
-            <button class="btn btn-copy" type="button" data-copy="totp-secret"><?= $t('Copy') ?></button></div>
+          <?= CopyField::value('totp-secret', $totpSecret, $t('Key'), $t('Copy')) ?>
           <p class="muted"><?= $t('On the phone itself, this link opens the app directly:') ?> <a href="<?= $e($totpUri) ?>"><?= $t('Add to authenticator app') ?></a></p>
         </details></li>
       <li><?= $t('Type the 6-digit code the app shows:') ?>
         <?php if ($totpError): ?><p class="alert alert-error"><?= $e($totpError) ?></p><?php endif ?>
-        <form method="post" action="<?= $self ?>?r=totp-enable#two-step" class="actions">
+        <form method="post" action="<?= $self ?>?r=totp-enable#two-step" class="field-row field-row-short">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
           <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required aria-label="<?= $t('Code from the app') ?>" placeholder="123456" class="code-input">
           <button class="btn btn-primary" type="submit"><?= $t('Turn on two-step login') ?></button>

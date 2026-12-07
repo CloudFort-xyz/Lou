@@ -24,6 +24,10 @@ text of its GitHub release (`php lou release-notes --version=X`).
   terms page and Pages list, or the assistants' `list_entries` tool (they answered with a server error).
 - The full-width buttons on the login screens (log in, two-step code, forgot password, choose a
   password) are a little taller and centre their text, instead of sitting left-aligned.
+- Copy boxes and one-field forms look the same everywhere in the admin: the Copy (or Send) button sits
+  right next to its field and is exactly as tall. Before, the button on AI assistants floated at the
+  far edge of a wide box, and fields were a little shorter than buttons (Send a test email). Addresses,
+  tokens and keys are now read-only fields that select themselves when clicked.
 
 ## 0.7.1
 

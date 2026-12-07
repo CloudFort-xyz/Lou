@@ -66,7 +66,7 @@ $sender = $mail['from_name'] !== '' ? $e($mail['from_name']) . ' &lt;' . $e($mai
 
 <?= FoldCard::open('mail-test', $t('Send a test email'), $t('Check that the saved settings deliver.'), null, (bool) $testResult) ?>
   <?php if ($testResult): ?><div class="alert <?= $testResult['ok'] ? 'alert-ok' : 'alert-error' ?>"><?= $testResult['ok'] ? '' : '<strong>' . $t('The test email failed.') . '</strong> ' ?><?= $e($testResult['message']) ?></div><?php endif ?>
-  <form method="post" action="<?= $self ?>?r=mail-test#mail-test" class="actions">
+  <form method="post" action="<?= $self ?>?r=mail-test#mail-test" class="field-row field-row-short">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
     <input type="email" name="to" value="<?= $e($testTo ?? '') ?>" required placeholder="you@example.hu" aria-label="<?= $t('Send the test email to') ?>">
     <button class="btn" type="submit"><?= $t('Send test email') ?></button>
