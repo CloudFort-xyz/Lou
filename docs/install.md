@@ -4,7 +4,7 @@ This is the main way to install Lou. You need hosting with PHP 8.3, 8.4, 8.5 or 
 
 ## 1. Download
 
-Download `lou-<version>.zip` from the [releases page](https://github.com/CloudFort-xyz/Lou/releases). It contains one folder, `lou/`:
+Download `lou-<version>.zip` from the [releases page](https://github.com/Lou-CMS/Lou/releases). It contains one folder, `lou/`:
 
 ```
 lou/
@@ -75,7 +75,7 @@ Then fill in:
 
 You can also simply unpack the new zip over the install with FTP. The admin then shows "Lou was updated, rebuild now".
 
-On the command line: `php lou update` (latest release), `php lou update --check`, or `php lou update --zip=lou-0.8.2.zip`.
+On the command line: `php lou update` (latest release), `php lou update --check`, or `php lou update --zip=lou-0.8.3.zip`.
 
 An update only replaces Lou's code (`src/`, `stubs/`, `vendor-bundled/`, `starters/`, `lou`). Content, templates, images, the database, settings and secrets are never touched. The live site keeps working until the rebuild.
 
