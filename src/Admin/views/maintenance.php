@@ -2,6 +2,8 @@
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
 /** @var array{on: bool, since: int, until: ?int, by: string, messages: array<string, string>} $state */
+use Lou\Admin\CopyField;
+
 $on = $state['on'];
 $length = static fn (int $min): string => match (true) {
     $min === 0     => $t->plain('Until I turn it off'),
@@ -61,8 +63,8 @@ $length = static fn (int $min): string => match (true) {
     <p class="muted"><?= $t('On Apache and LiteSpeed it switches a rewrite rule in the web root’s <code>.htaccess</code> (needs mod_rewrite), so it needs no publish. The end time is part of that rule. The state is kept in <code>var/maintenance.json</code>. From the command line: <code>php lou maintenance on</code> and <code>off</code>.') ?></p>
     <p class="muted"><?= $t('nginx and Caddy don’t read <code>.htaccess</code>. Add these lines to the server’s configuration once; after that the switch works without a reload. They don’t check the end time: the admin or <code>php lou maintenance</code> (for example from cron) turns it off after that time.') ?></p>
     <h4>nginx</h4>
-    <div class="copy-field"><textarea class="code" id="maint-nginx" rows="8" readonly><?= $e($nginx) ?></textarea><button class="btn" type="button" data-copy="maint-nginx"><?= $t('Copy') ?></button></div>
+    <?= CopyField::text('maint-nginx', $nginx, $t('Copy {what}', ['what' => 'nginx']), $t('Copy')) ?>
     <h4>Caddy</h4>
-    <div class="copy-field"><textarea class="code" id="maint-caddy" rows="8" readonly><?= $e($caddy) ?></textarea><button class="btn" type="button" data-copy="maint-caddy"><?= $t('Copy') ?></button></div>
+    <?= CopyField::text('maint-caddy', $caddy, $t('Copy {what}', ['what' => 'Caddy']), $t('Copy')) ?>
   </details>
 </section>

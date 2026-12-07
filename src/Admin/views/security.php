@@ -3,6 +3,7 @@
 /** @var Lou\Admin\I18n $t */
 use Lou\Admin\FoldCard;
 use Lou\Build\CustomCode;
+use Lou\Admin\CopyField;
 
 $options = [
     CustomCode::CSP_STRICT => [$t('Strict (recommended)'), $t('Only the site itself, the form captcha and what the custom code needs may load scripts, styles, frames and connections. This blocks most injected or unexpected code.')],
@@ -49,10 +50,7 @@ $cspBadge = match ($cspMode) {
     <div class="alert"><strong><?= $t('The admin is at an address anyone can guess.') ?></strong> <?= $t('Anyone can open the login page and try passwords. A secret address hides it.') ?></div>
   <?php endif ?>
   <label for="admin-url"><strong><?= $t('The admin’s address') ?></strong></label>
-  <div class="copy-field">
-    <input class="code" id="admin-url" readonly value="<?= $e($adminUrl) ?>" data-select>
-    <button class="btn" type="button" data-copy="admin-url"><?= $t('Copy') ?></button>
-  </div>
+  <?= CopyField::value('admin-url', $adminUrl, $t('The admin’s address'), $t('Copy')) ?>
   <?php if ($addressParts): ?>
     <p class="muted"><?= $t('Bookmark it, and share it only with the people who use the admin. Invites and password links already point to it.') ?></p>
   <?php endif ?>

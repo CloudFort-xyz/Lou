@@ -2,6 +2,8 @@
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
 /** @var callable $time */
+use Lou\Admin\CopyField;
+
 $m = require __DIR__ . '/_media.php';
 $file = $self . '?r=media-file&amp;src=' . rawurlencode($item['src']);
 $small = $item['size'] <= 32 * 1024 * 1024;
@@ -63,9 +65,9 @@ $n = count($uses);
         <dt><?= $t('Added') ?></dt><dd><?= $time($item['added']) ?></dd>
         <?php if (!$item['theme']): ?><dt><?= $t('Folder') ?></dt><dd><?= $item['folder'] !== '' ? $e($item['folder']) : '<span class="muted">' . $t('Not in a folder') . '</span>' ?></dd><?php endif ?>
       </dl>
-      <label class="media-address"><?= $t('Address') ?>
-        <span class="copy-field"><input class="code" id="media-src" readonly value="<?= $e($item['src']) ?>"><button class="btn" type="button" data-copy="media-src"><?= $t('Copy') ?></button></span>
-      </label>
+      <div class="media-address"><span><?= $t('Address') ?></span>
+        <?= CopyField::value('media-src', $item['src'], $t('Address'), $t('Copy')) ?>
+      </div>
       <?php if (!$live): ?><p class="muted media-small"><?= $t('Not on the live site yet: it goes live when your changes are published.') ?></p><?php endif ?>
     </section>
 
