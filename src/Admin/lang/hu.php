@@ -14,6 +14,7 @@ return [
     'Pages' => 'Oldalak',
     'Review' => 'Jóváhagyás',
     'History' => 'Előzmények',
+    'Forms' => 'Űrlapok',
     'Submissions' => 'Beküldések',
     '{n} unread' => '{n} olvasatlan',
     'Mark all as read' => 'Összes olvasottnak jelölése',
