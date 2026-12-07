@@ -14,6 +14,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 - A collection's Atom feed reads `datetime` fields that end in `Z` or an offset (such as
   `2026-12-06T22:31:46Z`) as their publication time; before, it ignored them and used the build date.
+- The full-width buttons on the login screens (log in, two-step code, forgot password, choose a
+  password) are a little taller and centre their text, instead of sitting left-aligned.
 
 ## 0.7.1
 
