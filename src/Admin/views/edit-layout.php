@@ -11,5 +11,7 @@
 <body class="full" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>"<?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
 <?= $content ?>
 <script src="<?= $e($endpoint) ?>/admin.js" defer></script>
+<?php foreach (Lou\Admin\Scripts::for($content) as $script): ?><script src="<?= $e($endpoint) ?>/<?= $e($script) ?>" defer></script>
+<?php endforeach ?>
 </body>
 </html>

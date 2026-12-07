@@ -119,5 +119,7 @@ $shell = !empty($user) && empty($flow);
 <?= $content ?>
 </main>
 <script src="<?= $e($endpoint) ?>/admin.js" defer></script>
+<?php foreach (Lou\Admin\Scripts::for($content) as $script): ?><script src="<?= $e($endpoint) ?>/<?= $e($script) ?>" defer></script>
+<?php endforeach ?>
 </body>
 </html>

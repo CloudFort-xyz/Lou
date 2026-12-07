@@ -92,11 +92,17 @@ function i18n_keys(): array
     return $keys;
 }
 
-/** The texts admin.js and editor.js translate with t('…'): [text => file]. */
+/** The admin's scripts that translate with t('…'): admin.js, the ones only some pages load (Lou\Admin\Scripts) and editor.js. */
+function i18n_scripts(): array
+{
+    return ['admin.js', ...array_keys(Lou\Admin\Scripts::OPTIONAL), 'editor.js'];
+}
+
+/** The texts the admin's scripts translate with t('…'): [text => file]. */
 function i18n_js_keys(): array
 {
     $keys = [];
-    foreach (['admin.js', 'editor.js'] as $js) {
+    foreach (i18n_scripts() as $js) {
         preg_match_all('/\bt\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'/', (string) file_get_contents(dirname(__DIR__, 2) . "/stubs/_lou/$js"), $m);
         foreach ($m[1] as $lit) {
             $keys[stripcslashes($lit)] ??= $js;
@@ -140,7 +146,7 @@ test('i18n: admin.js and editor.js get exactly the strings they use', function (
 });
 
 test('i18n: the admin scripts show no English text without t()', function () {
-    foreach (['admin.js', 'editor.js'] as $js) {
+    foreach (i18n_scripts() as $js) {
         $code = (string) file_get_contents(dirname(__DIR__, 2) . "/stubs/_lou/$js");
         // a sentence-like literal outside t('…'), or a literal label, tip or hint in the editor's own toolbars
         preg_match_all('/(?<!\bt\()\'[^\'A-Za-z]{0,3}[A-Z][a-z]+(?: [a-z]+)+[^\']*\'|\b(?:button|hint)\(\s*\'[^\']*[A-Za-z][^\']*\'|\bel\(\'[^\']*\', \'[^\']*\', \'[^\']*[A-Za-z][^\']*\'|\.title = \'[^\']*[A-Za-z]/', $code, $m);
