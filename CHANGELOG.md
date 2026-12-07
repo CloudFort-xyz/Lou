@@ -11,6 +11,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
   use (as it is now, server edits included). The zip holds only the design and can be uploaded under
   Theme on this or another Lou site. The web installer explains that such a zip cannot start a new site.
 
+### Changed
+
+- The admin's Submissions section is now called **Forms** (Hungarian: Űrlapok). Its address stays the
+  same, so bookmarks keep working.
+
 ### Fixed
 
 - A collection's Atom feed reads `datetime` fields that end in `Z` or an offset (such as

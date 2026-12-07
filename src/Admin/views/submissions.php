@@ -23,7 +23,7 @@ $preview = static function (array $d): string {
 };
 ?>
 <div class="page-head">
-  <h1><?= $t('Submissions') ?></h1>
+  <h1><?= $t('Forms') ?></h1>
   <?php if ($total): ?><span class="muted"><?= $totalUnread ? $t('{n} unread of {total}', ['n' => $totalUnread, 'total' => $total]) : $t('All read') ?></span><?php endif ?>
   <div class="page-actions">
     <?php if ($unreadHere): ?>

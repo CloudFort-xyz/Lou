@@ -3177,7 +3177,7 @@ final class AdminApp
         $rows = $this->db->run("SELECT id, form, lang, status, created_at, data, read_at FROM submissions $where ORDER BY id DESC LIMIT 200", $params)->fetchAll();
         $forms = $this->db->run('SELECT form, COUNT(*) AS n, SUM(read_at IS NULL) AS unread FROM submissions GROUP BY form ORDER BY form')->fetchAll();
         [$unreadWhere, $unreadParams] = $this->submissionFilter($form, true);
-        return $this->page($this->tr('Submissions'), 'submissions', [
+        return $this->page($this->tr('Forms'), 'submissions', [
             'rows' => $rows, 'forms' => $forms, 'form' => $form, 'unreadOnly' => $unread,
             // what "Mark all as read" would clear: the unread ones in the current form filter
             'unreadHere' => (int) $this->db->run("SELECT COUNT(*) FROM submissions $unreadWhere", $unreadParams)->fetchColumn(),
