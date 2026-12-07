@@ -11,6 +11,8 @@ use Lou\Support\Str;
 /**
  * Validates uploaded images and re-encodes them through GD. Re-encoding strips EXIF/GPS data and any
  * payload hidden in the file. Output: WebP (or JPEG/PNG without WebP support), max width configurable.
+ *
+ * An optional crop (see crop()) cuts the image before it is scaled, so it is encoded only once.
  */
 final class ImageProcessor
 {
@@ -30,9 +32,10 @@ final class ImageProcessor
      * @param string $siteDir  site/ directory; files go to site/assets/uploads/YYYY/
      * @param string|null $replacePath an existing image under /assets/ (an upload or a theme image) to overwrite in place: the new image is
      *                                 saved in that file's format, so its address stays the same
+     * @param array{0: float, 1: float, 2: float, 3: float}|null $crop the part to keep, from crop()
      * @return array{src: string, width: int, height: int}
      */
-    public function process(string $tmpFile, string $origName, string $siteDir, ?string $replacePath = null): array
+    public function process(string $tmpFile, string $origName, string $siteDir, ?string $replacePath = null, ?array $crop = null): array
     {
         if ($replacePath !== null) {
             $ext = strtolower(pathinfo($replacePath, PATHINFO_EXTENSION));
@@ -45,15 +48,39 @@ final class ImageProcessor
                 throw new LouException('Only JPEG, PNG, GIF and WebP images can be replaced');
             }
             $rel = ltrim($replacePath, '/');
-            [$w, $h] = $this->encode($tmpFile, $siteDir . '/' . $rel, $ext === 'jpeg' ? 'jpg' : $ext);
+            [$w, $h] = $this->encode($tmpFile, $siteDir . '/' . $rel, $ext === 'jpeg' ? 'jpg' : $ext, $crop);
             return ['src' => '/' . $rel, 'width' => $w, 'height' => $h];
         }
         $info = $this->check($tmpFile);
         $ext = function_exists('imagewebp') ? 'webp' : ($info[2] === IMAGETYPE_PNG ? 'png' : 'jpg');
         $rel = 'assets/uploads/' . gmdate('Y') . '/' . Str::slug(pathinfo($origName, PATHINFO_FILENAME), 'image')
             . '-' . substr(bin2hex(random_bytes(4)), 0, 8) . '.' . $ext;
-        [$w, $h] = $this->encode($tmpFile, $siteDir . '/' . $rel, $ext);
+        [$w, $h] = $this->encode($tmpFile, $siteDir . '/' . $rel, $ext, $crop);
         return ['src' => '/' . $rel, 'width' => $w, 'height' => $h];
+    }
+
+    /**
+     * The crop a form sent ("x,y,w,h": the left and top edge, width and height of the part to keep, each a fraction of the
+     * image's width or height, after EXIF rotation, as the browser shows it). Fractions keep it independent of the size the
+     * crop box showed the picture at. '' means no crop; anything else that isn't a sensible rectangle is refused.
+     * @return array{0: float, 1: float, 2: float, 3: float}|null
+     */
+    public static function crop(string $raw): ?array
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        $n = '(0|1|0?\.\d{1,8}|1\.0{1,8})';
+        if (!preg_match("/^$n,$n,$n,$n$/", $raw)) {
+            throw new LouException('The crop could not be read');
+        }
+        [$x, $y, $w, $h] = array_map('floatval', explode(',', $raw));
+        if ($w < 0.01 || $h < 0.01 || $x + $w > 1.0001 || $y + $h > 1.0001) {
+            throw new LouException('The crop could not be read');
+        }
+        // the whole picture: nothing to cut
+        return $x === 0.0 && $y === 0.0 && $w >= 0.9999 && $h >= 0.9999 ? null : [$x, $y, $w, $h];
     }
 
     /**
@@ -89,7 +116,7 @@ final class ImageProcessor
     }
 
     /** @return array{0: int, 1: int} width and height written */
-    private function encode(string $tmpFile, string $dest, string $ext): array
+    private function encode(string $tmpFile, string $dest, string $ext, ?array $crop = null): array
     {
         $info = $this->check($tmpFile);
         $img = match ($info[2]) {
@@ -110,6 +137,9 @@ final class ImageProcessor
         imagealphablending($img, false);
         imagesavealpha($img, true);
 
+        if ($crop !== null) {
+            $img = $this->cut($img, $crop);
+        }
         if (imagesx($img) > $this->maxWidth) {
             $scaled = imagescale($img, $this->maxWidth, -1, IMG_BICUBIC);
             if ($scaled) {
@@ -133,6 +163,24 @@ final class ImageProcessor
             throw new LouException('Saving the image failed');
         }
         return [$w, $h];
+    }
+
+    /** @param array{0: float, 1: float, 2: float, 3: float} $crop */
+    private function cut(\GdImage $img, array $crop): \GdImage
+    {
+        $iw = imagesx($img);
+        $ih = imagesy($img);
+        $x = min($iw - 1, max(0, (int) round($crop[0] * $iw)));
+        $y = min($ih - 1, max(0, (int) round($crop[1] * $ih)));
+        $w = min($iw - $x, max(1, (int) round($crop[2] * $iw)));
+        $h = min($ih - $y, max(1, (int) round($crop[3] * $ih)));
+        // imagecopy() onto a transparent canvas, so a PNG's or WebP's transparency survives the cut
+        $cut = imagecreatetruecolor($w, $h);
+        imagealphablending($cut, false);
+        imagesavealpha($cut, true);
+        imagefill($cut, 0, 0, (int) imagecolorallocatealpha($cut, 0, 0, 0, 127));
+        imagecopy($cut, $img, 0, 0, $x, $y, $w, $h);
+        return $cut;
     }
 
     private function orient(\GdImage $img, string $file): \GdImage
