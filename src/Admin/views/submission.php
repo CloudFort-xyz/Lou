@@ -1,5 +1,5 @@
 <?php $d = json_decode($row['data'], true) ?: []; $results = json_decode($row['results'], true) ?: []; ?>
-<p><a href="<?= $self ?>?r=submissions">← <?= $t('Submissions') ?></a></p>
+<p><a href="<?= $self ?>?r=submissions">← <?= $t('Forms') ?></a></p>
 <h1><?= $t('Submission #{id}', ['id' => $row['id']]) ?></h1>
 <dl class="dl">
   <dt><?= $t('Form') ?></dt><dd><?= $e($row['form']) ?> (<?= $e($row['lang']) ?>)</dd>

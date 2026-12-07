@@ -892,7 +892,7 @@ expiry).
   - Media (every uploaded file, see "Media" below)
   - Review (with the number of staged changes)
   - History: Changes, Undo a publish
-  - Submissions, Subscribers
+  - Forms (the form submissions inbox, route `submissions`), Subscribers
   - Users: All users, AI assistants
   - Theme (design zip upload and the theme library, see 6)
   - Backups: All backups, Create backup, Restore a backup
@@ -1318,9 +1318,9 @@ your draft ──submit──▶ staging (shared) ──publish──▶ site/ �
   from it again. To bring old content back, use History → Changes instead.
 - **Shared links** (Pages → Shared links, admins only): every shareable
   preview and live viewer link that hasn't expired, who made it, and Revoke.
-- **Submissions and subscribers** (editors and admins): the stored form
+- **Forms and subscribers** (editors and admins): the stored form
   entries with the result of each action, CSV export, and deleting (admins).
-  Failed actions are re-run by `php lou retry` (cron). Submissions has an
+  Failed actions are re-run by `php lou retry` (cron). Forms has an
   unread badge in the side menu. Opening a submission marks it read; each one
   can be marked read or unread, and "Mark all as read" clears the list (or
   the form it is filtered to). Read state is shared by everyone who can see
