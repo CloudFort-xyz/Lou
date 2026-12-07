@@ -35,6 +35,39 @@
       }, 0);
     });
   });
+  // Code boxes (Custom CSS): Tab indents and Shift+Tab outdents the line or the selected lines by two spaces.
+  // Escape gives Tab back to the page for one press, so keyboard users can still leave the box.
+  document.querySelectorAll('textarea[data-tab-indent]').forEach(function (area) {
+    var release = false;
+    area.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { release = true; return; }
+      if (e.key !== 'Tab' || e.ctrlKey || e.altKey || e.metaKey) { release = false; return; }
+      if (release) { release = false; return; }
+      e.preventDefault();
+      var v = area.value, start = area.selectionStart, end = area.selectionEnd;
+      var lineStart = v.lastIndexOf('\n', start - 1) + 1;
+      if (!e.shiftKey && start === end) {
+        area.setRangeText('  ', start, end, 'end');
+      } else {
+        var blockEnd = end > start && v[end - 1] === '\n' ? end - 1 : end;
+        var lines = v.slice(lineStart, blockEnd).split('\n');
+        var first = 0, total = 0;
+        lines = lines.map(function (line, i) {
+          var d;
+          if (e.shiftKey) { d = -Math.min(2, line.length - line.replace(/^ +/, '').length); line = line.slice(-d); }
+          else { d = 2; line = '  ' + line; }
+          if (i === 0) first = d;
+          total += d;
+          return line;
+        });
+        area.setRangeText(lines.join('\n'), lineStart, blockEnd, 'preserve');
+        area.selectionStart = Math.max(lineStart, start + first);
+        area.selectionEnd = Math.max(area.selectionStart, end + total);
+      }
+      area.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  });
+
   // Entry form (views/entry.php). Rich text: the textarea (what works without JavaScript) becomes a small
   // formatted-text box with a toolbar; the server sanitises what it sends, as for the inline editor.
   function cleanHtml(html) {

@@ -45,6 +45,6 @@ $m = require __DIR__ . '/_media.php';
 </form>
 
 <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
-  <p class="muted"><?= $t('A file counts as unused when its address (<code>/assets/uploads/…</code>) appears in no file under <code>content/</code>, <code>collections/</code>, <code>templates/</code>, in no style or script under <code>assets/</code>, and not in <code>config.php</code>, <code>menu.json</code> or <code>code.json</code>. Addresses typed into custom code elsewhere, or links from other websites, are not seen. Each file is checked again just before it is deleted.') ?></p>
+  <p class="muted"><?= $t('A file counts as unused when its address (<code>/assets/uploads/…</code>) appears in no file under <code>content/</code>, <code>collections/</code>, <code>templates/</code>, in no style or script under <code>assets/</code>, and not in <code>config.php</code>, <code>menu.json</code>, <code>code.json</code> or the custom CSS. Addresses typed into custom code elsewhere, or links from other websites, are not seen. Each file is checked again just before it is deleted.') ?></p>
 </details>
 <?php endif ?>

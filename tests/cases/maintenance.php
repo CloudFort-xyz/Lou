@@ -45,7 +45,7 @@ test('maintenance: turning it on rewrites only the region of the live .htaccess,
     $ht = maint_htaccess($app);
     contains($ht, "RewriteCond %{HTTP_COOKIE} !(^|;\\s*)pass=$key(;|$)");
     contains($ht, 'RewriteRule ^en(/|$) _lou/m/en/ [L]');
-    contains($ht, 'RewriteRule !^(_lou/|assets/|\.well-known/) _lou/m/hu/ [L]');
+    contains($ht, 'RewriteRule !^(_lou/|assets/|custom\.css$|\.well-known/) _lou/m/hu/ [L]');
     contains($ht, 'RewriteCond %{ENV:REDIRECT_STATUS} ^$');
     check(!str_contains($ht, '%{TIME}'), 'no end time');
     check(Fs::readJson($app->varDir . '/live.json')['build'] === $live, 'no rebuild');

@@ -82,7 +82,11 @@ test('menu: the admin sidebar shows sub-pages, opens the current section and mar
     }
 
     $page = $admin->handle(admin_req('GET', 'theme', [], ['headers' => ['accept' => 'text/html']]))->body;
-    contains($page, '<a href="/_lou/admin.php?r=theme" aria-current="page"><svg', 'Theme is a top-level item');
+    contains($page, '<li class="has-sub open"><a href="/_lou/admin.php?r=theme"><svg', 'Theme is a section');
+    contains($page, '?r=theme" aria-current="page"><span>Themes</span>', 'its first sub-page lists the themes');
+    contains($page, '?r=custom-css"><span>Custom CSS</span>', 'Custom CSS sits under Theme');
+    $page = $admin->handle(admin_req('GET', 'custom-css', [], ['headers' => ['accept' => 'text/html']]))->body;
+    contains($page, '?r=custom-css" aria-current="page"><span>Custom CSS</span>');
 
     $page = $admin->handle(admin_req('GET', 'builds', [], ['headers' => ['accept' => 'text/html']]))->body;
     contains($page, '<li class="has-sub open"><a href="/_lou/admin.php?r=history"><svg', 'Undo a publish (builds) lives under History');

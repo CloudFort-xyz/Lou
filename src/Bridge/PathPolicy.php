@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lou\Bridge;
 
 use Lou\Build\CustomCode;
+use Lou\Build\CustomCss;
 use Lou\LouException;
 
 /** Which files under site/ the LLM bridge may read and write. */
@@ -40,8 +41,8 @@ final class PathPolicy
             throw new LouException("Text files must be one of: " . implode(', ', self::TEXT_EXT) . ' (use upload_site_image for images)');
         }
         $top = explode('/', $path)[0];
-        if (!in_array($top, ['templates', 'content', 'assets', 'collections', 'taxonomies', 'fields', 'config.php', 'menu.json', 'redirects.json', CustomCode::FILE], true)) {
-            throw new LouException("Files must be under templates/, content/, assets/, collections/, taxonomies/ or fields/, or be config.php, menu.json, redirects.json, code.json");
+        if (!in_array($top, ['templates', 'content', 'assets', 'collections', 'taxonomies', 'fields', 'config.php', 'menu.json', 'redirects.json', CustomCode::FILE, CustomCss::FILE], true)) {
+            throw new LouException("Files must be under templates/, content/, assets/, collections/, taxonomies/ or fields/, or be config.php, menu.json, redirects.json, code.json, custom.css");
         }
     }
 
@@ -82,6 +83,9 @@ final class PathPolicy
         }
         if (!mb_check_encoding($content, 'UTF-8')) {
             return ["$path is not valid UTF-8"];
+        }
+        if ($path === CustomCss::FILE) {
+            return CustomCss::check($content);
         }
         $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
         return match ($ext) {

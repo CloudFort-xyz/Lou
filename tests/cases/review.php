@@ -173,7 +173,7 @@ test('theme: the design zip upload lives on the Theme page, not on Updates', fun
     $page = $get('theme')->body;
     contains($page, 'action="/_lou/admin.php?r=design-upload"');
     contains($page, 'No theme has been uploaded here yet.');
-    contains($page, 'aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 4.5');
+    contains($page, '?r=theme" aria-current="page"><span>Themes</span>');
     check(!str_contains($page, 'waiting for review'), 'nothing waiting');
 
     $zip = client_zip($app->siteDir, ['assets/css/site.css' => "body{color:#c9a227}\n"]);

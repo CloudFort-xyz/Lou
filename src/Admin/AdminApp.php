@@ -22,6 +22,7 @@ use Lou\Captcha\RecaptchaCaptcha;
 use Lou\Captcha\TurnstileCaptcha;
 use Lou\Build\Builder;
 use Lou\Build\CustomCode;
+use Lou\Build\CustomCss;
 use Lou\Build\ErrorPages;
 use Lou\Build\IndexNow;
 use Lou\Build\Maintenance;
@@ -219,6 +220,8 @@ final class AdminApp
         'GET maintenance'     => 'admin',
         'POST maintenance'    => 'admin',
         'GET theme'           => 'admin',
+        'GET custom-css'      => 'admin',
+        'POST custom-css'     => 'admin',
         'POST design-upload'  => 'admin',
         'POST theme-preview'  => 'admin',
         'POST theme-activate' => 'admin',
@@ -1784,6 +1787,57 @@ final class AdminApp
         return Response::redirect($this->self() . '?r=code');
     }
 
+    /**
+     * Theme → Custom CSS: site-wide CSS in site/custom.css, linked after the theme's stylesheets on every page, previews
+     * and the editor included. Not part of the theme, so switching themes keeps it. It goes through the draft, Review
+     * and History like every other change. Admins in the admin; assistants may change it too (unlike custom code):
+     * a stylesheet can't run code, and design work is what assistants are for.
+     */
+    private function rGetCustomCss(array $extra = []): Response
+    {
+        $d = $this->draft();
+        $d->rebase();
+        $css = $extra['css'] ?? CustomCss::read($d->app()->siteDir);
+        $live = CustomCss::read($this->app->siteDir);
+        return $this->page($this->tr('Custom CSS'), 'custom-css', [
+            'css'      => $css,
+            'problems' => $extra['problems'] ?? [],
+            'warnings' => isset($extra['problems']) ? [] : CustomCss::warnings($css, fn (string $s, array $v): string => $this->tr($s, $v)),
+            'live'     => $live !== '',
+            'drafted'  => in_array(CustomCss::FILE, $d->changedFiles(), true),
+            'staged'   => in_array(CustomCss::FILE, Workspace::staging($this->app)->changedFiles(), true),
+            'lines'    => $css === '' ? 0 : substr_count(rtrim($css), "\n") + 1,
+        ], isset($extra['problems']) ? 422 : 200);
+    }
+
+    private function rPostCustomCss(): Response
+    {
+        $css = CustomCss::clean($this->req->input('css'));
+        if ($problems = CustomCss::check($css)) {
+            // keep what was typed, so nothing is lost
+            return $this->rGetCustomCss(['problems' => array_map(fn (string $p): string => $this->tr($p), $problems), 'css' => $css]);
+        }
+        $d = $this->draft();
+        $d->open();
+        $file = $d->siteDir() . '/' . CustomCss::FILE;
+        $before = CustomCss::read($d->siteDir());
+        $changed = $before !== $css;
+        if ($changed) {
+            $css === '' ? @unlink($file) : Fs::write($file, $css);
+            $d->touch();
+        }
+        if (!$d->hasChanges()) {
+            $d->discard();
+        }
+        $this->db->audit('admin', 'custom-css', $changed ? sprintf('%d bytes', strlen($css)) : 'unchanged', $this->user());
+        $this->session->set('flash', match (true) {
+            !$changed     => $this->tr('Nothing changed.'),
+            $css === ''   => $this->tr('The custom CSS is removed in your draft. It is gone from the site once the change is published on the Review page.'),
+            default       => $this->tr('Saved to your draft. Check it in the preview, then publish it on the Review page.'),
+        });
+        return Response::redirect($this->self() . '?r=custom-css');
+    }
+
     /** JSON: page meta for the settings panel (when the editor navigates inside the preview). */
     private function rGetMeta(): Response
     {
@@ -2989,9 +3043,11 @@ final class AdminApp
                 $href = '?r=entry&collection=' . rawurlencode($m[1]) . '&id=' . rawurlencode($m[2]);
             } elseif (preg_match('#^content/site/([a-z]{2})\.json$#', $p, $m)) {
                 $href = '?r=site-details&lang=' . $m[1];
+            } elseif ($p === CustomCss::FILE) {
+                $href = '?r=custom-css';
             }
             $kind = match (true) {
-                str_starts_with($p, 'templates/'), str_starts_with($p, 'assets/') => 'theme',
+                str_starts_with($p, 'templates/'), str_starts_with($p, 'assets/'), $p === CustomCss::FILE => 'theme',
                 str_starts_with($p, 'content/')                                 => 'content',
                 default                                                         => 'settings',
             };

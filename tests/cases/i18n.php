@@ -78,6 +78,12 @@ function i18n_keys(): array
         'The secret key is not valid', 'The service could not be reached. Try again later.'] as $text) {
         $keys[$text] = 'dynamic';
     }
+    // why custom CSS is refused (CustomCss::check) and what it should check (CustomCss::warnings), on the Custom CSS page
+    $css = (string) file_get_contents(dirname(__DIR__, 2) . '/src/Build/CustomCss.php');
+    preg_match_all('/(?:say\(\$tr, |return \[)\'((?:[^\'\\\\]|\\\\.)*)\'/', $css, $m);
+    foreach ($m[1] as $lit) {
+        $keys[stripcslashes($lit)] = 'CustomCss.php';
+    }
     // what the security policy blocks in custom code (CustomCode::blocked, shown on the Custom code page)
     foreach (Lou\Build\CustomCode::BLOCKED as $text) {
         $keys[$text] = 'dynamic';

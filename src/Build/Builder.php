@@ -121,6 +121,10 @@ final class Builder
             if (is_dir($this->app->siteDir . '/assets')) {
                 Fs::copyDir($this->app->siteDir . '/assets', $tmp . '/assets');
             }
+            CustomCss::write($this->app->siteDir, $tmp);
+            foreach (CustomCss::warnings(CustomCss::read($this->app->siteDir)) as $note) {
+                $warnings[] = "Custom CSS: $note";
+            }
             $embeds->writeThumbs($tmp);
             array_push($warnings, ...$embeds->warnings());
             if ($live) {

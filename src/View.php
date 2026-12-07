@@ -63,7 +63,8 @@ final class View
             $this->content = $html;
             $html = $this->renderFile($name, []);
         }
-        return $html;
+        // Admin → Theme → Custom CSS comes after the theme's stylesheets, whatever the layout looks like
+        return \Lou\Build\CustomCss::inject($html, $this->site->app->siteDir, $this->site->urlPrefix);
     }
 
     /** Wrap this template's output in the named layout. */

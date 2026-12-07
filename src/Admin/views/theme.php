@@ -10,6 +10,7 @@
 <section class="widget settings-section">
   <h2><?= $t('Current theme') ?></h2>
   <p><?= $t('The theme is how the site looks: its page templates, styles, scripts and design images. Page texts, menus, settings and uploaded photos are not part of it, so they stay as they are when the theme changes.') ?></p>
+  <p><?= $t('For small style changes that stay when the theme changes, use {!css}.', ['css' => '<a href="' . $self . '?r=custom-css">' . $t('Custom CSS') . '</a>']) ?></p>
   <?php if ($last): ?>
     <p><?= $t('Last theme upload: <strong>{name}</strong>, {!time}, by {who}.', ['name' => $last['name'] !== '' ? $last['name'] : '?', 'time' => $time((string) $last['at']), 'who' => (string) ($last['actor'] ?? '?')]) ?></p>
   <?php else: ?>

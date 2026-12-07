@@ -7,6 +7,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### New
 
+- **Custom CSS.** Admin → Theme → Custom CSS is one box for site-wide styles. They are added to every
+  page after the theme's own styles, also in previews and the editor, and stay when the theme changes.
+  Saving goes through Review like any other change, and AI assistants can change it too (`custom.css`).
+  The box warns about unclosed braces, comments and quotes, and about files from other sites that the
+  security policy blocks.
 - **Download themes.** Admin → Theme has a Download button for every stored theme and for the theme in
   use (as it is now, server edits included). The zip holds only the design and can be uploaded under
   Theme on this or another Lou site. The web installer explains that such a zip cannot start a new site.

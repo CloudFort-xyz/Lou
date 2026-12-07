@@ -8,6 +8,7 @@ use Lou\Admin\FileUpload;
 use Lou\Admin\ImageProcessor;
 use Lou\Admin\Previews;
 use Lou\App;
+use Lou\Build\CustomCss;
 use Lou\Content\Fields;
 use Lou\Content\Site;
 use Lou\Content\Workspace;
@@ -37,7 +38,7 @@ final class Tools
             self::def('describe_site', 'Start here. Explains how this site is built (content model, templates, helpers, rules), lists languages, pages, templates and forms, and shows your draft and what is on staging.', []),
             self::def('list_site_files', 'List files of the site as you see it (your draft, which includes everything on staging).', ['prefix' => ['type' => 'string', 'description' => 'Optional folder, e.g. templates or content/pages/about']]),
             self::def('read_site_file', 'Read a text file of the site as you see it (your draft).', ['path' => $path], ['path']),
-            self::def('write_site_file', 'Create or replace a text file in your draft. PHP is checked against the template rules; JSON must be valid. code.json (custom code) is read-only.', ['path' => $path, 'content' => ['type' => 'string', 'description' => 'Full new file content (UTF-8)']], ['path', 'content']),
+            self::def('write_site_file', 'Create or replace a text file in your draft. PHP is checked against the template rules; JSON must be valid. code.json (custom code) is read-only. custom.css is the site-wide CSS added after the theme\'s stylesheets.', ['path' => $path, 'content' => ['type' => 'string', 'description' => 'Full new file content (UTF-8)']], ['path', 'content']),
             self::def('delete_site_file', 'Delete a file from your draft (e.g. a page language file or an unused template).', ['path' => $path], ['path']),
             self::def('upload_site_file', 'Add a video or a download (PDF, office file, CSV, zip, audio) to your draft, as it is (not converted). Returns the src to use in a video or file field. Use upload_site_image for images.', ['filename' => ['type' => 'string', 'description' => 'Its name with the extension, e.g. price-list.pdf or intro.mp4'], 'data_base64' => ['type' => 'string', 'description' => 'The file, base64-encoded']], ['filename', 'data_base64']),
             self::def('upload_site_image', 'Add an image to your draft (it is re-encoded to WebP and resized). Returns the src to use in content JSON.', ['filename' => ['type' => 'string'], 'data_base64' => ['type' => 'string', 'description' => 'JPEG, PNG, GIF or WebP, base64-encoded']], ['filename', 'data_base64']),
@@ -282,7 +283,9 @@ final class Tools
     {
         PathPolicy::checkAssistantWrite(PathPolicy::normalise($path));
         $s->write($path, $content);
-        return "Saved $path to your draft. Call build_preview to check the result.";
+        $notes = PathPolicy::normalise($path) === CustomCss::FILE ? CustomCss::warnings($content) : [];
+        return "Saved $path to your draft. Call build_preview to check the result."
+            . ($notes !== [] ? "\nCheck the CSS: " . implode(' ', $notes) : '');
     }
 
     private function delete(Workspace $s, string $path): string
@@ -486,6 +489,10 @@ final class Tools
         - code.json                  : admin code for the live site, {"head": html, "body": html, "csp": {"connect-src": ["https://…"]}};
                                        head/body go before </head> and </body> (analytics, tag managers). Read-only for you:
                                        only an administrator can change it, in the admin under Settings → Custom code.
+        - custom.css                 : site-wide CSS (Admin → Theme → Custom CSS), linked on every page after the theme's own
+                                       stylesheets, also in previews. Not part of the theme: theme switches keep it. Good for
+                                       small design tweaks; plain CSS only, no HTML tags. Files from other sites are blocked by
+                                       the CSP, so use /assets/ addresses. Bigger or theme-wide changes belong in assets/.
 
         ## Collections, taxonomies and custom fields
         A collection is a list of entries of one kind (news, jobs, products, team members), like a WordPress post type. Its
