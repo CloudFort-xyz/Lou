@@ -3947,7 +3947,7 @@ final class AdminApp
         $output = new Output($this->app);
         $id = 'rollback-' . bin2hex(random_bytes(3));
         $tmp = $output->tempDir($out, $id, $output->mode());
-        Fs::copyDir($this->app->varDir . "/builds/$name", $tmp);
+        Fs::copyDir($this->app->varDir . "/builds/$name", $tmp, true);
         $previews = $this->app->endpoint('p');
         if (is_dir($out . $previews)) {
             Fs::ensureDir(dirname($tmp . $previews));

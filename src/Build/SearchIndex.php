@@ -115,7 +115,7 @@ final class SearchIndex
             }
             $html = (string) file_get_contents("$dir/$rel");
             if (str_contains($html, self::MARKER)) {
-                file_put_contents("$dir/$rel", strtr($html, $map));
+                Fs::write("$dir/$rel", strtr($html, $map));
             }
         }
     }

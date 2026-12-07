@@ -101,7 +101,16 @@ final class FileUpload
         }
         $dest = rtrim($siteDir, '/') . '/' . $rel;
         Fs::ensureDir(dirname($dest));
-        if (!(PHP_SAPI === 'cli' ? copy($tmpFile, $dest) : move_uploaded_file($tmpFile, $dest))) {
+        // next to $dest first, then swapped in: a replaced file may be a hard link shared with a preview or a build
+        $tmp = dirname($dest) . '/.' . basename($dest) . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (!(PHP_SAPI === 'cli' ? copy($tmpFile, $tmp) : move_uploaded_file($tmpFile, $tmp))) {
+            @unlink($tmp);
+            throw new LouException('Saving the file failed');
+        }
+        try {
+            Fs::moveInto($tmp, $dest);
+        } catch (LouException) {
+            @unlink($tmp);
             throw new LouException('Saving the file failed');
         }
         return ['src' => '/' . $rel, 'size' => $size, 'type' => $ext];

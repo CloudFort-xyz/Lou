@@ -1329,6 +1329,18 @@ your draft ──submit──▶ staging (shared) ──publish──▶ site/ �
   upstream automatically (rebase), so a draft always shows the latest
   staged and published state plus the person's own changes. A draft with no
   changes left is deleted.
+- **Hard links, not copies.** Drafts, staging, previews, live builds,
+  archived builds and History link the files they share
+  (`Fs::copyFile(…, link: true)`), falling back to a copy where the file
+  system can't (another disk, `link()` disabled). So a site with large
+  uploads costs disk space and copying time once, not once per draft or
+  preview, and comparing a draft with its base skips linked files without
+  reading them. This is only safe because Lou never writes into an existing
+  file in place: `Fs::write()`, `Fs::copyFile()`, uploads and image
+  processing all write a temp file and rename it over the old name, so the
+  other links keep the old contents. New code must do the same. The
+  "not published yet" check hashes `site/` with a cache of file hashes
+  (`var/cache/file-hashes.json`, keyed by inode, size and modification time).
 - **Submit** copies only the files the draft changed into staging
   (`var/staging/`, opened from `site/` on first use) and records who
   submitted what, with an optional summary. If someone else submitted a

@@ -143,10 +143,8 @@ final class Output
         if (is_dir($from) && !is_link($from)) {
             Fs::copyDir($from, $to);
             Fs::removeDir($from);
-        } elseif (copy($from, $to)) {
-            unlink($from);
         } else {
-            throw new LouException("Cannot move $from to $to");
+            Fs::moveInto($from, $to);
         }
     }
 }
