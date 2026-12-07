@@ -3,8 +3,11 @@
 declare(strict_types=1);
 
 /**
- * Dependency-free test runner: php tests/run.php [part of a test name, to run only matching tests]
+ * Dependency-free test runner: php tests/run.php [part of a test name, to run only matching tests] [--jobs=N]
  * Each test gets a fresh copy of the example site in a temp install root.
+ *
+ * Tests run in several PHP processes at once, one per CPU core (--jobs=1 runs them all in this process,
+ * one after the other). Each process takes every Nth test, so a test must not depend on one that ran before it.
  */
 
 use Lou\App;
@@ -459,17 +462,104 @@ foreach (glob(__DIR__ . '/cases/*.php') ?: [] as $case) {
 
 // ------------------------------------------------------------------------- run
 
-if (($only = (string) ($argv[1] ?? '')) !== '') {
-    $tests = array_filter($tests, fn ($name) => str_contains($name, $only), ARRAY_FILTER_USE_KEY);
-}
-foreach ($tests as $name => $fn) {
-    try {
-        $fn();
-        echo "  ✓ $name\n";
-    } catch (Throwable $e) {
-        $failures++;
-        echo "  ✗ $name\n    " . get_class($e) . ': ' . $e->getMessage() . "\n    at " . $e->getFile() . ':' . $e->getLine() . "\n";
+$opts = ['only' => '', 'jobs' => null, 'shard' => null, 'report' => null];
+foreach (array_slice($argv, 1) as $arg) {
+    if (preg_match('/^--(jobs|shard|report)=(.*)$/', $arg, $m)) {
+        $opts[$m[1]] = $m[2];
+    } else {
+        $opts['only'] = $arg;
     }
 }
+if ($opts['only'] !== '') {
+    $tests = array_filter($tests, fn ($name) => str_contains($name, $opts['only']), ARRAY_FILTER_USE_KEY);
+}
+
+/** One test: null when it passed, else what went wrong. */
+function run_test(callable $fn): ?string
+{
+    try {
+        $fn();
+        return null;
+    } catch (Throwable $e) {
+        return get_class($e) . ': ' . $e->getMessage() . "\n    at " . $e->getFile() . ':' . $e->getLine();
+    }
+}
+
+function print_result(string $name, ?string $error): void
+{
+    echo $error === null ? "  ✓ $name\n" : "  ✗ $name\n    $error\n";
+}
+
+/** CPU cores, for the default number of processes. */
+function cpu_count(): int
+{
+    $n = (int) (getenv('NUMBER_OF_PROCESSORS') ?: 0);   // Windows
+    if ($n < 1 && is_readable('/proc/cpuinfo')) {
+        $n = substr_count((string) file_get_contents('/proc/cpuinfo'), "\nprocessor");
+        $n = $n ?: substr_count((string) file_get_contents('/proc/cpuinfo'), 'processor');
+    }
+    if ($n < 1 && function_exists('shell_exec')) {
+        $n = (int) @shell_exec('sysctl -n hw.ncpu 2>/dev/null');   // macOS, BSD
+    }
+    return max(1, $n);
+}
+
+// a worker started by the parent below: run every Nth test and write the results to a file
+if ($opts['shard'] !== null) {
+    [$i, $n] = array_map('intval', explode('/', $opts['shard']));
+    $results = [];
+    foreach (array_keys($tests) as $k => $name) {
+        if ($k % $n === $i) {
+            $results[$name] = run_test($tests[$name]);
+        }
+    }
+    file_put_contents((string) $opts['report'], json_encode($results));
+    exit(0);
+}
+
+$jobs = $opts['jobs'] !== null ? max(1, (int) $opts['jobs']) : min(cpu_count(), 8);
+$jobs = function_exists('proc_open') ? min($jobs, intdiv(count($tests), 4) ?: 1) : 1;   // a handful of tests: not worth a process
+$errors = [];
+if ($jobs === 1) {
+    foreach ($tests as $name => $fn) {
+        print_result($name, $errors[$name] = run_test($fn));
+    }
+} else {
+    $procs = [];
+    for ($i = 0; $i < $jobs; $i++) {
+        $base = sys_get_temp_dir() . '/lou-tests-' . getmypid() . "-$i";
+        $cmd = [PHP_BINARY, __FILE__, "--shard=$i/$jobs", "--report=$base.json"];
+        if ($opts['only'] !== '') {
+            $cmd[] = $opts['only'];
+        }
+        // output goes to a file, not a pipe: a chatty worker can't block on a full pipe
+        $procs[$i] = ['proc' => proc_open($cmd, [1 => ['file', "$base.out", 'w'], 2 => ['file', "$base.out", 'a']], $pipes), 'base' => $base];
+    }
+    $results = [];
+    foreach ($procs as $i => $p) {
+        $code = proc_close($p['proc']);
+        $out = (string) @file_get_contents("{$p['base']}.out");
+        $report = is_file("{$p['base']}.json") ? json_decode((string) file_get_contents("{$p['base']}.json"), true) : null;
+        @unlink("{$p['base']}.out");
+        @unlink("{$p['base']}.json");
+        if (trim($out) !== '') {
+            echo "  (output of worker $i)\n$out\n";
+        }
+        if (!is_array($report)) {
+            // the worker died (a fatal error): its tests count as failed
+            foreach (array_keys($tests) as $k => $name) {
+                if ($k % $jobs === $i) {
+                    $results[$name] = "worker $i stopped (exit code $code) before reporting";
+                }
+            }
+            continue;
+        }
+        $results += $report;
+    }
+    foreach (array_keys($tests) as $name) {   // in the usual order
+        print_result($name, $errors[$name] = array_key_exists($name, $results) ? $results[$name] : 'not run');
+    }
+}
+$failures = count(array_filter($errors, fn ($e) => $e !== null));
 echo "\n" . (count($tests) - $failures) . '/' . count($tests) . " passed\n";
 exit($failures ? 1 : 0);

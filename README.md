@@ -59,7 +59,7 @@ php lou submissions     # export form submissions as CSV
 php lou retry           # re-run failed email/newsletter/webhook actions
 php lou token add NAME  # bridge token for an assistant (or create one under Admin → Users → AI assistants)
 php lou version         # show the version
-php tests/run.php       # run the tests
+php tests/run.php       # run the tests (one process per CPU core; --jobs=1 for one)
 ```
 
 On the server, point the domain's document root at `public/`. Nothing else in the repo should be web-accessible.
