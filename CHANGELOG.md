@@ -12,6 +12,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
   delete. On the command line: `php lou backup cleanup --before=DATE` or `--keep=N`, which lists them and
   deletes only with `--yes`.
 
+### Changed
+
+- The admin's Submissions section is now called **Forms** (Hungarian: Űrlapok). Its address stays the
+  same, so bookmarks keep working.
+
 ### Fixed
 
 - A collection's Atom feed reads `datetime` fields that end in `Z` or an offset (such as

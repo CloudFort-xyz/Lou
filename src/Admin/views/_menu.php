@@ -40,7 +40,7 @@ return [
         ['route' => 'builds', 'label' => $t->plain('Undo a publish'), 'role' => 'admin'],
     ]],
     '-',
-    ['route' => 'submissions', 'label' => $t->plain('Submissions'), 'icon' => 'inbox', 'role' => 'editor', 'match' => ['submission'], 'count' => (int) ($unreadSubmissions ?? 0), 'title' => $t->plain('{n} unread', ['n' => (int) ($unreadSubmissions ?? 0)])],
+    ['route' => 'submissions', 'label' => $t->plain('Forms'), 'icon' => 'inbox', 'role' => 'editor', 'match' => ['submission'], 'count' => (int) ($unreadSubmissions ?? 0), 'title' => $t->plain('{n} unread', ['n' => (int) ($unreadSubmissions ?? 0)])],
     ['route' => 'subscribers', 'label' => $t->plain('Subscribers'), 'icon' => 'mail', 'role' => 'editor'],
     '-',
     // assistants are listed under Users: they are the site's other editors

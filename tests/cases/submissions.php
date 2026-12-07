@@ -39,7 +39,9 @@ test('submissions: unread badge in the menu, opening one marks it read, and it c
     $a = add_submission($db);
     add_submission($db, 'contact', 'Bob');
     $page = $admin->handle(admin_req('GET', 'dashboard', [], $html))->body;
-    contains($page, '<span class="count" title="2 unread">2</span>', 'badge on Submissions');
+    contains($page, '<span class="count" title="2 unread">2</span>', 'badge on Forms');
+    check(preg_match('~r=submissions"[^>]*>.*?Forms.*?<span class="count"~s', $page) === 1, 'the menu item is called Forms');
+    contains($admin->handle(admin_req('GET', 'submissions', [], $html))->body, '<h1>Forms</h1>', 'the page is called Forms');
     contains($admin->handle(admin_req('GET', 'submissions', [], $html))->body, 'class="unread"', 'unread rows stand out');
 
     $detail = $admin->handle(admin_req('GET', 'submission', [], ['query' => ['id' => $a]] + $html))->body;
