@@ -445,7 +445,7 @@ final class MediaLibrary
                 str_starts_with($rel, 'templates/')                                      => in_array($ext, ['php', 'html'], true),
                 str_starts_with($rel, self::UPLOADS)                                     => false,
                 str_starts_with($rel, 'assets/')                                         => in_array($ext, ['css', 'js'], true),
-                default                                                                  => in_array($rel, ['config.php', 'menu.json', 'code.json'], true),
+                default                                                                  => in_array($rel, ['config.php', 'menu.json', 'code.json', 'custom.css'], true),
             };
             if ($ok) {
                 $out[] = $rel;

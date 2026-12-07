@@ -165,7 +165,7 @@ final class Maintenance
                 $out .= $conds . '    RewriteRule ^' . preg_quote((string) $lang, '/') . "(/|\$) $dir/m/$lang/ [L]\n";
             }
         }
-        $out .= $conds . '    RewriteRule !^(' . preg_quote($dir, '/') . "/|assets/|\\.well-known/) $dir/m/$default/ [L]\n";
+        $out .= $conds . '    RewriteRule !^(' . preg_quote($dir, '/') . "/|assets/|custom\\.css\$|\\.well-known/) $dir/m/$default/ [L]\n";
         return self::START . "\n" . $out . '    ' . self::END;
     }
 

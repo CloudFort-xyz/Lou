@@ -126,7 +126,7 @@ final class ChangeList
             str_starts_with($path, 'collections/'), str_starts_with($path, 'taxonomies/'), str_starts_with($path, 'fields/') => 'menu',
             str_starts_with($path, 'content/')                                  => 'text',
             in_array($path, ['menu.json', 'config.php', 'redirects.json', 'code.json'], true) => 'menu',
-            str_starts_with($path, 'templates/'), (bool) preg_match('#^assets/(css|js|fonts?)/#', $path) => 'design',
+            str_starts_with($path, 'templates/'), $path === 'custom.css', (bool) preg_match('#^assets/(css|js|fonts?)/#', $path) => 'design',
             str_starts_with($path, 'assets/'), $path === 'media.json'           => 'images',
             default                                                             => 'other',
         };
@@ -173,6 +173,7 @@ final class ChangeList
             $path === 'config.php'     => self::say($tr, 'Site settings'),
             $path === 'redirects.json' => self::say($tr, 'Redirects'),
             $path === 'code.json'      => self::say($tr, 'Custom code (analytics, tracking)'),
+            $path === 'custom.css'     => self::say($tr, 'Custom CSS (every page)'),
             $path === 'media.json'     => self::say($tr, 'Media folders'),
             $path === 'templates/layout.php'           => self::say($tr, 'Template: layout (every page)'),
             str_starts_with($path, 'templates/partials/') => self::say($tr, 'Template part: {name}', ['name' => preg_replace('/\.php$/', '', substr($path, 19))]),
