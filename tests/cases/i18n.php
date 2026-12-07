@@ -13,7 +13,7 @@ function i18n_keys(): array
 {
     $src = dirname(__DIR__, 2) . '/src/Admin';
     $keys = [];
-    foreach ([...glob("$src/views/*.php"), "$src/AdminApp.php"] as $f) {
+    foreach ([...glob("$src/views/*.php"), "$src/AdminApp.php", ...glob("$src/Routes/*.php")] as $f) {
         preg_match_all('/(?:\$t(?:->plain)?|->tr)\(\s*(\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*")/', (string) file_get_contents($f), $m);
         foreach ($m[1] as $lit) {
             $keys[stripcslashes(substr($lit, 1, -1))] = basename($f);
@@ -55,7 +55,8 @@ function i18n_keys(): array
         }
     }
     // and so do the messages of the settings, backups, updates, themes, Review and the editor's saves (AdminApp::trError)
-    foreach (['src/App.php', 'src/Admin/AdminApp.php', 'src/Admin/EntryForm.php', 'src/Content/ContentStore.php', 'src/Content/History.php',
+    foreach ([...array_map(fn (string $f): string => 'src/Admin/Routes/' . basename($f), glob(dirname(__DIR__, 2) . '/src/Admin/Routes/*.php') ?: []),
+        'src/App.php', 'src/Admin/AdminApp.php', 'src/Admin/EntryForm.php', 'src/Content/ContentStore.php', 'src/Content/History.php',
         'src/Content/Workspace.php', 'src/Bridge/Tokens.php', 'src/Bridge/SiteUpdates.php', 'src/Bridge/OAuth.php', 'src/Bridge/PathPolicy.php',
         'src/Support/QrCode.php', 'src/Backup/Backup.php', 'src/Setup/Release.php', 'src/Setup/SiteArchive.php', 'src/Setup/ThemeLibrary.php',
         'src/Setup/Updater.php', 'src/Mail/MailSettings.php', 'src/Mail/PhpMailerMailer.php', 'src/Newsletter/MailchimpProvider.php',
