@@ -228,6 +228,7 @@ body.guest{background:var(--bg)}
 .settings-section .actions+.actions{margin-top:.75rem}.page-head+.glance{margin:0 0 1rem}
 .login{display:grid;gap:.85rem;max-width:22rem}
 .login h1{font-size:1.15rem;margin:0}
+.login>.btn{justify-content:center;padding-block:.6rem}
 
 /* editor (full-screen) */
 body.full{height:100vh;overflow:hidden}
