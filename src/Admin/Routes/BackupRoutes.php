@@ -195,16 +195,13 @@ trait BackupRoutes
         $this->db = new Database($this->app->databaseFile());
         $name = mb_substr(basename(str_replace('\\', '/', (string) ($file['name'] ?? ''))), 0, 100) ?: 'a backup';
         $this->db->audit('admin', 'restore', basename($r['safety']) . ' → staging: ' . count($r['files']) . ' files (' . implode(', ', $r['parts']) . ')', $this->user());
-        $previews = new Previews($this->app);
         if (!array_intersect(['content', 'media', 'design'], $r['parts'])) {
             return $this->done('backups', $this->tr('Restored: {parts}. The site itself was not changed. The current state was saved as {file}.', ['parts' => $this->partNames($r['parts']), 'file' => basename($r['safety'])]));
         }
         if ($r['files'] === []) {
             return $this->done('backups', $this->tr('The backup’s content is the same as the live site, so nothing was put on Review. The current state was saved as {file}.', ['file' => basename($r['safety'])]));
         }
-        $staging->addSubmission($this->owner(), "Restore from $name", $r['files']);
-        $p = $previews->staging($this->app->siteUrl($this->req), $this->user());
-        $previews->rebuild(null, $p ? [$p['token']] : []);
+        (new Previews($this->app))->submitted($this->owner(), "Restore from $name", $r['files'], $this->app->siteUrl($this->req), $this->user());
         return $this->done('review', $this->tr('The backup is on Review ({n} change). Check the preview, then publish. The current state was saved as {file}.|The backup is on Review ({n} changes). Check the preview, then publish. The current state was saved as {file}.', ['n' => count($r['files']), 'file' => basename($r['safety'])]));
     }
 }

@@ -293,7 +293,7 @@ trait ThemeRoutes
             }
         }
         if (!$r['submitted']) {
-            (new Previews($this->app))->rebuild('draft:' . $this->owner());
+            $this->rebuildDraftPreviews();
         } elseif (!$r['skipped'] && !$r['rejected'] && !$r['replaced']) {
             $vars = ['name' => $name, 'changes' => $this->tr('{n} change|{n} changes', ['n' => count($r['written']) + count($r['deleted'])])];
             return $this->done('review', ($replace ? $this->tr('The switch to the theme {name} is on staging ({changes}).', $vars)

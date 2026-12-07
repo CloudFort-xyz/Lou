@@ -643,6 +643,12 @@ final class AdminApp
         return 'user:' . $this->user();
     }
 
+    /** After a change to this person's draft: rebuild the previews that show it (the editor's, their share links). */
+    private function rebuildDraftPreviews(): void
+    {
+        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+    }
+
     private function draft(): Workspace
     {
         return Workspace::draft($this->app, $this->owner());
@@ -733,11 +739,7 @@ final class AdminApp
     private function submitDraft(Workspace $d, string $summary, bool $force, ?bool &$ready = null): array
     {
         $files = $d->apply($force);
-        Workspace::staging($this->app)->addSubmission($this->owner(), $summary, $files);
-        $previews = new Previews($this->app);
-        $p = $previews->staging($this->app->siteUrl($this->req), $this->user());
-        $previews->rebuild(null, $p ? [$p['token']] : []);
-        $ready = $p !== null;
+        $ready = (new Previews($this->app))->submitted($this->owner(), $summary, $files, $this->app->siteUrl($this->req), $this->user()) !== null;
         $this->db->audit('editor', 'submit', implode(', ', $files), $this->user());
         return $files;
     }

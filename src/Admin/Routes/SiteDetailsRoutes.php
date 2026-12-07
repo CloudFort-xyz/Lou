@@ -56,7 +56,7 @@ trait SiteDetailsRoutes
         });
         $this->db->audit('editor', 'site-details', "$lang " . implode(',', $changed), $this->user());
         if ($changed) {
-            (new Previews($this->app))->rebuild('draft:' . $this->owner());
+            $this->rebuildDraftPreviews();
         }
         $this->session->set('flash', $changed
             ? $this->tr('Saved {n} change to your draft. It shows on every page once it is published: submit it on the Review page.|Saved {n} changes to your draft. They show on every page once they are published: submit them on the Review page.', ['n' => count($changed)])
@@ -72,7 +72,7 @@ trait SiteDetailsRoutes
         $image = $this->sharedImageInput();
         $this->inDraft(fn (ContentStore $c) => $c->setSharedImage($lang, $key, $image));
         $this->db->audit('editor', 'site-image', "$lang $key", $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         $this->session->set('flash', isset($image['src'])
             ? $this->tr('Image replaced in your draft, in every language. It shows on every page once it is published.')
             : $this->tr('Saved to your draft. It shows on every page once it is published.'));
@@ -159,7 +159,7 @@ trait SiteDetailsRoutes
         });
         $this->db->audit('editor', 'site-menu', "$lang " . implode(',', $changed), $this->user());
         if ($changed) {
-            (new Previews($this->app))->rebuild('draft:' . $this->owner());
+            $this->rebuildDraftPreviews();
         }
         $this->session->set('flash', $changed
             ? $this->tr('The menu is saved in your draft. It shows on every page once it is published: submit it on the Review page.')
