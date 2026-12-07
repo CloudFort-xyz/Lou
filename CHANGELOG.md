@@ -3,7 +3,14 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.8.0
+
+### New
+
+- **Clean up old backups.** Backups → Clean up backups lists the backups a rule matches (made before a
+  date and time, or all but the newest N), each one ticked; untick the ones to keep, then confirm to
+  delete. On the command line: `php lou backup cleanup --before=DATE` or `--keep=N`, which lists them and
+  deletes only with `--yes`.
 
 ### New
 
