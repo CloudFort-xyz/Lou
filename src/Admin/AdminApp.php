@@ -44,6 +44,7 @@ use Lou\Http\CloudflareAccess;
 use Lou\Http\Request;
 use Lou\Http\Response;
 use Lou\LouException;
+use Lou\Settings;
 use Lou\Setup\Deployer;
 use Lou\Setup\DesignImport;
 use Lou\Setup\ThemeLibrary;
@@ -1398,14 +1399,13 @@ final class AdminApp
     private function rPostAdminAccess(): Response
     {
         $access = $this->access();
-        $before = $this->app->settings();
-        $settings = $before;
+        $set = [];   // key => new value, null to remove it
         $log = [];
 
         if (!$access->fromEnv('admin_host')) {
             $host = trim($this->req->input('admin_host'));
             if ($host === '') {
-                unset($settings['admin_host']);
+                $set['admin_host'] = null;
                 $log[] = 'admin_host off';
             } else {
                 $host = AdminAccess::normalizeHost($host);
@@ -1419,7 +1419,7 @@ final class AdminApp
                 if (!AdminAccess::sameHost($host, $this->req->header('host'))) {
                     throw new LouException($this->tr('Open the admin at {url} and save this setting there. That proves the address works, so nobody gets locked out.', ['url' => $this->originFor($host) . $this->self() . '?r=security']));
                 }
-                $settings['admin_host'] = $host;
+                $set['admin_host'] = $host;
                 $log[] = "admin_host $host";
             }
         }
@@ -1428,7 +1428,7 @@ final class AdminApp
             $team = trim($this->req->input('cf_team'));
             $aud = trim($this->req->input('cf_aud'));
             if ($team === '' && $aud === '') {
-                unset($settings['cloudflare_access']);
+                $set['cloudflare_access'] = null;
                 $log[] = 'cloudflare_access off';
             } else {
                 $team = CloudflareAccess::normalizeTeam($team);
@@ -1437,22 +1437,24 @@ final class AdminApp
                 if ($verifier->verify($this->req->header(CloudflareAccess::HEADER)) === null) {
                     throw new LouException($this->tr('This page was not opened through Cloudflare Access with that team and application, so the check would lock everyone out. Reason: {reason}', ['reason' => $verifier->failure()]));
                 }
-                $settings['cloudflare_access'] = ['team' => $team, 'aud' => $aud];
+                $set['cloudflare_access'] = ['team' => $team, 'aud' => $aud];
                 $log[] = "cloudflare_access $team";
             }
         }
 
-        if ($settings == $before) {
+        $changed = Settings::update($this->app, static function (array $s) use ($set): array {
+            foreach ($set as $key => $value) {
+                if ($value === null) {
+                    unset($s[$key]);
+                } else {
+                    $s[$key] = $value;
+                }
+            }
+            return $s;
+        }, fn () => (new Builder(new App($this->app->root)))->build());   // the web root's .htaccess limits the admin address to the admin folder
+
+        if (!$changed) {
             return $this->done('security#admin-host', $this->tr('Nothing changed.'));
-        }
-        $file = $this->app->varDir . '/settings.json';
-        Fs::writeJson($file, $settings);
-        try {
-            // the web root's .htaccess limits the admin address to the admin folder
-            (new Builder(new App($this->app->root)))->build();
-        } catch (\Throwable $e) {
-            Fs::writeJson($file, $before);
-            throw $e;
         }
         $this->db->audit('admin', 'settings', implode(', ', $log), $this->user());
         return $this->done('security#admin-host', $this->tr('Saved. The live site was rebuilt.'));
@@ -1519,9 +1521,10 @@ final class AdminApp
         if ($in['captcha'] !== 'off' && in_array($in['provider'], Protection::EXTERNAL, true) && !$this->captchaKeysReady()[$in['provider']]) {
             throw new LouException($this->tr('Add the keys for {service} on the Spam protection page first.', ['service' => $this->captchaName($in['provider'])]));
         }
-        $settings = $this->app->settings();
-        $settings['protection'] = ['login' => $in] + (array) ($settings['protection'] ?? []);
-        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        Settings::update($this->app, static function (array $s) use ($in): array {
+            $s['protection'] = ['login' => $in] + (array) ($s['protection'] ?? []);
+            return $s;
+        });
         $this->db->audit('admin', 'settings', "login protection: captcha {$in['captcha']} ({$in['provider']}), limits {$in['ip_limit']}/{$in['account_limit']}", $this->user());
         return $this->done('security#login-protection', $this->tr('Login protection saved.'));
     }
@@ -1593,17 +1596,11 @@ final class AdminApp
             $forms[$id] = ['captcha' => $type ?? 'none', 'max' => $max, 'window' => $minutes * 60];
         }
         $strength = $this->req->input('strength');
-        $file = $this->app->varDir . '/settings.json';
-        $before = $this->app->settings();
-        $settings = $before;
-        $settings['protection'] = ['forms' => $forms, 'strength' => isset(Protection::STRENGTHS[$strength]) ? $strength : 'normal'] + (array) ($settings['protection'] ?? []);
-        Fs::writeJson($file, $settings);
-        try {
-            (new Builder(new App($this->app->root)))->build();
-        } catch (\Throwable $e) {
-            Fs::writeJson($file, $before);
-            throw $e;
-        }
+        $strength = isset(Protection::STRENGTHS[$strength]) ? $strength : 'normal';
+        Settings::update($this->app, static function (array $s) use ($forms, $strength): array {
+            $s['protection'] = ['forms' => $forms, 'strength' => $strength] + (array) ($s['protection'] ?? []);
+            return $s;
+        }, fn () => (new Builder(new App($this->app->root)))->build());
         $this->db->audit('admin', 'settings', 'spam protection: ' . implode(', ', array_map(static fn (string $id, array $f): string => "$id {$f['captcha']} {$f['max']}/" . ($f['window'] / 60) . 'min', array_keys($forms), $forms)), $this->user());
         return $this->done('spam-protection', $this->tr('Spam protection saved. The live site was rebuilt.'));
     }
@@ -1640,33 +1637,27 @@ final class AdminApp
         } elseif (!$remove && (string) Env::load($this->app)->get("{$type}_secret", '') === '') {
             throw new LouException($this->tr('Enter the secret key too.'));
         }
-        $file = $this->app->varDir . '/settings.json';
-        $before = $this->app->settings();
-        $settings = $before;
-        $keys = (array) ($settings['protection']['keys'] ?? []);
         if ($remove) {
-            unset($keys[$type]);
             Env::storeAdminSecret($this->app, "{$type}_secret", null);
-        } else {
-            $keys[$type] = $siteKey;
-            if ($secret !== '') {
-                Env::storeAdminSecret($this->app, "{$type}_secret", $secret);
-            }
+        } elseif ($secret !== '') {
+            Env::storeAdminSecret($this->app, "{$type}_secret", $secret);
         }
-        if ($type === 'recaptcha' && !$remove) {
-            $keys['recaptcha_min_score'] = max(0.1, min(0.9, round((float) $this->req->input('min_score'), 1)));
-        }
-        $settings['protection'] = ['keys' => $keys] + (array) ($settings['protection'] ?? []);
-        Fs::writeJson($file, $settings);
+        $minScore = max(0.1, min(0.9, round((float) $this->req->input('min_score'), 1)));
         // forms that use this service carry its site key in their HTML
-        if (array_filter(array_keys((array) ($this->app->config['forms'] ?? [])), fn ($id): bool => $protection->formCaptcha((string) $id) === $type)) {
-            try {
-                (new Builder(new App($this->app->root)))->build();
-            } catch (\Throwable $e) {
-                Fs::writeJson($file, $before);
-                throw $e;
+        $rebuild = (bool) array_filter(array_keys((array) ($this->app->config['forms'] ?? [])), fn ($id): bool => $protection->formCaptcha((string) $id) === $type);
+        Settings::update($this->app, static function (array $s) use ($type, $remove, $siteKey, $minScore): array {
+            $keys = (array) ($s['protection']['keys'] ?? []);
+            if ($remove) {
+                unset($keys[$type]);
+            } else {
+                $keys[$type] = $siteKey;
+                if ($type === 'recaptcha') {
+                    $keys['recaptcha_min_score'] = $minScore;
+                }
             }
-        }
+            $s['protection'] = ['keys' => $keys] + (array) ($s['protection'] ?? []);
+            return $s;
+        }, $rebuild ? fn () => (new Builder(new App($this->app->root)))->build() : null);
         $this->db->audit('admin', 'settings', "captcha keys $type " . ($remove ? 'removed' : 'saved'), $this->user());
         return $this->done('spam-protection#keys', $remove ? $this->tr('The {service} keys were removed.', ['service' => $this->captchaName($type)])
             : $this->tr('The {service} keys were checked and saved.', ['service' => $this->captchaName($type)]));
@@ -1691,13 +1682,7 @@ final class AdminApp
         if ($slug !== null && !App::validAdminSlug($slug)) {
             throw new LouException($this->tr('The address may use lowercase letters, digits, _ and -, 12 to 64 characters, and must start with a letter or digit.'));
         }
-        $settings = $this->app->settings();
-        if ($slug === null) {
-            unset($settings['admin_slug']);
-        } else {
-            $settings['admin_slug'] = $slug;
-        }
-        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        Settings::put($this->app, 'admin_slug', $slug);
         // the address itself stays out of the audit log
         $this->db->audit('admin', 'settings', 'admin_slug ' . ($slug === null ? 'off' : 'changed'), $this->user());
         $app = new App($this->app->root);
@@ -1714,21 +1699,7 @@ final class AdminApp
         if (!in_array($mode, CustomCode::CSP_MODES, true)) {
             throw new LouException($this->tr('Unknown setting'));
         }
-        $file = $this->app->varDir . '/settings.json';
-        $before = $this->app->settings();
-        $settings = $before;
-        if ($mode === CustomCode::CSP_STRICT) {
-            unset($settings['csp']);
-        } else {
-            $settings['csp'] = $mode;
-        }
-        Fs::writeJson($file, $settings);
-        try {
-            (new Builder(new App($this->app->root)))->build();
-        } catch (\Throwable $e) {
-            Fs::writeJson($file, $before);
-            throw $e;
-        }
+        Settings::put($this->app, 'csp', $mode === CustomCode::CSP_STRICT ? null : $mode, fn () => (new Builder(new App($this->app->root)))->build());
         $this->db->audit('admin', 'settings', "csp $mode", $this->user());
         return $this->done('security', match ($mode) {
             CustomCode::CSP_STRICT => $this->tr('The strict security policy is on again. The live site was rebuilt.'),
@@ -3451,9 +3422,7 @@ final class AdminApp
         }
         $transport = $in['mail']['transport'];
         $host = $in['smtp']['host'] ?? '';
-        $settings = $this->app->settings();
-        $settings['mail'] = $in['mail'];
-        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        Settings::put($this->app, 'mail', $in['mail']);
         $this->db->audit('admin', 'settings', "mail $transport" . ($host !== '' ? " via $host" : ''), $this->user());
         return Response::redirect($this->self() . '?r=email&mail-saved=1');
     }
@@ -3494,13 +3463,7 @@ final class AdminApp
         if ($lang !== '' && !isset(I18n::LANGUAGES[$lang])) {
             throw new LouException($this->tr('Unknown language'));
         }
-        $settings = $this->app->settings();
-        if ($lang === '') {
-            unset($settings['admin_language']);
-        } else {
-            $settings['admin_language'] = $lang;
-        }
-        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        Settings::put($this->app, 'admin_language', $lang === '' ? null : $lang);
         $this->db->audit('admin', 'settings', 'admin_language ' . ($lang ?: 'auto'), $this->user());
         return Response::redirect($this->self() . '?r=settings&language-saved=1#admin-language');
     }
@@ -3518,18 +3481,12 @@ final class AdminApp
         if ($dir === $this->app->config['endpoint_dir']) {
             return Response::redirect($this->self() . '?r=settings#endpoint-dir');
         }
-        $file = $this->app->varDir . '/settings.json';
-        $before = $this->app->settings();
-        $settings = $before;
-        $settings['endpoint_dir'] = $dir;
-        Fs::writeJson($file, $settings);
-        $app = new App($this->app->root);
-        try {
+        $app = null;
+        Settings::put($this->app, 'endpoint_dir', $dir, function () use (&$app): void {
+            $app = new App($this->app->root);
             (new Builder($app))->build();
-        } catch (\Throwable $e) {
-            Fs::writeJson($file, $before);
-            throw $e;
-        }
+        });
+        $app ??= new App($this->app->root);
         $this->db->audit('admin', 'settings', "endpoint_dir $dir", $this->user());
         (new Previews($app))->rebuild();
         return Response::redirect($app->adminPath() . '?r=settings&endpoint-saved=1#endpoint-dir');
@@ -3567,10 +3524,10 @@ final class AdminApp
                 : $this->tr('Nothing was sent: {reason}', ['reason' => $r['message'] ?? $this->tr('the site has no pages to send.')]));
         }
         $on = $this->req->input('enabled') === '1';
-        $settings = $this->app->settings();
-        $current = (array) ($settings['indexnow'] ?? []);
-        $settings['indexnow'] = ['enabled' => $on, 'key' => (string) ($current['key'] ?? '') ?: IndexNow::newKey()];
-        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        Settings::update($this->app, static function (array $s) use ($on): array {
+            $s['indexnow'] = ['enabled' => $on, 'key' => (string) ($s['indexnow']['key'] ?? '') ?: IndexNow::newKey()];
+            return $s;
+        });
         $this->db->audit('admin', 'settings', 'indexnow ' . ($on ? 'on' : 'off'), $this->user());
         (new Builder(new App($this->app->root)))->build();   // publishes or removes the key file
         return $this->done('search-engines', $on
@@ -3580,11 +3537,9 @@ final class AdminApp
 
     private function rPostSettings(): Response
     {
-        $file = $this->app->varDir . '/settings.json';
-        $settings = $this->app->settings();
-        $settings['base_url'] = App::normalizeBaseUrl($this->req->input('base_url'));
-        Fs::writeJson($file, $settings);
-        $this->db->audit('admin', 'settings', 'base_url ' . $settings['base_url'], $this->user());
+        $baseUrl = App::normalizeBaseUrl($this->req->input('base_url'));
+        Settings::put($this->app, 'base_url', $baseUrl);
+        $this->db->audit('admin', 'settings', 'base_url ' . $baseUrl, $this->user());
         // the sitemap, hreflang and canonical links are built from base_url
         (new Builder(new App($this->app->root)))->build();
         (new Previews($this->app))->rebuild();
@@ -4481,9 +4436,7 @@ final class AdminApp
         if ($on && !$this->users()->hasTotp((string) $this->user())) {
             throw new LouException($this->tr('Turn on two-step login for yourself first, on your Profile page.'));
         }
-        $settings = $this->app->settings();
-        $settings['require_2fa'] = $on;
-        Fs::writeJson($this->app->varDir . '/settings.json', $settings);
+        Settings::put($this->app, 'require_2fa', $on);
         $this->db->audit('admin', 'settings', 'require_2fa ' . ($on ? 'on' : 'off'), $this->user());
         return $this->done('security#two-step-policy', $on ? $this->tr('Two-step login is now required. People without it set it up the next time they open the admin.')
             : $this->tr('Two-step login is optional again.'));

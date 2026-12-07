@@ -881,6 +881,14 @@ provider sync status), `rate_limits`, `audit_log` (who changed what, from
 editor, LLM or CLI), `changesets` (LLM proposals) and `previews` (tokens,
 expiry).
 
+Everything else is plain files. `Fs::write` writes each one to a temp file
+next to it and renames it into place, so a reader sees the old or the new
+file, never half of one, and an existing file keeps its permissions.
+`var/settings.json` is only changed through `Lou\Settings::update()` (or
+`put()`), which holds a lock (`var/settings.json.lock`) while it reads,
+changes and writes it; when the rebuild that follows a change fails, only the
+keys that change touched are put back.
+
 ## 8. Admin and inline editor
 
 - At the admin's secret address (7; `/_lou/admin.php` without one): log

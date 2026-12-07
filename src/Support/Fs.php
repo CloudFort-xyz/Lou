@@ -15,11 +15,41 @@ final class Fs
         }
     }
 
+    /**
+     * Write a file in one step: the contents go to a temp file next to it, which then replaces the file. Someone
+     * reading it at the same moment (another request, a build) gets the old or the new version, never half of one,
+     * and a full disk leaves the old file as it was. An existing file keeps its permissions (e.g. 0600).
+     */
     public static function write(string $file, string $contents): void
     {
-        self::ensureDir(dirname($file));
-        if (file_put_contents($file, $contents, LOCK_EX) === false) {
+        $dir = dirname($file);
+        self::ensureDir($dir);
+        $tmp = $dir . '/.' . basename($file) . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, $contents) !== strlen($contents)) {
+            @unlink($tmp);
             throw new LouException("Cannot write file: $file");
+        }
+        $mode = is_file($file) ? @fileperms($file) : false;
+        if ($mode !== false) {
+            @chmod($tmp, $mode & 0777);
+        }
+        if (!self::replace($tmp, $file)) {
+            @unlink($tmp);
+            throw new LouException("Cannot write file: $file");
+        }
+    }
+
+    /** rename() over an existing file; on Windows a reader holding the file open can make it fail for a moment. */
+    private static function replace(string $from, string $to): bool
+    {
+        for ($try = 0; ; $try++) {
+            if (@rename($from, $to)) {
+                return true;
+            }
+            if (PHP_OS_FAMILY !== 'Windows' || $try >= 4) {
+                return false;
+            }
+            usleep(20000);
         }
     }
 

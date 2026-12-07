@@ -3,6 +3,21 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Fixed
+
+- **Files are written in one step.** Lou now writes every file to a temp file next to it and then swaps it
+  in, so a request or build that reads a file at the same moment sees the old or the new version, never half
+  of one, and a full disk leaves the old file as it was. Before, a half-written `var/settings.json` could be
+  read as empty for one request (and the MCP switch could then save over the other settings). Existing
+  files keep their permissions.
+- **Saving settings at the same moment.** Every change to `var/settings.json` (admin, assistants' on/off
+  switch, `php lou`) now goes through one locked step, so two people saving different settings at once can't
+  undo each other's change. When a setting needs a rebuild and the rebuild fails, only that setting goes
+  back. Keys that Lou doesn't know are kept, and a hand-edited file that isn't valid JSON is refused instead
+  of overwritten.
+
 ## 0.8.0
 
 ### New

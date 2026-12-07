@@ -9,7 +9,7 @@ use Lou\Build\ErrorPages;
 use Lou\Db\Database;
 use Lou\Env;
 use Lou\Http\Response;
-use Lou\Support\Fs;
+use Lou\Settings;
 
 /**
  * Whether assistants can reach the site at all (mcp.php and oauth.php), and what they may do there.
@@ -196,7 +196,7 @@ final class McpSwitch
 
     private function settingsFile(): string
     {
-        return $this->app->varDir . '/settings.json';
+        return Settings::file($this->app);
     }
 
     /** The 'mcp' entry of var/settings.json, or null when there is none yet. */
@@ -209,11 +209,7 @@ final class McpSwitch
 
     private function store(array $mcp): void
     {
-        $file = $this->settingsFile();
-        $data = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
-        $data = is_array($data) ? $data : [];
-        $data['mcp'] = $mcp;
-        Fs::writeJson($file, $data);
+        Settings::put($this->app, 'mcp', $mcp);
     }
 
     private function stamp(array $raw, string $by): array
