@@ -15,6 +15,9 @@
   <?php else: ?>
     <p class="muted"><?= $t('No theme has been uploaded here yet. The site uses the theme it was installed with.') ?></p>
   <?php endif ?>
+  <form method="post" action="<?= $self ?>?r=theme-download" class="inline">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="id" value="current">
+    <button class="btn" type="submit" title="<?= $t('A zip you can upload under Theme on this or another Lou site. It holds only the design: no page texts, settings or uploaded photos.') ?>"><?= $t('Download the current theme') ?></button></form>
   <?php if ($themeStaged): ?>
     <div class="alert"><?= $t('Theme changes are waiting for review on staging ({changes}).', ['changes' => $t->plain('{n} file|{n} files', ['n' => $themeStaged])]) ?> <a href="<?= $self ?>?r=review#staging"><?= $t('Go to Review') ?></a></div>
   <?php endif ?>
@@ -40,6 +43,9 @@
         <tr><td><strong><?= $e($th['name']) ?></strong><?php if ($inUse): ?> <span class="badge"><?= $t('In use') ?></span><?php endif ?></td>
           <td><?= $time((string) $th['at']) ?><?php if (!empty($th['by'])): ?> <span class="muted">· <?= $e($th['by']) ?></span><?php endif ?></td>
           <td class="cell-actions">
+            <form method="post" action="<?= $self ?>?r=theme-download" class="inline">
+              <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="id" value="<?= $e($th['id']) ?>">
+              <button class="btn" type="submit" title="<?= $t('A zip you can upload under Theme on this or another Lou site') ?>"><?= $t('Download') ?></button></form>
             <?php if (!$inUse): ?>
             <form method="post" action="<?= $self ?>?r=theme-preview" class="inline" target="_blank">
               <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="id" value="<?= $e($th['id']) ?>">
@@ -58,6 +64,7 @@
     <details class="fold fold-small">
       <summary><?= $t('Technical details') ?></summary>
       <p class="muted"><?= $t('Themes are kept in <code>var/themes/</code>, outside the web root: only <code>templates/</code> and <code>assets/</code> (without <code>assets/uploads/</code>). A preview builds the live content with that theme at a secret link, and is rebuilt after every publish. Switching makes the design exactly the theme\'s, so changes made on the server since the last upload are replaced; the result page lists them, and History can bring them back.') ?></p>
+      <p class="muted"><?= $t('A downloaded theme zip has <code>site/templates/</code> and <code>site/assets/</code>, plus a placeholder <code>site/config.php</code> and an empty <code>site/content/</code> so the upload recognises it. <strong>Download the current theme</strong> takes the design in use right now, including changes made on the server since the last upload.') ?></p>
       <ul><?php foreach ($themes as $th): ?><li><code><?= $e($th['id']) ?></code>: <?= $e($th['name']) ?>, <?= $e($t->plain('{n} file|{n} files', ['n' => (int) $th['files']])) ?>, <?= $e(number_format(((int) $th['bytes']) / 1024, 0)) ?> KB</li><?php endforeach ?></ul>
     </details>
   <?php endif ?>

@@ -115,6 +115,46 @@ final class ThemeLibrary
         Fs::removeDir($this->path($id));
     }
 
+    /**
+     * Write a theme as a zip that Admin → Theme accepts back, here or on another Lou site: site/templates/ and
+     * site/assets/ (without editor uploads), plus the placeholder site/config.php and empty site/content/ that
+     * the upload looks for to find the site folder. Nothing else of the site goes in: no pages, menu, settings,
+     * database or secrets. An upload only ever reads templates/ and assets/ from it.
+     * @param ?string $id a stored theme, or null for the design in use
+     * @return int the number of theme files in the zip
+     */
+    public function writeZip(?string $id, string $out): int
+    {
+        $site = $id === null ? $this->app->siteDir : $this->siteDir($id);
+        $files = array_keys(Deployer::designHashes($site));
+        if ($files === []) {
+            throw new LouException('The theme has no templates or assets');
+        }
+        $zip = new \ZipArchive();
+        if ($zip->open($out, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            throw new LouException('Cannot create the theme zip');
+        }
+        $zip->addFromString('site/config.php', self::ZIP_CONFIG);
+        $zip->addEmptyDir('site/content');
+        foreach ($files as $rel) {
+            $zip->addFile("$site/$rel", "site/$rel");
+        }
+        if (!$zip->close()) {
+            throw new LouException('Cannot write the theme zip');
+        }
+        return count($files);
+    }
+
+    private const ZIP_CONFIG = <<<'PHP'
+        <?php
+
+        // A theme zip downloaded from Lou (Admin → Theme). Upload it in Admin → Theme on any Lou site: only
+        // templates/ and assets/ are used. This file and the empty content/ folder are placeholders, so the
+        // upload finds the site folder; the site's own settings and pages are never part of a theme.
+        return [];
+
+        PHP;
+
     /** The stored theme that matches the design in use, if any. */
     public function activeId(): ?string
     {

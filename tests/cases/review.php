@@ -264,6 +264,82 @@ test('theme library: uploads are kept, previewed on live content without touchin
     contains($admin->handle(admin_req('POST', 'theme-activate', ['id' => '../x'], $html))->body, 'That theme is not in the library');
 });
 
+test('theme library: any theme, including the one in use, downloads as a design-only zip the upload accepts back', function () {
+    [$admin, , $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $site = $app->siteDir;
+    Fs::write("$site/assets/uploads/photo.jpg", 'editor photo');
+    Fs::write("$site/templates/partials/server-edit.php", "<p>changed on the server</p>\n");
+    $entries = function (string $data): array {
+        $file = temp_dir() . '/theme.zip';
+        file_put_contents($file, $data);
+        $zip = new ZipArchive();
+        $zip->open($file);
+        $names = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $names[] = (string) $zip->getNameIndex($i);
+        }
+        $zip->close();
+        sort($names);
+        return [$file, $names];
+    };
+
+    // the design in use, as it is right now, with nothing but the design in it
+    $r = $admin->handle(admin_req('POST', 'theme-download', ['id' => 'current'], $html));
+    check($r->status === 200 && $r->headers['Content-Type'] === 'application/zip', $r->status . ' ' . strip_tags($r->body));
+    check((bool) preg_match('/^attachment; filename="theme-[a-z0-9-]+-\d{8}\.zip"$/', $r->headers['Content-Disposition']), $r->headers['Content-Disposition']);
+    [$file, $names] = $entries($r->body);
+    $design = array_map(fn ($rel) => "site/$rel", array_keys(Lou\Setup\Deployer::designHashes($site)));
+    check(array_values(array_diff($names, ['site/config.php', 'site/content/'])) === $design, json_encode($names));
+    check(in_array('site/templates/partials/server-edit.php', $names, true), 'server edits are part of the current theme');
+    check(!preg_grep('#^site/(assets/uploads|content/.|menu\.json|redirects\.json)#', $names), 'no editor uploads, pages, menu or redirects');
+    $zip = new ZipArchive();
+    $zip->open($file);
+    $config = (string) $zip->getFromName('site/config.php');
+    check(!str_contains($config, (string) $app->config['name']) && !str_contains($config, 'base_url') && str_contains($config, 'return [];'), 'placeholder config only');
+    $zip->close();
+
+    // it uploads straight back, and is the same design
+    $r = $admin->handle(admin_req('POST', 'design-upload', [], $html, ['site' => ['tmp_name' => $file, 'error' => UPLOAD_ERR_OK, 'name' => 'theme.zip']]));
+    check($r->status === 200 || $r->status === 303, strip_tags($r->body));
+    $library = new ThemeLibrary($app);
+    $current = $library->activeId();
+    check($current !== null && $library->all()[0]['id'] === $current, 'the re-uploaded zip is the theme in use');
+
+    // a stored theme that is not in use downloads too, named after it
+    $tmp = temp_dir();
+    Fs::copyDir($site, "$tmp/site");
+    Fs::write("$tmp/site/assets/css/site.css", "body{color:#0a7}\n");
+    $other = $library->add("$tmp/site", 'Acme Green.zip', 'bence');
+    $r = $admin->handle(admin_req('POST', 'theme-download', ['id' => $other], $html));
+    check($r->headers['Content-Disposition'] === 'attachment; filename="theme-acme-green.zip"', $r->headers['Content-Disposition']);
+    [$file2] = $entries($r->body);
+    $zip->open($file2);
+    check($zip->getFromName('site/assets/css/site.css') === "body{color:#0a7}\n", 'the stored theme, not the live one');
+    $zip->close();
+
+    $page = $admin->handle(admin_req('GET', 'theme', [], $html))->body;
+    check(substr_count($page, 'r=theme-download') === count($library->all()) + 1, 'every theme and the current one have a download button');
+    contains($page, 'Download the current theme');
+
+    // admins only, with the CSRF token; unknown ids are refused
+    check($admin->handle(admin_req('POST', 'theme-download', ['id' => 'current', '_csrf' => 'wrong'], $html))->status === 403, 'csrf');
+    contains($admin->handle(admin_req('POST', 'theme-download', ['id' => '../x'], $html))->body, 'That theme is not in the library');
+    [$editor] = admin_setup('editor');
+    check($editor->handle(admin_req('POST', 'theme-download', ['id' => 'current'], $html))->status === 403, 'admins only');
+
+    // the web installer explains that a theme zip cannot start a new site
+    $root = unpacked_release();
+    $i = new Lou\Setup\Installer($root, all_ok($root));
+    try {
+        $i->install(install_form($i, ['starter' => 'upload']), $file, "$root/public");
+        check(false, 'theme zip refused by the installer');
+    } catch (Lou\LouException $e) {
+        contains($e->getMessage(), 'This zip holds only a theme');
+    }
+    check(!is_dir("$root/site"), 'nothing left behind');
+});
+
 test('review: an assistant submitting gets the preview link back', function () {
     [$mcp, $token, $app] = bridge_setup();
     $css = call_tool($mcp, $token, 'read_site_file', ['path' => 'assets/css/site.css'])['content'][0]['text'];

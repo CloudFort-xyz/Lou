@@ -51,6 +51,7 @@ use Lou\Support\Csv;
 use Lou\Support\Fs;
 use Lou\Support\Git;
 use Lou\Support\Html;
+use Lou\Support\Str;
 use Lou\Support\QrCode;
 use Lou\Support\Xlsx;
 
@@ -222,6 +223,7 @@ final class AdminApp
         'POST theme-preview'  => 'admin',
         'POST theme-activate' => 'admin',
         'POST theme-delete'   => 'admin',
+        'POST theme-download' => 'admin',
         'GET users'           => 'admin',
         'GET user'            => 'admin',
         'POST user-invite'    => 'admin',
@@ -3669,6 +3671,34 @@ final class AdminApp
         $theme = $library->get($this->req->input('id'));
         $library->keepActive($this->tr('Earlier theme (saved automatically)'), $this->user());
         return $this->importDesign($library->siteDir($theme['id']), (string) $theme['name'], true, 'theme-activate', true);
+    }
+
+    /**
+     * Download a theme as a zip that Admin → Theme accepts back (ThemeLibrary::writeZip): a stored theme, or with
+     * id "current" the design in use, including changes made on the server since the last upload.
+     */
+    private function rPostThemeDownload(): Response
+    {
+        $library = new ThemeLibrary($this->app);
+        $id = $this->req->input('id');
+        if ($id === 'current') {
+            $theme = null;
+            $name = 'theme-' . Str::slug((string) ($this->app->config['name'] ?? ''), 'site') . '-' . gmdate('Ymd') . '.zip';
+        } else {
+            $theme = $library->get($id);
+            $name = 'theme-' . Str::slug((string) preg_replace('/\.zip$/i', '', (string) $theme['name']), 'theme') . '.zip';
+        }
+        $tmp = $this->app->varDir . '/.theme-zip-' . bin2hex(random_bytes(4)) . '.zip';
+        try {
+            $library->writeZip($theme['id'] ?? null, $tmp);
+            $data = (string) file_get_contents($tmp);
+        } finally {
+            @unlink($tmp);
+        }
+        $this->db->audit('admin', 'theme-download', $theme === null ? 'current' : (string) $theme['name'], $this->user());
+        return new Response(200, $data, [
+            'Content-Type' => 'application/zip', 'Content-Disposition' => "attachment; filename=\"$name\"",
+        ]);
     }
 
     /** Build (or rebuild) the preview of a stored theme on today's live content, then open it. */
