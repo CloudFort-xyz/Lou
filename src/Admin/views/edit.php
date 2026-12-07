@@ -119,12 +119,13 @@
   <iframe class="preview" id="preview" src="<?= $e($preview) ?>" title="<?= $t('Page preview') ?>"></iframe>
 </div>
 <dialog id="image-dialog">
-  <form id="image-form" method="dialog" class="stack">
+  <form id="image-form" method="dialog" class="stack" data-image-slot>
     <h2><?= $t('Image') ?></h2>
     <p class="alert" id="image-site-note" hidden><?= $t('This image is on every page. A new file replaces it in every language; the description is for this language.') ?></p>
-    <img id="image-current" alt="" class="thumb">
+    <img id="image-current" alt="" class="thumb" data-slot-preview>
     <label><?= $t('Replace with') ?> <input type="file" name="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
-    <input type="hidden" name="media" id="image-media">
+    <input type="hidden" name="media" id="image-media" data-slot-media>
+    <input type="hidden" name="crop" data-slot-crop>
     <p class="row"><button class="btn" type="button" data-media-pick="image" data-media-target="image-media" data-media-preview="image-current" data-media-label="image-picked" hidden><?= $t('Choose from Media') ?></button> <span class="muted" id="image-picked"></span></p>
     <label><?= $t('Description (alt text)') ?> <input name="alt" maxlength="300"></label>
     <p class="muted"><?= $t('Images are resized and converted to WebP automatically.') ?></p>

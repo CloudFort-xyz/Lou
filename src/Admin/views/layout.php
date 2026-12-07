@@ -42,7 +42,7 @@ $shell = !empty($user) && empty($flow);
 <link rel="icon" href="<?= $e($endpoint) ?>/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
 </head>
-<body class="<?= $shell ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>"<?= !empty($updateCheckDue) ? ' data-update-check' : '' ?><?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
+<body class="<?= $shell ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>" data-image-max="<?= (int) ($imageMax ?? 1920) ?>"<?= !empty($updateCheckDue) ? ' data-update-check' : '' ?><?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
 <?php if ($shell): ?>
 <header class="topbar">
   <button class="topbar-toggle" type="button" id="menu-toggle" aria-controls="sidebar" aria-expanded="false"><?= $svg('menu') ?><span class="sr"><?= $t('Menu') ?></span></button>

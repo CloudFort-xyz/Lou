@@ -148,15 +148,29 @@ final class View
      * Marks an element as inline-editable. Prints nothing in live builds.
      * $type: 'text' (plain text), 'html' (rich text, use with $v->html()) or 'image' (set by $v->image()).
      */
-    public function editable(string $path, string $type = 'text'): string
+    public function editable(string $path, string $type = 'text', string $ratio = ''): string
     {
         if (!in_array($type, ['text', 'html', 'image'], true)) {
             throw new LouException("Unknown editable type '$type'");
         }
+        $ratio = $this->ratio($ratio);
         if ($this->mode !== self::MODE_EDIT) {
             return '';
         }
-        return ' data-lou-field="' . Html::escape($path) . '"' . ($type !== 'text' ? ' data-lou-type="' . $type . '"' : '');
+        return ' data-lou-field="' . Html::escape($path) . '"' . ($type !== 'text' ? ' data-lou-type="' . $type . '"' : '')
+            . ($ratio !== '' ? ' data-lou-ratio="' . $ratio . '"' : '');
+    }
+
+    /**
+     * An image shape for the editor ("16:9"): the image dialog offers a crop to it. Without one, the editor measures the
+     * picture on the page. Checked in every build, so a typo shows up before an editor meets it.
+     */
+    private function ratio(string $ratio): string
+    {
+        if ($ratio !== '' && !preg_match(\Lou\Content\Fields::RATIO_RE, $ratio)) {
+            throw new LouException("Image ratio '$ratio': expected width:height, such as '16:9' or '1:1'");
+        }
+        return $ratio;
     }
 
     /**
@@ -175,14 +189,24 @@ final class View
         return ' data-lou-item="' . Html::escape($path) . '"';
     }
 
-    /** <img> from an image field ({src, alt}). */
-    public function image(string $path, string $class = '', bool $lazy = true): string
+    /**
+     * <img> from an image field ({src, alt}). $ratio ("16:9"): the shape the design shows it at, so the editor offers a crop
+     * to it (without it, the editor measures the picture on the page).
+     */
+    public function image(string $path, string $class = '', bool $lazy = true, string $ratio = ''): string
     {
         $img = $this->field($path);
         if (!is_array($img) || empty($img['src'])) {
+            $this->ratio($ratio);
             return '';
         }
-        return $this->imgTag($img, $class, $lazy) . $this->editable($path, 'image') . '>';
+        return $this->imgTag($img, $class, $lazy) . $this->editable($path, 'image', $ratio) . $this->editSrc($img) . '>';
+    }
+
+    /** In the editor: the image's address as content holds it, so the image dialog can crop the current picture. */
+    private function editSrc(array $img): string
+    {
+        return $this->mode === self::MODE_EDIT ? ' data-lou-src="' . Html::escape((string) $img['src']) . '"' : '';
     }
 
     /** Sanitised markup of an HTML field (type "html"): the wider allow-list, still without scripts, styles or frames. */
@@ -549,14 +573,16 @@ final class View
      * Editors can replace it from Site details or by clicking it in the editor; the new file is used in every language.
      * Not lazy by default: shared images usually sit in the header.
      */
-    public function globalImage(string $path, string $class = '', bool $lazy = false): string
+    public function globalImage(string $path, string $class = '', bool $lazy = false, string $ratio = ''): string
     {
         $img = Arr::get($this->site->globals($this->page->lang), $path);
+        $ratio = $this->ratio($ratio);
         if (!is_array($img) || empty($img['src'])) {
             return '';
         }
         return $this->imgTag($img, $class, $lazy) . ($this->mode === self::MODE_EDIT
-            ? ' data-lou-field="site:' . Html::escape($path) . '" data-lou-type="image" data-lou-site="1">' : '>');
+            ? ' data-lou-field="site:' . Html::escape($path) . '" data-lou-type="image" data-lou-site="1"'
+                . ($ratio !== '' ? ' data-lou-ratio="' . $ratio . '"' : '') . $this->editSrc($img) . '>' : '>');
     }
 
     /** UI string (site/content/strings/<lang>.json), escaped. {name} placeholders are replaced. */

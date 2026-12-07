@@ -244,7 +244,9 @@ site/fields/<template>.json                         optional field schema for th
 - **Field types:** `text`, `textarea`, `rich` (the pages' rich text
   allow-list), `number` (`min`, `max`, `step`), `date` (`2026-12-31`),
   `datetime`, `boolean`, `select` (`options`: a list, or value → label per
-  language; `multiple`), `image` (`{src, alt}` under `/assets/`), `gallery`,
+  language; `multiple`), `image` (`{src, alt}` under `/assets/`; `ratio`
+  such as `"16:9"` is the shape the design shows it at, and the entry form
+  then offers a crop to that shape, see 8), `gallery`,
   `link` (`{page}` or `{href}`, plus `label`), `url`, `email`, `entry`
   (`collection`, `multiple`), `list` (rows with their own `fields`, `min`,
   `max`), `group` (one object with its own `fields`, such as a hero with
@@ -346,6 +348,10 @@ Templates are plain PHP files that receive a `View` helper as `$v`.
 - `editable()` prints nothing in production builds. In edit and preview
   builds it adds `data-lou-field="hero.title"` so the inline editor knows
   what to edit. **Production HTML contains no CMS markers.**
+- `$v->image('hero.image', ratio: '16:9')` tells the editor the shape the
+  design shows the picture at, so the image dialog offers a crop to it (8).
+  Without it the editor measures the picture on the page. A malformed ratio
+  fails the build; production HTML gets nothing from it.
 - **Repeating items** come from JSON lists (`"features": [ {...}, {...} ]`).
   Mark each rendered item with `$v->item("features.$i")` so the editor can
   duplicate, move and delete it:
@@ -941,6 +947,10 @@ expiry).
     width, height}` in content that points to it is updated too. The live
     site's `?v=` hash on image addresses changes with the file, so browsers
     fetch the new one.
+  - *Crop* (`?r=media-crop`, images other than SVG): the crop box picks the
+    part to keep, saved as a new image next to the original (same folder) or
+    in place (`as=replace`, the address stays and sizes in content follow,
+    as for Replace).
   - *Delete* and *Clean up unused files* (`?r=media-cleanup`: every unused
     upload, ticked; each one is checked again before it is deleted) work on
     the draft like any change: Review can bring files back before publishing,
@@ -954,6 +964,28 @@ expiry).
     upload. So do the image, gallery, video and file inputs of the entry and
     page field forms (`f[<field>][media]`, `f[<field>][_media]` for a
     gallery), checked against the field's kind and `accept`.
+  - *Image hints and cropping.* Every image input (the editor's image
+    dialog, Site details, entry and page field forms, Replace on the Media
+    page) is a `data-image-slot` box. admin.js names the shape the picture is
+    shown at in plain words ("This spot shows pictures in a wide shape
+    (16:9)") and a size that looks sharp, then checks a chosen file or Media
+    pick in the browser before it is uploaded: a different shape or a picture
+    smaller than the spot gets a warning and a "Crop to fit" button. The
+    shape comes from, in order: the template (`$v->image('hero', ratio:
+    '16:9')`, `$v->globalImage(…, ratio: …)`, `$v->editable($path, 'image',
+    '16:9')`) or the image field's `ratio`; what the editor measures on the
+    page (the `<img>`'s box, `object-fit`, natural size; with the default
+    `fill` and the box in the picture's own shape, the current picture's
+    shape, since the picture sets it); the current picture's width and
+    height. The crop box (pointer and keyboard, no canvas, no library) is
+    locked to that shape, with Free and common shapes to choose from. Only
+    the rectangle is posted, as `crop=x,y,w,h` fractions of the picture after
+    EXIF rotation (`ImageProcessor::crop()` checks it); GD cuts it before the
+    usual resize, so the picture is encoded once. Cropping a Media pick, or
+    the current picture (the box then sends its address as `media`), makes a
+    new upload, so other pages that show the original don't change. The
+    admin CSP allows `blob:` images so a chosen file can be shown before it
+    is uploaded.
   - Thumbnails and previews come from `?r=media-file&src=…`, which serves
     only library files of the draft, typed by extension (never sniffed),
     sandboxed, and anything but images, video, audio and PDFs as a download;

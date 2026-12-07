@@ -138,7 +138,11 @@
     if (active) finish(true);
     hideItemBar();
     if (node.dataset.louType === 'image') {
-      send({ lou: 'image', field: node.dataset.louField, src: node.currentSrc || node.src, alt: node.alt, site: !!node.dataset.louSite });
+      // the spot's shape and size on the page, so the image dialog can say what fits and offer a crop to it
+      var box = node.getBoundingClientRect();
+      send({ lou: 'image', field: node.dataset.louField, src: node.currentSrc || node.src, alt: node.alt, site: !!node.dataset.louSite,
+        box: [Math.round(box.width), Math.round(box.height)], natural: [node.naturalWidth || 0, node.naturalHeight || 0],
+        fit: getComputedStyle(node).objectFit || '', ratio: node.dataset.louRatio || '', content: node.dataset.louSrc || '' });
       return;
     }
     active = node;
