@@ -5,6 +5,12 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ## Unreleased
 
+### New
+
+- **Download themes.** Admin → Theme has a Download button for every stored theme and for the theme in
+  use (as it is now, server edits included). The zip holds only the design and can be uploaded under
+  Theme on this or another Lou site. The web installer explains that such a zip cannot start a new site.
+
 ### Changed
 
 - The admin's Submissions section is now called **Forms** (Hungarian: Űrlapok). Its address stays the

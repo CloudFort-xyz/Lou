@@ -189,6 +189,11 @@ final class Installer
             if ($starter !== 'existing') {
                 if ($starter === 'upload') {
                     $r = SiteArchive::extract((string) $siteZip, $siteDir, $scratch, $get('backup_password') ?: null);
+                    $seeded = true;
+                    if (Fs::files("$siteDir/content") === []) {
+                        // a theme zip from Admin → Theme: design only, nothing to build a site from
+                        throw new LouException('This zip holds only a theme, without any pages. Install with a starter site, then upload the theme in Admin → Theme.');
+                    }
                     // baseline for later design deploys (lou deploy --site, or a zip in Admin → Theme)
                     Fs::writeJson($this->root . '/var/deploy-design.json', Deployer::designHashes($siteDir));
                     if ($r['database'] !== null) {

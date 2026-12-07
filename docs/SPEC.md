@@ -477,7 +477,15 @@ Deploy options:
   lacks are deleted, files changed on the server since the last deploy are
   replaced and listed) and submits it to Review with the summary "Switch to
   the theme <name>". Stored themes are a backup part of their own
-  (`themes`, see 8.2).
+  (`themes`, see 8.2). **Download** (admins, POST with the CSRF token,
+  `theme-download`) gives any stored theme, or with id `current` the design
+  in use including server edits, as a zip the upload accepts back here or
+  on another Lou site (`ThemeLibrary::writeZip`): `site/templates/` and
+  `site/assets/` minus `assets/uploads/`, plus a placeholder
+  `site/config.php` (`return [];`) and an empty `site/content/` so
+  `SiteArchive` finds the site folder. No pages, menu, settings, database or
+  secrets. The web installer refuses such a zip (no files under `content/`)
+  and says to upload it in Admin → Theme instead.
 - **Git (optional):** the server's Git clone is kept separate from the live
   install. `php lou deploy DIR` copies the code (`src/`, `stubs/`,
   `vendor-bundled/`, `lou`) into the install, seeds `site/` only when the
