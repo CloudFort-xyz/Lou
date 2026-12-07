@@ -6,7 +6,6 @@ namespace Lou\Admin\Routes;
 
 use Lou\Admin\FileUpload;
 use Lou\Admin\MediaLibrary;
-use Lou\Admin\Previews;
 use Lou\Build\CustomCss;
 use Lou\Content\ChangeList;
 use Lou\Content\History;
@@ -183,7 +182,7 @@ trait MediaRoutes
         $sized = isset($r['width'], $r['height']) ? $lib->updateDimensions($src, (int) $r['width'], (int) $r['height']) : [];
         $this->draft()->touch();
         $this->db->audit('editor', 'media-replace', $src, $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->doneAt('r=media-item&src=' . rawurlencode($src),
             $this->tr('Replaced in your draft. Its address stays the same, so every page that uses it shows the new file once it is published.')
             . ($sized ? ' ' . $this->tr('The image has a new size, so the pages that use it were updated too.') : ''));
@@ -219,7 +218,7 @@ trait MediaRoutes
         }
         $this->draft()->touch();
         $this->db->audit('editor', 'media-crop', $src, $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->doneAt('r=media-item&src=' . rawurlencode($src), $msg);
     }
 
@@ -254,7 +253,7 @@ trait MediaRoutes
         }
         $this->draftDone();
         $this->db->audit('editor', 'media-delete', implode(', ', $srcs), $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->doneAt('r=media', $this->tr('Deleted {n} file from your draft. It disappears from the site when your changes are published.|Deleted {n} files from your draft. They disappear from the site when your changes are published.', ['n' => count($srcs)]));
     }
 
@@ -317,7 +316,7 @@ trait MediaRoutes
         $this->draftDone();
         if ($deleted) {
             $this->db->audit('editor', 'media-cleanup', "$deleted files", $this->user());
-            (new Previews($this->app))->rebuild('draft:' . $this->owner());
+            $this->rebuildDraftPreviews();
         }
         return $this->doneAt('r=media', $this->tr('Deleted {n} unused file from your draft.|Deleted {n} unused files from your draft.', ['n' => $deleted])
             . ($kept ? ' ' . $this->tr('{n} file was kept, because it is in use now.|{n} files were kept, because they are in use now.', ['n' => $kept]) : '')

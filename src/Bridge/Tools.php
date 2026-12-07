@@ -388,13 +388,10 @@ final class Tools
                 . 'redo your change on top of their version with write_site_file, then submit again:', $conflicts);
         }
         $files = $s->apply();
-        $staging = Workspace::staging($this->app);
-        $staging->addSubmission($this->caller, $summary, $files);
         $previews = new Previews($this->app);
         $previews->revokeSource('draft:' . $this->caller);
         $base = $this->siteUrl ?: $this->app->siteUrl();
-        $p = $previews->staging($base, $this->caller);   // the reviewer finds the preview ready
-        $previews->rebuild(null, $p ? [$p['token']] : []);
+        $p = $previews->submitted($this->caller, $summary, $files, $base, $this->caller);   // the reviewer finds the preview ready
         return ['ok' => true, 'submitted' => $files, 'review_url' => ((new \Lou\Admin\AdminAccess($this->app))->origin() ?: $base) . $this->app->adminPath() . '?r=review',
             'preview_url' => $p ? rtrim($base, '/') . Previews::urlPrefix($this->app, $p['token']) . '/' : null,
             'note' => 'Your changes are on staging. Ask the user to open the review page, check the preview and publish.'

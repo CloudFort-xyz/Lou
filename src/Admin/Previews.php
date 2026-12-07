@@ -94,6 +94,21 @@ final class Previews
     }
 
     /**
+     * Files just went onto staging (a draft submitted from the admin or by an assistant, a restored backup):
+     * record who sent them and why, build the staging preview so the reviewer finds it ready, and rebuild the
+     * other previews that show staging. Returns the staging preview, or null when there is none (see staging()).
+     * @param list<string> $files
+     * @return ?array{token: string, result: array}
+     */
+    public function submitted(string $by, string $summary, array $files, string $siteUrl, ?string $viewer = null): ?array
+    {
+        Workspace::staging($this->app)->addSubmission($by, $summary, $files);
+        $p = $this->staging($siteUrl, $viewer);
+        $this->rebuild(null, $p ? [$p['token']] : []);
+        return $p;
+    }
+
+    /**
      * (Re)build the review preview of staging and remember it (link, page count, warnings, URL changes) for the
      * Review screen. Submitting builds it straight away, so the reviewer finds a ready preview. Returns null and
      * builds nothing when staging is empty, has problems (Review lists them) or fails to build.

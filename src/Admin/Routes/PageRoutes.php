@@ -291,7 +291,7 @@ trait PageRoutes
             $new = $c->duplicatePage($id);
         });
         $this->db->audit('editor', 'duplicate', "$id → $new", $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return Response::redirect($this->self() . '?r=edit&page=' . rawurlencode($new) . '&lang=' . rawurlencode($this->editLang(Site::load($this->draft()->app()))));
     }
 
@@ -301,13 +301,13 @@ trait PageRoutes
         $id = $this->req->input('page');
         $this->inDraft(fn (ContentStore $c) => $c->deletePage($id));
         $this->db->audit('editor', 'delete', $id, $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->done('pages', $this->tr('The page was deleted in your draft. It disappears from the site when your changes are published.'));
     }
 
     private function afterChange(array $extra = [], ?string $page = null): Response
     {
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         if ($page !== null) {
             $extra['history'] = $this->historyState($page);
         }

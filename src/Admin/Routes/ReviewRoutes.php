@@ -50,7 +50,7 @@ trait ReviewRoutes
     {
         $files = array_filter((array) ($this->req->post['files'] ?? []), 'is_string');
         $files ? $this->draft()->revert($files) : $this->draft()->discard();
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         $this->db->audit('editor', 'revert', $files ? implode(', ', $files) : 'all', $this->user());
         return $this->done('review', $files ? $this->tr('Undid {n} change in your draft.|Undid {n} changes in your draft.', ['n' => count($files)]) : $this->tr('Your draft was discarded.'));
     }
@@ -276,7 +276,7 @@ trait ReviewRoutes
         // custom code runs for every visitor, so only admins may bring an old version of it back
         $skip = Users::atLeast($this->role(), 'admin') ? [] : [CustomCode::FILE];
         $done = (new History($this->app))->restoreInto($this->draft(), $this->req->input('id'), $side, $files ?: null, $skip);
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         $this->db->audit('editor', 'history-restore', $this->req->input('id') . " $side: " . implode(', ', $done), $this->user());
         return $this->done('review', $this->tr('Put {n} file into your draft. Submit it to make it live.|Put {n} files into your draft. Submit it to make it live.', ['n' => count($done)]));
     }

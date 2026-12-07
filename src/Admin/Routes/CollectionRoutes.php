@@ -222,7 +222,7 @@ trait CollectionRoutes
         $this->inDraft(fn () => (new EntryTools($this->draft()))->reorder(['collection' => $col->id, 'ids' => $ids]),
             $page !== '' ? [$page, $this->req->input('lang') ?: (string) $this->app->config['default_language'], 'Order of the list'] : null);
         $this->db->audit('editor', 'entry-order', $col->id, $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         $back = $page !== '' ? ['r' => 'edit', 'page' => $page, 'lang' => $this->req->input('lang')] : ['r' => 'entries', 'collection' => $col->id];
         return $this->doneAt(http_build_query($back, '', '&', PHP_QUERY_RFC3986), $this->tr('The new order is saved in your draft.'));
     }
@@ -289,7 +289,7 @@ trait CollectionRoutes
         $values = $form->values($schema->defs, is_array($this->req->post['f'] ?? null) ? $this->req->post['f'] : []);
         $this->inDraft(fn (ContentStore $cs) => $cs->setFields($page->id, $page->lang, $values, $schema), [$page->id, $page->lang, 'Page fields']);
         $this->db->audit('editor', 'page-fields', "{$page->id}/{$page->lang}", $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->doneAt(http_build_query(['r' => 'page-fields', 'page' => $page->id, 'lang' => $page->lang], '', '&', PHP_QUERY_RFC3986),
             $this->tr('Saved to your draft. It goes live once it is published on the Review page.'));
     }
@@ -373,7 +373,7 @@ trait CollectionRoutes
             $result = (new EntryTools($this->draft()))->save($args);
         }, $id !== '' ? ["{$col->id}/$id", $lang, 'Entry form'] : null);
         $this->db->audit('editor', 'entry', "{$col->id}/{$result['id']}/$lang", $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->doneAt(http_build_query(['r' => 'entry', 'collection' => $col->id, 'id' => $result['id'], 'lang' => $lang], '', '&', PHP_QUERY_RFC3986),
             $result['created'] ? $this->tr('Created in your draft. It goes live once it is published on the Review page.')
                 : $this->tr('Saved to your draft. It goes live once it is published on the Review page.'));
@@ -385,7 +385,7 @@ trait CollectionRoutes
         $id = $this->req->input('id');
         $this->inDraft(fn () => (new EntryTools($this->draft()))->delete(['collection' => $col->id, 'id' => $id]));
         $this->db->audit('editor', 'entry-delete', "{$col->id}/$id", $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->doneAt('r=entries&collection=' . rawurlencode($col->id),
             $this->tr('Deleted in your draft. It disappears from the site when your changes are published.'));
     }
@@ -412,7 +412,7 @@ trait CollectionRoutes
             $new = $tools->save(['collection' => $col->id, 'id' => "$base-$n", 'languages' => $languages, 'shared' => $src['shared'] ?? []])['id'];
         });
         $this->db->audit('editor', 'entry-duplicate', "{$col->id}/$id → $new", $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->doneAt('r=entry&collection=' . rawurlencode($col->id) . '&id=' . rawurlencode((string) $new),
             $this->tr('Copied in your draft. Change the copy and publish it on the Review page.'));
     }
@@ -528,7 +528,7 @@ trait CollectionRoutes
         }
         $this->inDraft(fn () => (new EntryTools($this->draft()))->saveTerms(['taxonomy' => $tax->id, 'terms' => $terms, 'delete' => $delete]));
         $this->db->audit('editor', 'terms', $tax->id, $this->user());
-        (new Previews($this->app))->rebuild('draft:' . $this->owner());
+        $this->rebuildDraftPreviews();
         return $this->doneAt('r=terms&taxonomy=' . rawurlencode($tax->id), $this->tr('Saved to your draft. It goes live once it is published on the Review page.'));
     }
 
