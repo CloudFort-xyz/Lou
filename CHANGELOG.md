@@ -14,6 +14,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 - A collection's Atom feed reads `datetime` fields that end in `Z` or an offset (such as
   `2026-12-06T22:31:46Z`) as their publication time; before, it ignored them and used the build date.
+- Entries, terms and pages whose id is only digits (such as `10`) no longer break the admin's entry list,
+  terms page and Pages list, or the assistants' `list_entries` tool (they answered with a server error).
 
 ## 0.7.1
 

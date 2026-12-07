@@ -1090,6 +1090,7 @@ final class AdminApp
             }
         }
         foreach (array_keys($ids) as $id) {
+            $id = (string) $id; // PHP turns digit-only keys ("2025") into ints
             $t = $site->translations($id);
             $rows[] = ['id' => $id, 'translations' => $t, 'missing' => array_values(array_diff($site->languages(), array_keys($t)))];
         }
@@ -2054,6 +2055,7 @@ final class AdminApp
         $sortField = ltrim($col->sort, '-');
         $rows = [];
         foreach (array_keys($ids) as $id) {
+            $id = (string) $id; // PHP turns digit-only keys ("10") into ints
             $tr = [];
             foreach ($langs as $l) {
                 if (($e = $c->entry($col->id, $id, $l)) !== null) {
@@ -2439,6 +2441,7 @@ final class AdminApp
         }
         $rows = [];
         foreach (array_keys($ids) as $id) {
+            $id = (string) $id; // PHP turns digit-only keys ("10") into ints
             $row = ['id' => $id, 'names' => [], 'slugs' => [], 'parent' => null, 'count' => 0];
             foreach ($langs as $l) {
                 if (($t = $c->term($tax->id, $id, $l)) !== null) {

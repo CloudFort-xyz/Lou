@@ -68,6 +68,7 @@ final class EntryTools
         $site = $this->site();
         $rows = [];
         foreach (array_keys($ids) as $id) {
+            $id = (string) $id; // PHP turns digit-only keys ("10") into ints
             $row = ['id' => $id, 'titles' => [], 'urls' => []];
             $terms = [];
             foreach ($langs as $l) {
