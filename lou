@@ -469,13 +469,13 @@ try {
                 $n = (new Database($app->databaseFile()))->run(Lou\Admin\AdminApp::UNBLOCK_SQL)->rowCount();
                 echo "Every login pause was lifted ($n entries removed)\n";
             } elseif ($sub === 'login-captcha' && in_array($pos[2] ?? '', Lou\Captcha\Protection::LOGIN_MODES, true)) {
-                $file = $app->varDir . '/settings.json';
-                $settings = $app->settings();
-                $settings['protection']['login'] = ['captcha' => $pos[2]] + (array) ($settings['protection']['login'] ?? []);
-                if ($pos[2] !== 'off' && isset($opt['provider'])) {
-                    $settings['protection']['login']['provider'] = Lou\Captcha\Protection::validCaptcha((string) $opt['provider']) ?? 'builtin';
-                }
-                Lou\Support\Fs::writeJson($file, $settings);
+                Lou\Settings::update($app, static function (array $settings) use ($pos, $opt): array {
+                    $settings['protection']['login'] = ['captcha' => $pos[2]] + (array) ($settings['protection']['login'] ?? []);
+                    if ($pos[2] !== 'off' && isset($opt['provider'])) {
+                        $settings['protection']['login']['provider'] = Lou\Captcha\Protection::validCaptcha((string) $opt['provider']) ?? 'builtin';
+                    }
+                    return $settings;
+                });
                 (new Database($app->databaseFile()))->audit('cli', 'settings', "login captcha {$pos[2]}");
                 echo "Login security check: {$pos[2]}\n";
             } else {
@@ -520,13 +520,7 @@ try {
                 if ($slug !== null && !App::validAdminSlug($slug)) {
                     throw new LouException('--set needs 12-64 lowercase letters, digits, _ or -, starting with a letter or digit');
                 }
-                $settings = $app->settings();
-                if ($slug === null) {
-                    unset($settings['admin_slug']);
-                } else {
-                    $settings['admin_slug'] = $slug;
-                }
-                Lou\Support\Fs::writeJson($app->varDir . '/settings.json', $settings);
+                Lou\Settings::put($app, 'admin_slug', $slug);
                 $app = new App($root);
                 echo $slug === null ? "The secret admin address is off. The admin is at:\n" : "The admin has a new address. The old one shows the site's 404 page from now on:\n";
             }
