@@ -1,14 +1,14 @@
 <?php
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
+use Lou\Admin\CopyField;
+
 $mcp = $oauthUrls['mcp'];
 $tok = $newToken ?? 'lou_YOUR_TOKEN';
-// A snippet with a copy button. The text is copied exactly as shown (admin.js reads the element's textContent).
-$snippet = static function (string $id, string $text, string $label) use ($e, $t): string {
-    // one-liners wrap so the whole command is visible; multi-line JSON keeps its indentation and scrolls
-    return '<div class="snippet"><pre class="code' . (str_contains($text, "\n") ? '' : ' wrap') . '" id="' . $id . '">' . $e($text) . '</pre>'
-        . '<button class="btn btn-copy" type="button" data-copy="' . $id . '" aria-label="' . $t('Copy {what}', ['what' => $label]) . '">' . $t('Copy') . '</button></div>';
-};
+
+// Copy boxes (Lou\Admin\CopyField): $field for an address, token or ID; $snippet for a command, config or text.
+$field = static fn (string $id, string $value, string $label): string => CopyField::value($id, $value, $e($label), $t('Copy'));
+$snippet = static fn (string $id, string $text, string $label): string => CopyField::text($id, $text, $t('Copy {what}', ['what' => $label]), $t('Copy'));
 $json = static fn (array $a): string => (string) json_encode($a, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 $mcpOff = !$mcpState['enabled'];   // Settings → MCP (from the layout's variables)
 // "also turn on MCP" next to the create buttons, while it is off
@@ -48,10 +48,7 @@ $instructions = 'You edit a website through the Lou tools. Always call describe_
 <?php if ($newToken): ?>
   <div class="alert alert-ok">
     <strong><?= $t('New token. Copy it now, it is shown only once.') ?></strong> <?= $t('The token steps below already contain it.') ?>
-    <div class="copy-field">
-      <input class="code" id="new-token" readonly value="<?= $e($newToken) ?>" aria-label="<?= $t('New token') ?>" data-select>
-      <button class="btn btn-primary" type="button" data-copy="new-token"><?= $t('Copy token') ?></button>
-    </div>
+    <?= CopyField::value('new-token', $newToken, $t('New token'), $t('Copy token'), true) ?>
   </div>
 <?php endif ?>
 
@@ -87,7 +84,7 @@ $instructions = 'You edit a website through the Lou tools. Always call describe_
 
 <div class="fold-head"><h2><?= $t('Connect an assistant') ?></h2><button class="btn btn-link" type="button" data-fold-all="#clients"><?= $t('Expand all') ?></button></div>
 <p><?= $t('Add this address to your assistant. It sends you here to log in and approve it, so there is no password or token to copy.') ?></p>
-<?= $snippet('snip-url', $mcp, $t->plain('the connector address')) ?>
+<?= $field('snip-url', $mcp, $t->plain('the connector address')) ?>
 <p class="muted"><?= $t('Editors and administrators can approve a connection. It ends when you disconnect it above, or when that person is removed, changes their password or signs out everywhere.') ?></p>
 <div id="clients">
 <details class="fold" open><summary><h3><?= $t('claude.ai, Claude Desktop, ChatGPT and other chat apps') ?></h3></summary>
@@ -135,10 +132,10 @@ $instructions = 'You edit a website through the Lou tools. Always call describe_
 <?php endif ?>
 <h3><?= $t('Chat apps') ?></h3>
 <p><?= $t('In the app\'s settings, add a custom connector (no authentication) and paste this address. It contains the token, so keep it as secret as a password.') ?></p>
-<?= $snippet('snip-key-url', "$mcp?key=$tok", $t->plain('the connector address')) ?>
+<?= $field('snip-key-url', "$mcp?key=$tok", $t->plain('the connector address')) ?>
 <h3>Microsoft Copilot</h3>
 <p><?= $t('Under <strong>Authentication</strong> choose <strong>API key</strong>, type <strong>Query</strong>, parameter name <code>key</code>. Create it, then create the connection and paste your token when asked:') ?></p>
-<?= $snippet('snip-copilot-token', $tok, $t->plain('the token')) ?>
+<?= $field('snip-copilot-token', $tok, $t->plain('the token')) ?>
 <h3>Claude Code</h3>
 <?= $snippet('snip-claude-code-token', "claude mcp add --transport http lou $mcp --header \"Authorization: Bearer $tok\"", $t->plain('the Claude Code command')) ?>
 <h3>GitHub Copilot in VS Code</h3>
@@ -155,17 +152,17 @@ $instructions = 'You edit a website through the Lou tools. Always call describe_
   <div class="alert alert-ok">
     <strong><?= $t('New app credentials for “{name}”. Copy the secret now, it is shown only once.', ['name' => $newClient['name']]) ?></strong>
     <p><?= $t('Client ID') ?></p>
-    <?= $snippet('snip-client-id', $newClient['id'], $t->plain('Client ID')) ?>
+    <?= $field('snip-client-id', $newClient['id'], $t->plain('Client ID')) ?>
     <p><?= $t('Client secret') ?></p>
-    <?= $snippet('snip-client-secret', (string) $newClient['secret'], $t->plain('Client secret')) ?>
+    <?= $field('snip-client-secret', (string) $newClient['secret'], $t->plain('Client secret')) ?>
   </div>
 <?php endif ?>
 <p><?= $t('Authorization URL') ?></p>
-<?= $snippet('snip-oauth-authorize', $oauthUrls['authorize'], $t->plain('Authorization URL')) ?>
+<?= $field('snip-oauth-authorize', $oauthUrls['authorize'], $t->plain('Authorization URL')) ?>
 <p><?= $t('Token URL and refresh URL') ?></p>
-<?= $snippet('snip-oauth-token', $oauthUrls['token'], $t->plain('Token URL and refresh URL')) ?>
+<?= $field('snip-oauth-token', $oauthUrls['token'], $t->plain('Token URL and refresh URL')) ?>
 <p><?= $t('Scope') ?></p>
-<?= $snippet('snip-oauth-scope', Lou\Bridge\OAuth::SCOPE, $t->plain('Scope')) ?>
+<?= $field('snip-oauth-scope', Lou\Bridge\OAuth::SCOPE, $t->plain('Scope')) ?>
 <p class="muted"><?= $t('The app shows a redirect (callback) URL once it is set up. Paste it next to the credentials below. If you leave it empty, the first approved sign-in records it.') ?></p>
 <?php if ($clients): ?>
 <table class="table list">

@@ -97,7 +97,7 @@
     <p><button class="btn btn-link" type="button" id="share"><?= $t('Create a shareable preview link') ?></button><br>
       <button class="btn btn-link" type="button" id="share-live"><?= $t('Create a live viewer link') ?></button>
       <small class="muted"><?= $t('The client sees your changes appear as you save them. Valid for a day.') ?></small></p>
-    <div id="share-result" class="copy-field" hidden>
+    <div id="share-result" class="field-row" hidden>
       <input class="code" id="share-url" readonly aria-label="<?= $t('Shareable link') ?>" data-select>
       <button class="btn" type="button" data-copy="share-url"><?= $t('Copy') ?></button>
     </div>

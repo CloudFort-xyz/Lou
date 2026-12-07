@@ -1,16 +1,15 @@
 <?php
 /** @var callable $e */
 /** @var Lou\Admin\I18n $t */
+use Lou\Admin\CopyField;
+
 ?>
 <div class="page-head"><h1><?= $t('Search engines') ?></h1></div>
 
 <?php $ix = $indexNow->settings(); $sitemapUrl = rtrim($current, '/') . '/sitemap.xml'; ?>
 <section class="widget settings-section" id="search-engines">
   <p class="muted"><?= $t('Search engines find the site through its sitemap. Add the site to their webmaster tools once and submit the sitemap address below. They then come back by themselves.') ?></p>
-  <div class="copy-field">
-    <input class="code" id="sitemap-url" readonly value="<?= $e($sitemapUrl) ?>" aria-label="<?= $t('Sitemap address') ?>" data-select>
-    <button class="btn" type="button" data-copy="sitemap-url"><?= $t('Copy') ?></button>
-  </div>
+  <?= CopyField::value('sitemap-url', $sitemapUrl, $t('Sitemap address'), $t('Copy')) ?>
   <ul class="engine-links">
     <li><a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> <span class="muted"><?= $t('Google doesn’t use IndexNow, so add the site and the sitemap here.') ?></span></li>
     <li><a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a> <span class="muted"><?= $t('Also used by DuckDuckGo, Ecosia and Yahoo. It can import the site from Google Search Console.') ?></span></li>

@@ -845,6 +845,8 @@ return [
     'Two-step login' => 'Kétlépcsős bejelentkezés',
     'on' => 'be',
     'off' => 'ki',
+    'the recovery codes' => 'a helyreállító kódokat',
+    'Key' => 'Kulcs',
     'Save these recovery codes now. They are shown only once.' => 'Mentsd el most ezeket a helyreállító kódokat. Csak egyszer jelennek meg.',
     'If you lose your phone, each code lets you log in once instead of the app’s code. Keep them somewhere safe, such as a password manager or on paper.' => 'Ha elveszíted a telefonod, mindegyik kóddal egyszer beléphetsz az alkalmazás kódja helyett. Tartsd őket biztonságos helyen, például jelszókezelőben vagy papíron.',
     'After your password, you also type the 6-digit code from your authenticator app. Someone who learns your password still can’t log in.' => 'A jelszavad után a hitelesítő alkalmazásod 6 jegyű kódját is be kell írnod. Aki megtudja a jelszavad, az sem tud belépni.',

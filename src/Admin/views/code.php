@@ -4,6 +4,7 @@
 /** @var Lou\Build\CustomCode $code */
 use Lou\Admin\FoldCard;
 use Lou\Build\CustomCode;
+use Lou\Admin\CopyField;
 
 $names = [
     'script-src'  => $t->plain('Scripts'),
@@ -81,7 +82,7 @@ $used = static fn (string $snippet): array => $snippet !== '' ? [$t('In use'), '
       </div>
       <?php if ($policy !== ''): ?>
         <p class="muted"><?= $t('The policy the live site will send:') ?></p>
-        <div class="snippet"><pre class="code wrap" id="csp-policy"><?= $e($policy) ?></pre><button class="btn btn-copy" type="button" data-copy="csp-policy" aria-label="<?= $t('Copy {what}', ['what' => 'CSP']) ?>"><?= $t('Copy') ?></button></div>
+        <?= CopyField::text('csp-policy', $policy, $t('Copy {what}', ['what' => 'CSP']), $t('Copy')) ?>
         <p class="muted"><?= $t('Set in the site\'s <code>.htaccess</code> on Apache. On nginx, copy it into the server configuration.') ?></p>
       <?php endif ?>
       <p class="muted"><?= $t('Stored in <code>site/code.json</code>. Changes are listed on the Review and History pages like any other change.') ?></p>

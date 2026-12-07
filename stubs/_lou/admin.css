@@ -149,7 +149,7 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .row{display:flex;gap:.5rem}
 .inline{display:inline}
 .actions{display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
-input,textarea,select{font:inherit;padding:.4rem .55rem;border:1px solid var(--field-line);border-radius:var(--radius);background:var(--field);color:var(--ink);max-width:100%}
+input,textarea,select{font:inherit;line-height:1.4;padding:.38rem .55rem;border:1px solid var(--field-line);border-radius:var(--radius);background:var(--field);color:var(--ink);max-width:100%}
 input:focus,textarea:focus,select:focus,.btn:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 input.code{font-family:ui-monospace,Menlo,Consolas,monospace}
 
@@ -280,14 +280,18 @@ dialog::backdrop{background:var(--backdrop)}
 textarea.snippet-input{width:100%;font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2}
 ul.small{font-size:13px;margin:.2rem 0}ul.small code{overflow-wrap:anywhere}
 
-/* copy buttons: snippets on Assistants, share links, tokens */
-.snippet{position:relative;margin:.3rem 0 1rem}
-.snippet pre.code{padding-right:5.5rem;border-radius:var(--radius)}
-.snippet pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+/* A field and its button, side by side: every Copy box (Lou\Admin\CopyField) and one-field forms such as
+   "Send a test email". The button sits right next to the field and is exactly as tall as a one-line field. */
+.field-row{display:flex;align-items:stretch;gap:.4rem;margin:.5rem 0 1rem;max-width:44rem}
+.field-row>input:not([type=hidden]),.field-row>select,.field-row>pre{flex:1 1 auto;min-width:0;margin:0}
+.field-row>.btn{flex:none;justify-content:center}
+.settings-section .field-row{max-width:52rem}   /* as wide as the other fields there (.settings-section .stack) */
+.field-row.field-row-short{max-width:28rem}
+.field-row-top{align-items:flex-start}
+/* a <pre> one-liner is as tall as the button: (button line - pre line) / 2 + the button's padding */
+.field-row>pre.code{border-radius:var(--radius);padding:calc((1.4em * 14 / 13 - 1.45em) / 2 + .38rem) .75rem}
+pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
 time{white-space:nowrap}
-.snippet .btn-copy{position:absolute;top:.4rem;right:.4rem;padding:.15rem .6rem;font-size:13px}
-.copy-field{display:flex;gap:.4rem;margin:.5rem 0;max-width:44rem}
-.copy-field input{flex:1;min-width:0}
 .btn.is-done{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
 .btn-primary.is-done{color:var(--on-accent);background:var(--ok)}
 
@@ -403,7 +407,7 @@ ins{background:var(--ok-bg);color:var(--ins-ink);text-decoration:none;box-shadow
 .serp-hidden{opacity:.45}
 .serp-note{font-size:12px;margin:.2rem 0 .8rem}
 .share-card{display:block;margin:0 0 1rem;border:1px solid var(--line);border-radius:.4rem;overflow:hidden;background:var(--bg);overflow-wrap:anywhere}
-.share-card[hidden],.copy-field[hidden],.btn[hidden]{display:none}
+.share-card[hidden],.field-row[hidden],.btn[hidden]{display:none}
 .share-card img{display:block;width:100%;aspect-ratio:1.91/1;object-fit:cover;background:var(--line)}
 .share-card span,.share-card strong{display:block;padding:0 .7rem}
 .share-domain{padding-top:.5rem!important;font-size:11px;text-transform:uppercase;color:var(--muted)}
@@ -644,8 +648,7 @@ fieldset.form-protection p{margin:0}
 .media-facts{display:grid;grid-template-columns:max-content 1fr;gap:.4rem 1rem;margin:0 0 .9rem}
 .media-facts dt{color:var(--muted)}.media-facts dd{margin:0;font-variant-numeric:tabular-nums}
 .media-address{display:grid;gap:.3rem;font-weight:500}
-.media-address .copy-field{margin:0}
-.media-address input{font-size:13px}
+.media-address .field-row{margin:0}
 .media-small{font-size:14px}
 .media-detail .notice{margin:.6rem 0}
 .media-replace{display:grid;gap:.6rem;margin-top:.8rem}
