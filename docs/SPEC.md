@@ -57,6 +57,7 @@ lou/                      ← repository / install root (NOT web-accessible)
 │   ├── menu.json         ← menu structure (page ids only)
 │   ├── redirects.json    ← old URL → page id / URL, maintained automatically
 │   ├── code.json         ← admin code for <head> / before </body> (analytics), optional
+│   ├── custom.css        ← site-wide CSS after the theme's (Theme → Custom CSS), optional
 │   ├── content/
 │   │   ├── site/<lang>.json      ← global content per language: company info, footer
 │   │   ├── strings/<lang>.json   ← UI strings ("Read more", form labels, errors)
@@ -908,7 +909,7 @@ expiry).
   - History: Changes, Undo a publish
   - Forms (the form submissions inbox, route `submissions`), Subscribers
   - Users: All users, AI assistants
-  - Theme (design zip upload and the theme library, see 6)
+  - Theme: Themes (design zip upload and the theme library, see 6), Custom CSS
   - Backups: All backups, Create backup, Restore a backup
   - Settings: General (site address, admin language, admin folder), Email,
     Search engines (6.2), Redirects (6.1), Custom code, Security
@@ -1200,6 +1201,27 @@ expiry).
   it, because editors can connect assistants and publish their work.
   Previews leave the code out, and the editor, Review and the Custom code
   page say so whenever there is custom code.
+- **Custom CSS** (Theme → Custom CSS, `?r=custom-css`, admins only in the
+  admin): one code box for site-wide CSS, stored in `site/custom.css`. It is
+  not part of the theme, so uploading or switching a theme leaves it alone.
+  Every rendered page (live, previews, share links, the editor, themed error
+  and maintenance pages) links it right before `</head>`, after the theme's
+  stylesheets, as `<link rel="stylesheet" href="/custom.css?v=<hash>">`
+  (with the preview's URL prefix); builds copy the file to `/custom.css`.
+  A real file keeps it cached and allowed by the strict CSP (`style-src
+  'self'`), unlike a `<style>` block in custom code. Saving goes into the
+  person's draft, then Review, publish and History (label "Custom CSS (every
+  page)", line diff); an empty box removes the file. `CustomCss::check()`
+  refuses HTML/PHP tags (`<style>`, `<script>`, `<?`, `<!--`…), invalid
+  UTF-8 and more than 256 KB. `CustomCss::warnings()` reports unbalanced
+  braces, unclosed comments and strings (with line numbers) and files loaded
+  from other sites (`@import`, `url()`), which the CSP blocks; they don't
+  stop a save and also appear as build warnings. The box indents with Tab /
+  Shift+Tab (Esc, then Tab leaves it). Unlike `code.json`, assistants may
+  write and delete `custom.css` (`write_site_file` adds the warnings to its
+  answer): a stylesheet runs no code, and design is their job. It counts as
+  design in backups, is scanned for Media usage, and "Download the current
+  theme" adds it to the zip (an upload ignores it).
 - **Long settings pages** (Security, MCP, Spam protection, General, Email, Custom code) fold each section into a card
   (`Lou\Admin\FoldCard`: native `<details>` with title, status badge and a one-line summary; admin.js
   opens the one a #link names and remembers open cards per page in `localStorage`).
@@ -1642,7 +1664,7 @@ without approval.
 ### Guardrails
 
 - The bridge can only write inside `site/`: `templates/`, `content/`, `collections/`, `taxonomies/`,
-  `assets/`, `config.php`, `menu.json`, `redirects.json`. Paths must be
+  `assets/`, `config.php`, `menu.json`, `redirects.json`, `custom.css`. Paths must be
   ASCII, with no dotfiles and no `..`. PHP is only allowed in `templates/`
   and `config.php`. Text files only (php, json, css, js, svg, txt, md,
   html), images via `upload_site_image`. Max 512 KB per file, valid UTF-8.

@@ -48,7 +48,10 @@ return [
         ['route' => 'users', 'label' => $t->plain('All users'), 'match' => ['user']],
         ['route' => 'assistants', 'label' => $t->plain('AI assistants')],
     ]],
-    ['route' => 'theme', 'label' => $t->plain('Theme'), 'icon' => 'brush', 'role' => 'admin', 'match' => ['design-upload']],
+    ['route' => 'theme', 'label' => $t->plain('Theme'), 'icon' => 'brush', 'role' => 'admin', 'children' => [
+        ['route' => 'theme', 'label' => $t->plain('Themes'), 'match' => ['design-upload']],
+        ['route' => 'custom-css', 'label' => $t->plain('Custom CSS')],
+    ]],
     ['route' => 'backups', 'label' => $t->plain('Backups'), 'icon' => 'archive', 'role' => 'admin', 'children' => [
         ['route' => 'backups', 'label' => $t->plain('All backups'), 'match' => ['download']],
         ['route' => 'backup-new', 'label' => $t->plain('Create backup')],
