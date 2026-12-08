@@ -568,7 +568,7 @@ test('admin: the test email goes through the configured mailer and failures are 
     check($admin->handle(admin_req('POST', 'mail-test', ['to' => 'not-an-address']))->status === 422, 'bad address');
 });
 
-test('admin: repeatable pages (admin.repeatable) can be duplicated and deleted through the draft, others cannot', function () {
+test('admin: contributors may delete pages of admin.repeatable templates; copies and deletions go through the draft', function () {
     [$admin, , $app] = admin_setup('editor');
     $site = $app->siteDir;
     file_put_contents("$site/config.php", str_replace('return [', "return [\n    'admin' => ['repeatable' => ['job']],", (string) file_get_contents("$site/config.php")));
@@ -577,18 +577,23 @@ test('admin: repeatable pages (admin.repeatable) can be duplicated and deleted t
         Fs::writeJson("$site/content/pages/job-a/$lang.json", ['slug' => $slug, 'parent' => 'about', 'title' => "Állás $lang", 'menu_label' => 'Gépkezelő',
             'template' => 'job', 'fields' => ['hero' => ['title' => 'Gépkezelő']]]);
     }
+    (new \Lou\Admin\Users($app->varDir . '/users.json'))->add('helper', 'helper-password-1', 'contributor');
+    $helper = new \Lou\Admin\AdminApp(new App($app->root), new \Lou\Db\Database($app->databaseFile()), new ArraySession(['user' => 'helper', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('helper'), 'role' => 'contributor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok']));
     [$admin, , $app] = [new \Lou\Admin\AdminApp(new App($app->root), new \Lou\Db\Database($app->databaseFile()), new ArraySession(['user' => 'kliens', 'sv' => (new \Lou\Admin\Users($app->varDir . '/users.json'))->sessionVersion('kliens'), 'role' => 'editor', 'started' => time(), 'seen' => time(), 'csrf' => 'tok'])), null, new App($app->root)];
 
-    $pages = $admin->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]))->body;
-    check(substr_count($pages, 'r=page-duplicate') === 1 && substr_count($pages, 'r=page-delete') === 1, 'buttons only on the repeatable page');
+    $pages = $helper->handle(admin_req('GET', 'pages', [], ['headers' => ['accept' => 'text/html']]))->body;
+    check(substr_count($pages, 'r=page-delete') === 1 && str_contains($pages, 'r=page-delete&amp;page=job-a'), 'contributors: Delete only on the repeatable page');
+    check(substr_count($pages, 'r=page-duplicate') > 1, 'any page can be copied');
+    $r = $helper->handle(admin_req('POST', 'page-delete', ['page' => 'about']));
+    check($r->status === 422, 'contributors cannot delete other pages: ' . $r->body);
 
     $r = $admin->handle(admin_req('POST', 'page-duplicate', ['page' => 'job-a'], ['headers' => ['accept' => 'text/html']]));
     check($r->status === 303 && str_contains($r->headers['Location'] ?? '', 'page=job-a-2'), 'redirects to the copy: ' . json_encode($r->headers));
     $copy = Fs::readJson(draft_site($app, 'kliens') . '/content/pages/job-a-2/hu.json');
-    check($copy['slug'] === 'allas-2' && $copy['title'] === 'Állás hu (2)' && $copy['parent'] === 'about' && $copy['template'] === 'job', json_encode($copy, JSON_UNESCAPED_UNICODE));
+    check($copy['slug'] === 'allas-2' && $copy['title'] === 'Állás hu (2)' && $copy['parent'] === 'about' && $copy['template'] === 'job' && $copy['visibility'] === 'hidden', json_encode($copy, JSON_UNESCAPED_UNICODE));
     check(!is_dir("$site/content/pages/job-a-2"), 'site/ untouched until publish');
 
-    foreach (['about', 'home', 'nope'] as $bad) {
+    foreach (['about', 'home', 'nope', 'contact'] as $bad) { // about has a page under it, the home template links to contact
         $r = $admin->handle(admin_req('POST', 'page-delete', ['page' => $bad]));
         check($r->status === 422, "$bad must not be deletable: {$r->body}");
     }
@@ -601,7 +606,7 @@ test('admin: repeatable pages (admin.repeatable) can be duplicated and deleted t
     $rev = (string) \Lou\Content\Workspace::staging($app)->meta()['rev'];
     $boss->handle(admin_req('POST', 'publish', ['rev' => $rev], ['headers' => ['accept' => 'text/html']]));
     check(is_dir("$site/content/pages/job-a-2") && !is_dir("$site/content/pages/job-a"), 'published: copy added, original deleted');
-    check(is_file($app->outputDir() . '/rolunk/allas-2/index.html'), 'copy is live');
+    check(Fs::readJson("$site/content/pages/job-a-2/hu.json")['visibility'] === 'hidden', 'the copy waits hidden until someone shows it');
 });
 
 test('admin: actions that redirect leave a one-time notice on the next page', function () {

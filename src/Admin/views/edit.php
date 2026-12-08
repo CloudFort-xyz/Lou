@@ -1,5 +1,5 @@
 <?php /** @var Lou\Content\Page $page */ ?>
-<div class="editor" data-page="<?= $e($page->id) ?>" data-lang="<?= $e($page->lang) ?>" data-can-slug="<?= $role === 'admin' ? '1' : '' ?>" data-assets="<?= $e($assets) ?>" data-seo="<?= $e(json_encode($seo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
+<div class="editor" data-page="<?= $e($page->id) ?>" data-lang="<?= $e($page->lang) ?>" data-can-slug="<?= $canSlug ? '1' : '' ?>" data-assets="<?= $e($assets) ?>" data-seo="<?= $e(json_encode($seo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
   <aside class="panel">
     <p><a href="<?= $self ?>?r=pages">← <?= $t('Pages') ?></a></p>
     <div class="langs">
@@ -17,7 +17,7 @@
         <button class="btn" type="button" id="redo"<?= $history['redo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['redo'] ?? '') ?>" aria-label="<?= $t('Redo') ?>" title="<?= $t('Redo') ?>">↷</button>
         <a class="btn btn-primary" href="<?= $self ?>?r=review" title="<?= $t('Review and submit') ?>"><?= $t('Review') ?></a>
       </div>
-      <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
+      <p id="status" class="muted" role="status" aria-live="polite"><?= !empty($flash) ? $e($flash) : ($drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.')) ?></p>
     </div>
     <?php if (!in_array($page->baseId(), ['home', 'not-found'], true) && $page->kind !== 'term'):
         $vis = $page->visibility; $own = Lou\Content\Visibility::of($page->data); $vid = $page->baseId(); ?>
@@ -82,10 +82,8 @@
       <label><?= $t('Menu label') ?> <input name="menu_label" maxlength="80" value="<?= $e($page->data['menu_label'] ?? '') ?>"></label>
       <label><?= $t('Description') ?> <small class="muted"><?= $t('(for search engines)') ?></small>
         <textarea name="description" maxlength="500" rows="3"><?= $e($page->description) ?></textarea></label>
-      <?php if ($role === 'admin' && !in_array($page->id, ['home', 'not-found'], true)): ?>
-        <label><?= $t('URL slug') ?> <input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" value="<?= $e($page->slug) ?>">
-          <small class="muted"><?= $t('Changing it creates a redirect from the old URL on publish.') ?></small></label>
-      <?php endif ?>
+      <label<?= $canSlug && !in_array($page->id, ['home', 'not-found'], true) ? '' : ' hidden' ?>><?= $t('URL slug') ?> <input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" value="<?= $e($page->slug) ?>">
+        <small class="muted"><?= $role === 'admin' ? $t('Changing it creates a redirect from the old URL on publish.') : $t('The last part of the page’s address. It can be changed until the page has been on the live site.') ?></small></label>
       <button class="btn" type="submit"><?= $t('Save settings') ?></button>
     </form>
     </details>

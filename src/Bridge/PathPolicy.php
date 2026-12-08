@@ -41,8 +41,8 @@ final class PathPolicy
             throw new LouException("Text files must be one of: " . implode(', ', self::TEXT_EXT) . ' (use upload_site_image for images)');
         }
         $top = explode('/', $path)[0];
-        if (!in_array($top, ['templates', 'content', 'assets', 'collections', 'taxonomies', 'fields', 'config.php', 'menu.json', 'redirects.json', CustomCode::FILE, CustomCss::FILE], true)) {
-            throw new LouException("Files must be under templates/, content/, assets/, collections/, taxonomies/ or fields/, or be config.php, menu.json, redirects.json, code.json, custom.css");
+        if (!in_array($top, ['templates', 'content', 'assets', 'collections', 'taxonomies', 'fields', 'page-types', 'config.php', 'menu.json', 'redirects.json', CustomCode::FILE, CustomCss::FILE], true)) {
+            throw new LouException("Files must be under templates/, content/, assets/, collections/, taxonomies/, fields/ or page-types/, or be config.php, menu.json, redirects.json, code.json, custom.css");
         }
     }
 

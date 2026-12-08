@@ -12,8 +12,8 @@ use Lou\Support\Html;
 /**
  * The only way the admin editor writes content. It can change values inside a page's `fields`
  * and its title/description/menu label (plus the slug for admins), and the existing texts of the shared
- * site content and strings (Site details), and whether pages and entries are live, unlisted or hidden. Never templates
- * or structure, except duplicating or deleting pages whose template the site lists in admin.repeatable (e.g. job ads).
+ * site content and strings (Site details), and whether pages and entries are live, unlisted or hidden. Never templates;
+ * pages are added, copied and deleted through pages() (PageMaker).
  */
 final class ContentStore
 {
@@ -368,7 +368,7 @@ final class ContentStore
         return $changed;
     }
 
-    /** Templates whose pages editors may duplicate and delete (site config admin.repeatable). */
+    /** Templates whose pages contributors may delete too (site config admin.repeatable, e.g. job ads); otherwise editors and admins. */
     public function isRepeatable(string $id): bool
     {
         $templates = (array) ($this->app->config['admin']['repeatable'] ?? []);
@@ -384,62 +384,10 @@ final class ContentStore
         return false;
     }
 
-    /**
-     * Copies a repeatable page (every language) to a new id with "-2", "-3"… appended to id, slugs and labels.
-     * The copy sits next to the original (same parent and template) and is edited like any page.
-     */
-    public function duplicatePage(string $id): string
+    /** Adding, copying and deleting pages in the same site folder. */
+    public function pages(): PageMaker
     {
-        $this->file($id, $this->app->config['default_language']);
-        if (!$this->isRepeatable($id)) {
-            throw new LouException("Page '$id' can't be duplicated in the editor");
-        }
-        $pages = $this->app->siteDir . '/content/pages';
-        $base = preg_replace('/-\d+$/', '', $id) ?? $id;
-        for ($n = 2; is_dir("$pages/$base-$n"); $n++) {
-        }
-        $new = "$base-$n";
-        foreach ($this->app->config['languages'] as $lang) {
-            $data = $this->read($id, $lang);
-            $data['slug'] = (preg_replace('/-\d+$/', '', (string) ($data['slug'] ?? $base)) ?? $base) . "-$n";
-            $data['title'] = trim((string) ($data['title'] ?? '')) . " ($n)";
-            if (isset($data['menu_label'])) {
-                $data['menu_label'] = trim((string) $data['menu_label']) . " ($n)";
-            }
-            $data['order'] = (int) ($data['order'] ?? 0) + 1;
-            Fs::writeJson("$pages/$new/$lang.json", $data);
-        }
-        try {
-            Site::load($this->app);
-        } catch (LouException $e) {
-            Fs::removeDir("$pages/$new");
-            throw $e;
-        }
-        return $new;
-    }
-
-    /** Deletes a repeatable page in every language. Pages in the menu or with child pages can't be deleted here. */
-    public function deletePage(string $id): void
-    {
-        $this->file($id, $this->app->config['default_language']);
-        if (!$this->isRepeatable($id)) {
-            throw new LouException("Page '$id' can't be deleted in the editor");
-        }
-        $site = Site::load($this->app);
-        foreach ($site->allPages() as $p) {
-            if ($p->parent === $id) {
-                throw new LouException("Page '$id' has child pages, delete those first");
-            }
-        }
-        $inMenu = false;
-        $menu = $site->menu();
-        array_walk_recursive($menu, function ($v, $k) use ($id, &$inMenu): void {
-            $inMenu = $inMenu || ($k === 'page' && $v === $id);
-        });
-        if ($inMenu) {
-            throw new LouException("Page '$id' is in the menu, so it can't be deleted here");
-        }
-        Fs::removeDir($this->app->siteDir . "/content/pages/$id");
+        return new PageMaker($this->app);
     }
 
     /**

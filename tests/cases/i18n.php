@@ -56,7 +56,7 @@ function i18n_keys(): array
     }
     // and so do the messages of the settings, backups, updates, themes, Review and the editor's saves (AdminApp::trError)
     foreach ([...array_map(fn (string $f): string => 'src/Admin/Routes/' . basename($f), glob(dirname(__DIR__, 2) . '/src/Admin/Routes/*.php') ?: []),
-        'src/App.php', 'src/Admin/AdminApp.php', 'src/Admin/EntryForm.php', 'src/Content/ContentStore.php', 'src/Content/History.php',
+        'src/App.php', 'src/Admin/AdminApp.php', 'src/Admin/EntryForm.php', 'src/Content/ContentStore.php', 'src/Content/PageMaker.php', 'src/Content/History.php',
         'src/Content/Workspace.php', 'src/Bridge/Tokens.php', 'src/Bridge/SiteUpdates.php', 'src/Bridge/OAuth.php', 'src/Bridge/PathPolicy.php',
         'src/Support/QrCode.php', 'src/Backup/Backup.php', 'src/Setup/Release.php', 'src/Setup/SiteArchive.php', 'src/Setup/ThemeLibrary.php',
         'src/Setup/Updater.php', 'src/Mail/MailSettings.php', 'src/Mail/PhpMailerMailer.php', 'src/Newsletter/MailchimpProvider.php',
@@ -75,6 +75,11 @@ function i18n_keys(): array
         'Nothing to undo on this page', 'Nothing to redo on this page', 'This is already the first item', 'This is already the last item',
         'The last item of a list can\'t be deleted. Ask your assistant to remove the whole section.',
         'This backup holds none of the parts you chose to restore.', 'There is nothing to back up in the parts you chose.',
+        // why a page can't be deleted (PageMaker::blocker) and the built-in page type (PageMaker::types)
+        'The home page and the not-found page can\'t be deleted.', 'It has pages under it. Delete or move those first.',
+        'It lists a collection, so it can\'t be deleted here. You can hide it instead.',
+        'The site\'s design links to it directly, so a developer has to change that first. You can hide it instead.',
+        'Blank page', 'A page with a heading and text, for you to fill in.',
         // why a captcha secret key was refused (TurnstileCaptcha / RecaptchaCaptcha::checkSecret)
         'The secret key is not valid', 'The service could not be reached. Try again later.'] as $text) {
         $keys[$text] = 'dynamic';
