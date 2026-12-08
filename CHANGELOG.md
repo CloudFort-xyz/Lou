@@ -12,7 +12,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
   plus whether maintenance mode or assistants (MCP) are on. Turn it on under Settings → Admin bar (it is off
   by default); each user can hide it under Profile. Visitors still get the same static pages with nothing
   added: only requests that carry the signed-in person's cookie get the bar, and those answers are never
-  cached.
+  cached. Behind a CDN or full-page cache such as Cloudflare, add a rule that skips the cache for the `ab`
+  cookie; Settings → Admin bar explains how.
 
 - **One rich text editor everywhere.** The page editor and the entry and page field forms share the same
   editor: the same toolbar, shortcuts, undo, paste clean-up and link dialog. In the page editor, rich text
