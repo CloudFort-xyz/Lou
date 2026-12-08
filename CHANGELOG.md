@@ -27,6 +27,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
   duplicated, and deleting one asks where its address should go: the page above, another page, or "gone"
   (410). New pages and copies start hidden, and a page's address can be changed until it has been live.
   Assistants can do the same (`list_page_types`, `create_page`, `duplicate_page`, `delete_page`).
+- **Arrange the menu by drag and drop.** Site details → Menu can be reordered and nested by dragging, and
+  marks hidden and link-only pages. The editor's Page settings has an "In the menu" box, and assistants can
+  read and change the menu (`get_menu`, `save_menu`).
 - **See who else is working on a page.** The editor, entry forms and page field forms say who else has the
   page open or has changes to it that aren't sent to Review yet, and Pages and the entry lists mark those
   pages. Assistants get the same heads-up (and `describe_site` lists `others_working_on`). Nothing is locked.
