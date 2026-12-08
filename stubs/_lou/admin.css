@@ -554,6 +554,12 @@ fieldset.form-protection p{margin:0}
 .lou-linkbox-actions{display:flex;flex-wrap:wrap;gap:.4rem}
 .lou-linkbox-actions .lou-linkbox-ok{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn-small{padding:.15rem .5rem;font-size:.875em}
+/* Visibility: bulk Hide/Show above the entry list, the checkbox column, the editor's choices, the entry form's line */
+.bulk-bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0 0 .6rem}
+.table .col-check{width:2rem;padding-right:0}
+#visibility-box .check{align-items:flex-start}
+#visibility-box .check input{margin-top:.25rem}
+.visibility-line{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:0 0 1rem}
 .list-field,.group-field{border:1px solid var(--line);border-radius:var(--radius);padding:.6rem .75rem;margin:.25rem 0 .8rem}
 .list-row{border:1px solid var(--line-soft);border-radius:var(--radius);padding:.6rem .75rem;margin:0 0 .6rem;background:var(--stripe)}
 .list-row > legend{font-weight:600;padding:0 .3rem}

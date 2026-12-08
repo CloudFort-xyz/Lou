@@ -8,11 +8,13 @@ use Lou\Admin\EditHistory;
 use Lou\Admin\Previews;
 use Lou\Admin\Users;
 use Lou\Content\Collection;
+use Lou\Content\Collections;
 use Lou\Content\ContentStore;
 use Lou\Content\History;
 use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
+use Lou\Content\Visibility;
 use Lou\Content\Workspace;
 use Lou\Env;
 use Lou\Http\Response;
@@ -186,7 +188,7 @@ trait PageRoutes
         return [
             'title'      => $seo->title($page),
             'seo_title'  => $seo->ownTitle($page),
-            'noindex'    => $seo->noindex($page),
+            'noindex'    => !empty($page->data['noindex']),
             'nosearch'   => ($page->data['search'] ?? true) === false,
             'site_search' => self::siteHasSearch($site->app->siteDir),
             'site_name'  => $seo->siteName($page->lang),
@@ -338,6 +340,46 @@ trait PageRoutes
         return $this->done('pages', $this->tr('The page was deleted in your draft. It disappears from the site when your changes are published.'));
     }
 
+    /**
+     * Live, unlisted or hidden for one or more pages or entries (ids[] or id), in every language or only in "lang"
+     * when lang_only is set. Written to the person's draft like any edit, so it goes live through Review and publish.
+     * "back" says where to return: pages, entries (+ collection, tab), edit (+ page, lang) or entry (+ collection, id, lang).
+     */
+    private function rPostVisibility(): Response
+    {
+        $vis = Visibility::parse($this->req->input('visibility'));
+        $ids = array_values(array_filter([...$this->req->inputs('ids'), $this->req->input('id')], fn ($i) => $i !== ''));
+        $lang = $this->req->input('lang');
+        $back = 'r=' . match ($this->req->input('back')) {
+            'entries' => 'entries&collection=' . rawurlencode($this->req->input('collection'))
+                . ($this->req->input('tab') !== '' ? '&tab=' . rawurlencode($this->req->input('tab')) : ''),
+            'edit'    => 'edit&page=' . rawurlencode($this->req->input('page')) . '&lang=' . rawurlencode($lang),
+            'entry'   => 'entry&collection=' . rawurlencode($this->req->input('collection')) . '&id=' . rawurlencode($this->req->input('page'))
+                . '&lang=' . rawurlencode($lang),
+            default   => 'pages',
+        };
+        if ($vis === null || $ids === []) {
+            return $this->doneAt($back, $this->tr('Choose what to change first.'));
+        }
+        $langs = $this->req->input('lang_only') === '1' && $lang !== '' ? [$lang] : null;
+        $changed = [];
+        $this->inDraft(function (ContentStore $c) use ($ids, $vis, $langs, &$changed): void {
+            $changed = $c->setVisibility($ids, $vis, $langs);
+        });
+        $this->db->audit('editor', 'visibility', $vis . ($langs ? " ({$langs[0]})" : '') . ': ' . implode(', ', $changed), $this->user());
+        if ($changed === []) {
+            return $this->doneAt($back, $this->tr('Nothing changed: it was already like that.'));
+        }
+        $this->rebuildDraftPreviews();
+        $n = count($changed);
+        $message = match ($vis) {
+            Visibility::HIDDEN   => $this->tr('Hidden in your draft. It leaves the site when your changes are published.|{n} hidden in your draft. They leave the site when your changes are published.', ['n' => $n]),
+            Visibility::UNLISTED => $this->tr('Set to “Only with the link” in your draft. It leaves the menu and lists when your changes are published.|{n} set to “Only with the link” in your draft. They leave the menu and lists when your changes are published.', ['n' => $n]),
+            default              => $this->tr('Shown in your draft. It is back on the site when your changes are published.|{n} shown in your draft. They are back on the site when your changes are published.', ['n' => $n]),
+        };
+        return $this->doneAt($back, $message);
+    }
+
     private function afterChange(array $extra = [], ?string $page = null): Response
     {
         $this->rebuildDraftPreviews();
@@ -359,7 +401,9 @@ trait PageRoutes
         $manual = ($sort === '' ? $col->sort : $sort) === 'order';
         $entries = [];
         if ($manual) {
-            foreach ($site->collections()->query($col->id, $page->lang, '', [], 'order') as $e) {
+            $list = $site->collections()->entries($col->id, $page->lang); // hidden ones too, so their place is kept
+            Collections::sort($list, 'order');
+            foreach ($list as $e) {
                 $entries[$e->id] = $e->title;
             }
         }

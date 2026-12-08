@@ -36,9 +36,10 @@ final class Builder
      * @param string      $urlPrefix preview builds served from a sub-path (e.g. /_app/p/<token>)
      * @param string      $inject    HTML inserted before </body> in every page (preview only, e.g. the editor script);
      *                               {page} and {lang} are replaced with the page id and language
-     * @return array{id: string, output: string, pages: int, warnings: list<string>, redirects: array, seo: list<string>}
+     * @return array{id: string, output: string, pages: int, warnings: list<string>, redirects: array, seo: list<string>, hidden_links: list<array>}
      *         seo: search engine suggestions (SeoAudit), kept apart from the warnings
      *         indexnow: the IndexNow result when changed addresses were sent (live builds with IndexNow on), else null
+     *         hidden_links: pages whose templates link to a hidden page (Site::hiddenLinks(); Review lists them)
      */
     public function build(string $mode = View::MODE_LIVE, ?string $outDir = null, string $urlPrefix = '', string $inject = ''): array
     {
@@ -48,7 +49,7 @@ final class Builder
         }
         $out = rtrim($outDir ?? $this->app->outputDir(), '/');
         $id = gmdate('Ymd-His') . '-' . bin2hex(random_bytes(3));
-        $site = Site::load($this->app, $urlPrefix);
+        $site = Site::load($this->app, $urlPrefix, $live);
         $embeds = new Embeds($this->app, $this->http ?? new CurlHttpClient(8));
         $site->useEmbeds($embeds);
         $warnings = $site->warnings();
@@ -60,6 +61,14 @@ final class Builder
         foreach ([...$site->allPages(), ...$site->pagedPages()] as $page) {
             if (!$page->isSpecial()) {
                 $manifest["{$page->id}|{$page->lang}"] = $site->path($page->id, $page->lang);
+            }
+        }
+        // hidden pages keep their address in the manifest, so it isn't "gone" (no permanent redirect is written) and a
+        // rename while hidden still gets its 301; the live build sends the address to the parent with a 302 instead
+        $hidden = [];
+        if ($live) {
+            foreach ($site->hiddenPages() as $page) {
+                $hidden["{$page->id}|{$page->lang}"] = $manifest["{$page->id}|{$page->lang}"] = $site->path($page->id, $page->lang);
             }
         }
         $endpointPrefix = $this->app->endpoint() . '/';
@@ -78,6 +87,10 @@ final class Builder
         $prev = is_file($manifestFile) ? Fs::readJson($manifestFile) : [];
         [$entries, $report] = Redirects::update($prev, $manifest, $entries, $site->defaultLanguage(), self::fallback($site));
         $rules = Redirects::resolve($site, $entries, $manifest);
+        foreach ($live ? $site->hiddenPages() : [] as $page) {
+            $to = $site->hiddenTarget($page);
+            $rules[] = ['from' => $site->path($page->id, $page->lang), 'status' => 302, 'to' => $site->path($to->id, $to->lang)];
+        }
         foreach ($report['gone'] as $g) {
             if (($g['to'] ?? Page::HOME) !== Page::HOME) {
                 continue; // a removed entry or list page goes to its collection's or list's page: expected, no warning
@@ -192,7 +205,10 @@ final class Builder
                 $this->archive($old, $id);
             }
             if ($indexNow->enabled()) {
-                $indexNow->queue(IndexNow::changes($site, $prevLastmod, $lastmod, $report));
+                // a page hidden since the last build: its address once, so search engines notice it redirects now
+                $base = rtrim((string) $this->app->config['base_url'], '/');
+                $newlyHidden = array_map(fn (string $path) => $base . $path, array_values(array_intersect_key($hidden, $prevLastmod)));
+                $indexNow->queue([...IndexNow::changes($site, $prevLastmod, $lastmod, $report), ...$newlyHidden]);
                 $pinged = $indexNow->send();
             }
         } elseif ($old !== null) {
@@ -200,7 +216,7 @@ final class Builder
         }
 
         return ['id' => $id, 'output' => $out, 'pages' => $count, 'warnings' => array_values(array_unique($warnings)), 'redirects' => $report, 'seo' => $audit->finish(),
-            'indexnow' => $pinged ?? null];
+            'indexnow' => $pinged ?? null, 'hidden_links' => $site->hiddenLinks()];
     }
 
     /**

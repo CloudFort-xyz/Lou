@@ -124,6 +124,7 @@ final class AdminApp
         'POST redo'           => 'contributor',
         'POST page-duplicate' => 'contributor',
         'POST page-delete'    => 'contributor',
+        'POST visibility'     => 'contributor',
         'GET entries'         => 'contributor',
         'GET entry'           => 'contributor',
         'POST entry'          => 'contributor',

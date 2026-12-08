@@ -9,8 +9,10 @@ use Lou\Admin\ImageProcessor;
 use Lou\Admin\Previews;
 use Lou\App;
 use Lou\Build\CustomCss;
+use Lou\Content\ContentStore;
 use Lou\Content\Fields;
 use Lou\Content\Site;
+use Lou\Content\Visibility;
 use Lou\Content\Workspace;
 use Lou\Db\Database;
 use Lou\LouException;
@@ -69,11 +71,17 @@ final class Tools
                 'languages'  => ['type' => 'object', 'description' => 'Language code => {"title": "…", "slug"?: "…", "description"?: "…", "fields"?: {…}, "seo_title"?, "noindex"?}, e.g. {"en": {"title": "Our new office", "fields": {"lead": "…"}}}'],
                 'shared'     => ['type' => 'object', 'description' => 'Optional {"fields": {…}, "terms": {…}, "order": 1}: kept once for every language'],
                 'terms'      => ['type' => 'object', 'description' => 'Optional taxonomy => list of term ids, e.g. {"topic": ["company"]} (same as shared.terms)'],
+                'visibility' => ['type' => 'string', 'enum' => ['live', 'unlisted', 'hidden'], 'description' => 'Optional, for every language: live, unlisted (only with the link) or hidden (off the live site, kept to show again). Same as set_visibility.'],
             ], ['collection']),
             self::def('delete_entry', 'Delete an entry (every language) from your draft. Once published, its addresses redirect to the collection\'s page.', [
                 'collection' => ['type' => 'string'],
                 'id'         => ['type' => 'string'],
             ], ['collection', 'id']),
+            self::def('set_visibility', 'Show, hide or unlist pages and collection entries in your draft. hidden takes them off the live site but keeps them (their address redirects to the parent page until shown again), unlisted keeps them reachable by address but out of the menu, lists, search and sitemap, live shows them normally. Child pages follow their parent; entries follow their collection\'s page. Use it instead of deleting things that may come back, such as a filled job position.', [
+                'ids'        => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Page ids and entry ids as "<collection>/<id>", e.g. ["summer-offer", "jobs/sales-manager"]'],
+                'visibility' => ['type' => 'string', 'enum' => ['live', 'unlisted', 'hidden']],
+                'languages'  => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional: only these languages (default: every language)'],
+            ], ['ids', 'visibility']),
             self::def('reorder_entries', 'Set the manual order of a collection\'s entries in your draft: give every entry id, first to last. Lists sorted by "order" show them that way.', [
                 'collection' => ['type' => 'string'],
                 'ids'        => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Entry ids in the order to show them, e.g. ["packer", "machine-operator"]'],
@@ -256,6 +264,7 @@ final class Tools
             'reorder_entries'   => (new EntryTools($staging))->reorder($args),
             'save_terms'        => (new EntryTools($staging))->saveTerms($args),
             'save_schema'       => (new EntryTools($staging))->saveSchema($args),
+            'set_visibility'    => $this->setVisibility($staging, $args),
             default             => throw new LouException("Unknown tool '$name'"),
         };
         if (!in_array($name, self::READ_ONLY, true)) {
@@ -398,6 +407,31 @@ final class Tools
                 . ($blocked ? ' Your changes to ' . implode(', ', $blocked) . ' were left out: assistants may not change custom code.' : '')];
     }
 
+    /** set_visibility: ContentStore::setVisibility() in the assistant's draft. */
+    private function setVisibility(Workspace $s, array $args): array
+    {
+        $ids = is_string($args['ids'] ?? null) ? [$args['ids']] : $args['ids'] ?? $args['id'] ?? null;
+        $ids = is_string($ids) ? [$ids] : $ids;
+        if (!is_array($ids) || $ids === [] || array_filter($ids, fn ($i) => !is_string($i)) !== []) {
+            throw new LouException('ids must be a list of page ids and entry ids ("<collection>/<id>"), e.g. {"ids": ["jobs/sales-manager"], "visibility": "hidden"}');
+        }
+        $vis = Visibility::parse($args['visibility'] ?? null) ?? throw new LouException('visibility must be "live", "unlisted" or "hidden"');
+        $langs = isset($args['languages']) ? array_values(array_map('strval', (array) $args['languages'])) : null;
+        $s->open();
+        try {
+            $changed = (new ContentStore($s->app()))->setVisibility(array_values($ids), $vis, $langs);
+            if ($changed !== []) {
+                $s->touch();
+            }
+        } finally {
+            if (!$s->hasChanges()) {
+                $s->discard();
+            }
+        }
+        return ['ok' => true, 'changed' => $changed, 'visibility' => $vis,
+            'next' => $changed === [] ? 'Nothing changed: they were already like that.' : 'Call build_preview to check it, then submit_for_review. It changes on the live site once a person publishes it.'];
+    }
+
     private function discard(Workspace $s): string
     {
         $s->discard();
@@ -414,7 +448,8 @@ final class Tools
             foreach ($site->allPages() as $p) {
                 if ($p->kind === \Lou\Content\Page::KIND_PAGE) {
                     $pages[] = ['id' => $p->id, 'lang' => $p->lang, 'url' => $site->path($p->id, $p->lang), 'template' => $p->template, 'title' => $p->title]
-                        + (isset($p->data['list']) ? ['list' => $p->data['list']] : []);
+                        + (isset($p->data['list']) ? ['list' => $p->data['list']] : [])
+                        + ($p->visibility !== Visibility::LIVE ? ['visibility' => $p->visibility] : []);
                 }
             }
             $c = $site->collections();
@@ -469,7 +504,9 @@ final class Tools
           <title>, otherwise config seo.title_pattern applies), noindex (true hides the page from search engines and the
           sitemap), search (false leaves it out of the site search), share_image (/assets/ path of the social share image, otherwise the first image field is used).
           The page id (folder name) is stable; slugs are per language. "home" is the root, "not-found" the 404 page.
-          Every page should exist in every language.
+          Every page should exist in every language. visibility: "unlisted" (reachable by its address, but not in the menu,
+          lists, search or sitemap) or "hidden" (not on the live site; its address redirects to the parent until it is shown
+          again). Change it with set_visibility rather than by hand; child pages follow their parent.
         - collections/<id>.json, taxonomies/<id>.json, content/entries/…, content/terms/… : collections (posts, jobs, products, team…),
           taxonomies (categories, tags) and custom fields. See "Collections" below; use the entry tools rather than writing these by hand.
         - content/site/<lang>.json   : global content (company name, address, footer…). Plain text values, nested one level
@@ -510,8 +547,11 @@ final class Tools
           picture, video, class/id/aria-*/data-*; scripts, styles, iframes, forms and event handlers are removed). "translate": false = the same in every language (date, price, photo): kept once in shared.json.
           A string is a shortcut: "body": "rich".
         Entries: content/entries/<collection>/<id>/<lang>.json ({slug, title, description, fields, seo_title?, noindex?}) and
-        shared.json ({fields, terms, order}). Use list_entries, get_entry, save_entry (merges what you send), delete_entry and
-        reorder_entries (manual order: all ids first to last; entries without an order go last).
+        shared.json ({fields, terms, order, visibility?}). Use list_entries, get_entry, save_entry (merges what you send), delete_entry and
+        reorder_entries (manual order: all ids first to last; entries without an order go last). To take an entry off the site
+        for now (a filled job position, a sold-out product), hide it with set_visibility instead of deleting it: lists, feeds
+        and the search leave it out, and showing it again brings it back as it was. $v->entries() never returns hidden
+        entries, and unlisted ones only with unlisted: true.
         The base page lists them: give it "list": {"collection": "news", "per_page": 10, "sort"?: "-date" | "title" | "order"}
         (editors can change the sort in the page editor) and its template uses $v->entries() and
         $v->pagination(); pages 2+ are built at /<base>/page/2/ (word from the string pagination.path).

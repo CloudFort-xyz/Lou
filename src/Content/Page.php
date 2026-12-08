@@ -41,7 +41,28 @@ final class Page
         public readonly string $kind = self::KIND_PAGE,
         /** 2 and up for the extra pages of a paged list (id "<page id>~<n>", see Site::pagedPages()) */
         public readonly int $pageNo = 1,
+        /** Effective visibility (Visibility::LIVE, UNLISTED or HIDDEN): its own, or a stricter parent's / base page's. */
+        public readonly string $visibility = Visibility::LIVE,
     ) {
+    }
+
+    /** The same page with another effective visibility. */
+    public function withVisibility(string $visibility): self
+    {
+        return $visibility === $this->visibility ? $this : new self($this->id, $this->lang, $this->slug, $this->title,
+            $this->menuLabel, $this->description, $this->template, $this->parent, $this->fields, $this->data, $this->kind,
+            $this->pageNo, $visibility);
+    }
+
+    /** Built, listed and in the menu (not unlisted or hidden). */
+    public function isListed(): bool
+    {
+        return $this->visibility === Visibility::LIVE;
+    }
+
+    public function isHidden(): bool
+    {
+        return $this->visibility === Visibility::HIDDEN;
     }
 
     /** Pages that are built but not listed in the sitemap or used as redirect sources. */
