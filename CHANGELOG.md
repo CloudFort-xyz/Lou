@@ -3,7 +3,14 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## 0.9.2
+## 0.10.0
+
+### New
+
+- **Publish and Rebuild with a progress bar.** Publishing and rebuilding now run a few seconds per request and
+  show their progress, so big sites no longer hit PHP's time limit. A publish left unfinished pauses, and it
+  has to be continued or cancelled before the next one starts.
+- **`php lou jobs`** (`show`, `run`, `cancel`) shows, finishes or cancels a publish started in the admin.
 
 ### Changed
 
