@@ -120,7 +120,7 @@
       ['title', 'description', 'menu_label', 'slug'].forEach(function (k) {
         if (metaForm.elements[k]) metaForm.elements[k].value = m[k] || '';
       });
-      if (metaForm.elements.slug) metaForm.elements.slug.closest('label').hidden = m.special;
+      if (metaForm.elements.slug) metaForm.elements.slug.closest('label').hidden = m.special || !m.can_slug;
       if (m.seo) {
         seo = m.seo;
         metaForm.elements.seo_title.value = seo.seo_title || '';

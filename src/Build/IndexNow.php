@@ -131,7 +131,7 @@ final class IndexNow
         $seo = new Seo($site);
         $out = [];
         foreach ($now as $key => $state) {
-            if (($prev[$key]['hash'] ?? null) === $state['hash']) {
+            if (!empty($state['hidden']) || (($prev[$key]['hash'] ?? null) === $state['hash'] && empty($prev[$key]['hidden']))) {
                 continue;
             }
             [$id, $lang] = explode('|', $key, 2);

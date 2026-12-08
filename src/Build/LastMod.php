@@ -44,6 +44,13 @@ final class LastMod
             }
             $out[$key] = ['hash' => $hash, 'date' => $date];
         }
+        // a page hidden after it was live keeps its entry, marked hidden: "it was on the live site" (PageMaker::wasLive)
+        foreach ($site->isLive() ? $site->hiddenPages() : [] as $page) {
+            $key = "{$page->id}|{$page->lang}";
+            if (isset($prev[$key]['hash'], $prev[$key]['date'])) {
+                $out[$key] = ['hash' => (string) $prev[$key]['hash'], 'date' => (string) $prev[$key]['date'], 'hidden' => true];
+            }
+        }
         return $out;
     }
 }
