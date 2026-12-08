@@ -60,7 +60,7 @@ function i18n_keys(): array
         'src/Content/Workspace.php', 'src/Bridge/Tokens.php', 'src/Bridge/SiteUpdates.php', 'src/Bridge/OAuth.php', 'src/Bridge/PathPolicy.php',
         'src/Support/QrCode.php', 'src/Backup/Backup.php', 'src/Setup/Release.php', 'src/Setup/SiteArchive.php', 'src/Setup/ThemeLibrary.php',
         'src/Setup/Updater.php', 'src/Mail/MailSettings.php', 'src/Mail/PhpMailerMailer.php', 'src/Newsletter/MailchimpProvider.php',
-        'src/Integrations.php', 'src/Build/Maintenance.php', 'src/Build/Redirects.php'] as $f) {
+        'src/Integrations.php', 'src/Build/Maintenance.php', 'src/Build/Redirects.php', 'src/Build/Job.php'] as $f) {
         preg_match_all('/new LouException\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'\s*[,)]/', (string) file_get_contents(dirname(__DIR__, 2) . '/' . $f), $m);
         foreach ($m[1] as $lit) {
             $keys[stripcslashes($lit)] = basename($f);

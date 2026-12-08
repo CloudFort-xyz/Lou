@@ -1,0 +1,201 @@
+<?php
+
+declare(strict_types=1);
+
+use Lou\App;
+use Lou\Build\Builder;
+use Lou\Build\Job;
+use Lou\Content\Workspace;
+use Lou\Db\Database;
+use Lou\LouException;
+use Lou\Support\Fs;
+
+/** Every file of a build, path => contents, without the parts that differ per build (its id). */
+function job_build_files(string $dir): array
+{
+    $out = [];
+    foreach (Fs::files($dir) as $rel) {
+        if ($rel !== 'version.json') {
+            $out[$rel] = (string) file_get_contents("$dir/$rel");
+        }
+    }
+    ksort($out);
+    return $out;
+}
+
+/** A job started the way the admin does, with a submitted change waiting in staging. */
+function job_with_change(): array
+{
+    [$app, $db, $bence, $kliens] = workflow_setup();
+    save_title($kliens, 'Chunked title', 'about', 'en');
+    $kliens->handle(admin_req('POST', 'submit', ['summary' => 'chunk']));
+    $rev = (string) Workspace::staging($app)->meta()['rev'];
+    return [$app, $db, $bence, $kliens, $rev];
+}
+
+test('jobs: a build done in slices, saved between requests, gives the same files as one in one go', function () {
+    $app = new App(install());
+    $whole = $app->varDir . '/whole';
+    $sliced = $app->varDir . '/sliced';
+    (new Builder($app))->build(outDir: $whole);
+
+    $b = new Builder($app);
+    $state = $b->begin(outDir: $sliced);
+    $slices = 0;
+    do {
+        $state = json_decode(json_encode($b->export($state)), true);   // saved to build.json between requests
+        $b = new Builder($app);   // a new request: only what export() kept survives
+        $done = $b->step($state, 0);   // no time left: still one page per slice
+        $slices++;
+    } while (!$done);
+    $state = json_decode(json_encode($b->export($state)), true);
+    $r = (new Builder($app))->end($state);
+    check($slices === $state['total'] && $slices > 5, "one page per slice ($slices)");
+    check($r['pages'] === $slices, 'all pages counted');
+    $a = job_build_files($whole);
+    $b = job_build_files($sliced);
+    check(array_keys($a) === array_keys($b), 'the same files: ' . implode(', ', array_diff(array_keys($a), array_keys($b)) + array_diff(array_keys($b), array_keys($a))));
+    foreach ($a as $rel => $body) {
+        check($body === $b[$rel], "$rel differs");
+    }
+    check(!is_dir("$sliced.lou-tmp") && glob($app->varDir . '/*.lou-tmp*') === [], 'no temp folder left');
+});
+
+test('jobs: a publish runs over several requests; the live site changes only at the end', function () {
+    [$app, $db, , , $rev] = job_with_change();
+    $job = Job::start($app, Job::PUBLISH, 'kliens', ['rev' => $rev]);
+    check(Job::active($app)?->id === $job->id && $job->percent() === 0, 'active, at 0 %');
+
+    $job->run(0, $db);   // prepare: backup, staging → site/, start the build
+    $job = Job::load($app, $job->id);
+    check($job->step() === 'render' && $job->applied() && $job->pages()['total'] > 5, 'prepared');
+    check(!Workspace::staging($app)->exists(), 'staging applied');
+    check(!str_contains((string) file_get_contents($app->outputDir() . '/en/about-us/index.html'), 'Chunked title'), 'not live yet');
+
+    $job->run(0, $db);
+    $job = Job::load($app, $job->id);
+    check($job->pages()['done'] === 1 && $job->percent() > 0 && $job->percent() < 90, 'one page per call with no time left');
+    try {
+        Job::start($app, Job::PUBLISH, 'bence');
+        check(false, 'a second publish must wait');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'A publish is running');
+    }
+    try {
+        (new Builder($app))->build();
+        check(false, 'a live build must wait too (php lou build)');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'A publish is running');
+    }
+
+    $job->run(INF, $db);
+    $job = Job::load($app, $job->id);
+    check($job->step() === 'done' && $job->percent() === 100 && Job::active($app) === null, 'done and released');
+    contains((string) file_get_contents($app->outputDir() . '/en/about-us/index.html'), 'Chunked title');
+    $res = $job->result();
+    check($res['applied'] !== [] && $res['safety'] !== null && $res['result']['pages'] === $job->pages()['total'], 'the result as before');
+    check((int) $db->run("SELECT COUNT(*) FROM audit_log WHERE action = 'publish'")->fetchColumn() === 1, 'audited once');
+    check(!is_file(dirname($app->outputDir()) . '/' . basename($app->outputDir()) . '.lou-tmp'), 'temp build gone');
+});
+
+test('jobs: Publish in the admin finishes a small site in the first request; the page shows the result', function () {
+    [$app, , , $kliens] = job_with_change();
+    $r = submit_and_publish($kliens, $app);
+    check($r->status === 200, strip_tags($r->body));
+    contains($r->body, 'Published');
+    contains((string) file_get_contents($app->outputDir() . '/en/about-us/index.html'), 'Chunked title');
+    check(Job::active($app) === null, 'nothing left running');
+});
+
+test('jobs: the progress page polls job-step; without JavaScript it reloads itself with the secret', function () {
+    [$app, , $bence, , $rev] = job_with_change();
+    $job = Job::start($app, Job::PUBLISH, 'kliens', ['rev' => $rev]);
+
+    $page = $bence->handle(admin_req('GET', 'job', [], ['query' => ['job' => $job->id], 'headers' => ['accept' => 'text/html']]));
+    check($page->status === 200, strip_tags($page->body));
+    contains($page->body, 'data-job="' . $job->id . '"');
+    contains($page->body, '<progress');
+    contains($page->body, 'http-equiv="refresh"');
+    contains($page->body, 'step=' . $job->secret());
+    check(Job::load($app, $job->id)->step() === 'prepare', 'opening the page without the secret runs nothing');
+
+    $wrong = $bence->handle(admin_req('GET', 'job', [], ['query' => ['job' => $job->id, 'step' => 'nope'], 'headers' => ['accept' => 'text/html']]));
+    check($wrong->status === 200 && Job::load($app, $job->id)->step() === 'prepare', 'a wrong secret runs nothing');
+
+    $step = body($bence->handle(admin_req('POST', 'job-step', ['job' => $job->id])));
+    check($step['ok'] === true && is_int($step['percent']) && isset($step['label'], $step['done'], $step['total']), json_encode($step));
+    for ($i = 0; $i < 50 && !$step['finished']; $i++) {
+        $step = body($bence->handle(admin_req('POST', 'job-step', ['job' => $job->id])));
+    }
+    check($step['finished'] === true && $step['percent'] === 100, 'finished by polling');
+    contains($step['url'], 'r=job&job=' . $job->id);
+    $done = $bence->handle(admin_req('GET', 'job', [], ['query' => ['job' => $job->id], 'headers' => ['accept' => 'text/html']]));
+    contains($done->body, 'Published');
+    check(!str_contains($done->body, 'http-equiv="refresh"'), 'no more reloading');
+
+    $noJs = Job::start($app, Job::REBUILD, 'bence');
+    for ($i = 0; $i < 50 && Job::load($app, $noJs->id)->unfinished(); $i++) {
+        $bence->handle(admin_req('GET', 'job', [], ['query' => ['job' => $noJs->id, 'step' => $noJs->secret()], 'headers' => ['accept' => 'text/html']]));
+    }
+    check(Job::load($app, $noJs->id)->step() === 'done', 'reloads with the secret finish it');
+});
+
+test('jobs: an abandoned publish shows as paused, blocks new ones and can be cancelled', function () {
+    [$app, $db, $bence, $kliens, $rev] = job_with_change();
+    $job = Job::start($app, Job::PUBLISH, 'kliens', ['rev' => $rev]);
+    $job->run(0, $db);
+    $job->run(0, $db);
+    $file = $app->varDir . "/jobs/{$job->id}/job.json";
+    editJson($file, fn ($d) => ['heartbeat' => time() - Job::PAUSED_AFTER - 5] + $d);
+    check(Job::active($app)->paused(), 'paused');
+    try {
+        Job::start($app, Job::PUBLISH, 'bence');
+        check(false, 'blocked');
+    } catch (LouException $e) {
+        contains($e->getMessage(), 'Continue or cancel it first');
+    }
+
+    $dash = $bence->handle(admin_req('GET', 'dashboard', [], ['headers' => ['accept' => 'text/html']]));
+    contains($dash->body, 'r=job&amp;job=' . $job->id);
+    contains($dash->body, 'job-cancel');
+
+    $r = $kliens->handle(admin_req('POST', 'job-cancel', ['job' => $job->id], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 303, $r->body);
+    check(Job::load($app, $job->id)->step() === 'cancelled' && Job::active($app) === null, 'cancelled and released');
+    check(glob(dirname($app->outputDir()) . '/*.lou-tmp*') === [], 'temp build removed');
+    check(!str_contains((string) file_get_contents($app->outputDir() . '/en/about-us/index.html'), 'Chunked title'), 'the live site was not changed');
+    check(Job::start($app, Job::PUBLISH, 'bence') instanceof Job, 'a new publish can start');
+});
+
+test('jobs: a failure ends the job with its error and frees the way', function () {
+    [$app, $db, $bence] = workflow_setup();
+    $job = Job::start($app, Job::PUBLISH, 'bence', ['rev' => 'stale']);
+    // staging appears after the job was started for another revision
+    Fs::ensureDir(Workspace::staging($app)->siteDir());
+    $bence->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'en', 'field' => 'hero.title', 'type' => 'text', 'value' => 'x']));
+    $bence->handle(admin_req('POST', 'submit', ['summary' => '']));
+    $job->run(INF, $db);
+    $job = Job::load($app, $job->id);
+    check($job->step() === 'failed' && Job::active($app) === null, 'failed and released');
+    contains((string) $job->error()?->getMessage(), 'Staging changed');
+    $page = $bence->handle(admin_req('GET', 'job', [], ['query' => ['job' => $job->id], 'headers' => ['accept' => 'text/html']]));
+    contains($page->body, 'Staging changed');
+});
+
+test('jobs: only an admin can watch or run a rebuild; the CLI shows, finishes and cancels jobs', function () {
+    [$app, $db, $bence, $kliens] = workflow_setup();
+    $job = Job::start($app, Job::REBUILD, 'bence');
+    $r = $kliens->handle(admin_req('POST', 'job-step', ['job' => $job->id]));
+    check($r->status >= 400 && Job::load($app, $job->id)->step() === 'prepare', 'an editor cannot run it');
+
+    $lou = escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__, 2) . '/lou') . ' --root=' . escapeshellarg($app->root);
+    contains((string) shell_exec("$lou jobs 2>&1"), 'Rebuild by bence');
+    contains((string) shell_exec("$lou build 2>&1"), 'A publish is running');
+    contains((string) shell_exec("$lou jobs run 2>&1"), 'Built ');
+    contains((string) shell_exec("$lou jobs 2>&1"), 'No publish or rebuild is running');
+
+    $job = Job::start($app, Job::REBUILD, 'bence');
+    $job->run(0, $db);
+    contains((string) shell_exec("$lou jobs cancel 2>&1"), 'Cancelled');
+    check(Job::active($app) === null, 'cancelled from the CLI');
+});

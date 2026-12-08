@@ -536,6 +536,38 @@ build swaps. The lock is re-entrant within one process and goes away with it,
 so a crash never leaves it behind. A web request waits up to 20 seconds for it,
 then says another publish or rebuild is running; the CLI waits up to 10 minutes.
 
+**Publish and Rebuild now run in slices** (`Build\Job`, `Admin\Routes\JobRoutes`),
+so a big site never hits PHP's time limit. A build is `Builder::begin()`
+(manifest, redirects, temp folder), `step($state, $until)` (renders pages
+until the time is up, at least one) and `end()` (assets, search index, swap);
+`build()` is the three in one go. Between requests the state is saved with
+`export()` into `var/jobs/<id>/build.json`. A job's steps are prepare (a
+publish's backup, history and staging → `site/`, then `begin`), render and
+finish (`end`, Git, audit, previews marked out of date). Each request runs
+parts for `Job::budget()` seconds: 10, or half of `max_execution_time` if
+that is lower. A small site is done in the first request and shows the same
+result page as before.
+- The progress page (`?r=job&job=<id>`) shows a bar. admin.js posts to
+  `job-step` again and again (each runs the next slice and returns percent
+  and a label); on network errors it waits 2, 4, 8, then 10 seconds and
+  retries. Without JavaScript, the page reloads itself through a
+  `<noscript>` meta refresh whose address carries the job's secret, and
+  each load runs a slice. Opening the page without the secret runs nothing.
+- One job at a time (`var/jobs/active.json`). While one is unfinished, a
+  new publish, Rebuild now, an undo and a live `php lou build` are refused.
+  A job nobody has driven for 30 seconds (the tab was closed) is **paused**:
+  every admin page shows it with Continue and Cancel, and it blocks new
+  publishes until one of them is chosen (decided 2026-12-08). A job left
+  alone for 7 days is cancelled.
+- Cancel deletes the temp build; the live site stays as it was. A publish
+  cancelled after its prepare step has already put the changes into
+  `site/`, so they go live with the next publish or rebuild (the message
+  says so). A failure ends the job with its error, shown in the admin.
+- `php lou jobs` shows the unfinished job, `php lou jobs run` finishes it
+  without a time limit, `php lou jobs cancel` cancels it.
+- Settings that rebuild the site still build in one request (they are
+  small changes); they are refused while a job is unfinished.
+
 Image processing (resizing and WebP via GD) happens at upload time in the
 admin, not at build time, so builds stay fast.
 
