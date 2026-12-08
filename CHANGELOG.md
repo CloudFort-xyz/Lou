@@ -11,7 +11,6 @@ text of its GitHub release (`php lou release-notes --version=X`).
   builds in 28 seconds instead of 80.
 - **Publishing doesn't wait for previews.** A publish, a submit to Review or a Rebuild answers without first
   rebuilding every open preview; previews are rebuilt right after, or when they are opened in the editor.
-
 - **Releases page linked from Updates.** Dashboard → Updates → Upload a release now links the GitHub releases
   page (of the configured update repository) where the zip is downloaded, opening in a new tab.
 
