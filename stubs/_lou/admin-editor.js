@@ -113,7 +113,8 @@
   function refreshHistory() { loadMeta(); }
 
   function loadMeta() {
-    fetch(self + '?r=meta&page=' + encodeURIComponent(state.page) + '&lang=' + encodeURIComponent(state.lang), {
+    var tab = L.presence ? '&tab=' + encodeURIComponent(L.presence.tab) : '';
+    fetch(self + '?r=meta&page=' + encodeURIComponent(state.page) + '&lang=' + encodeURIComponent(state.lang) + tab, {
       headers: { Accept: 'application/json' }, credentials: 'same-origin'
     }).then(function (r) { return r.json(); }).then(function (m) {
       if (!m.ok) return;
@@ -131,6 +132,7 @@
         renderSeo();
       }
       setHistory(m.history);
+      if (L.presence) L.presence.show(m.presence);
       document.title = t('Edit: {title}', { title: m.title }) + ' · Lou';
       document.querySelectorAll('.langs a').forEach(function (a) {
         var u = new URL(a.href);

@@ -18,6 +18,7 @@ $title = (string) ($data['title'] ?? '');
     <a href="<?= $self ?>?r=edit&amp;page=<?= $e("$cid/$id") ?>&amp;lang=<?= $e($lang) ?>"><?= $t('Edit on the page') ?></a>
   <?php endif ?>
 </div>
+<?php require __DIR__ . '/_presence.php' ?>
 
 <?php if ($id !== ''): $vis = $visibility; $own = in_array($ownVisibility, ['live', 'unlisted', 'hidden'], true) ? $ownVisibility : 'live'; ?>
 <div class="visibility-line">

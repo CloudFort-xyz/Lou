@@ -18,6 +18,7 @@ $live = rtrim((string) ($baseUrl ?? ''), '/');
         <a class="row-title" href="<?= $self ?>?r=edit&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $e($main->title) ?></a>
         <?php if ($main->id === 'home'): ?><span class="badge badge-muted"><?= $t('Home page') ?></span><?php elseif ($main->isSpecial()): ?><span class="badge badge-muted"><?= $t('Not found page') ?></span><?php endif ?>
         <?php $vis = $main->visibility; $own = Lou\Content\Visibility::of($main->data); require __DIR__ . '/_visibility-badge.php' ?>
+        <?php $pid = $r['id']; require __DIR__ . '/_presence-badge.php' ?>
         <div class="row-actions">
           <a href="<?= $self ?>?r=edit&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $t('Edit') ?></a>
           <?php if (!empty($r['schema'])): ?><a href="<?= $self ?>?r=page-fields&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $t('Fields') ?></a><?php endif ?>
