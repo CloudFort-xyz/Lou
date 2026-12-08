@@ -119,6 +119,7 @@ final class Builder
                 Fs::write($file, $html);
                 $count++;
             }
+            array_push($warnings, ...$site->warnings()); // and what rendering found (array_unique below drops the repeats)
 
             if (is_dir($this->app->siteDir . '/assets')) {
                 Fs::copyDir($this->app->siteDir . '/assets', $tmp . '/assets', true);   // hard links where possible

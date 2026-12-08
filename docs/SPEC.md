@@ -345,6 +345,14 @@ Templates are plain PHP files that receive a `View` helper as `$v`.
   current language's URL for that page. Renaming a slug therefore never
   breaks internal links, and the build fails loudly on a link to a page id
   that doesn't exist.
+- **Rich text links to pages by id too:** `href="page:contact"` (optionally
+  `page:contact#map`) in a rich text or HTML field becomes that page's URL
+  in the page's own language when `html()`/`markup()` print it, so it
+  follows slug changes. A link to a page that doesn't exist in that language
+  loses its address and becomes a build warning (not an error, since an
+  editor may have deleted the page). In the editor the link carries
+  `data-lou-page`, so saving the text keeps the id. `raw()` doesn't resolve
+  them.
 - `editable()` prints nothing in production builds. In edit and preview
   builds it adds `data-lou-field="hero.title"` so the inline editor knows
   what to edit. **Production HTML contains no CMS markers.**
@@ -1160,9 +1168,51 @@ keys that change touched are put back.
   copies for the client.
 - **Inline editing:** the admin loads the editing preview (with
   `data-lou-field` markers) in an iframe. Clicking a marked element edits
-  it in place: text is contenteditable, and images open an upload/replace
+  it: plain text is edited in place (contenteditable, Enter or a click
+  outside saves, Esc cancels), rich text (`editable(..., 'html')`) opens in
+  the sidebar's **Edit text** box, and images open an upload/replace
   dialog. Saving writes the JSON field into the person's **draft** (see
   8.1) and rebuilds their preview.
+- **Rich text editor** (`rich.js`, `window.LouRich`): one editor for the
+  page editor's sidebar and the entry and page fields forms, so both have
+  the same buttons, shortcuts and behaviour. Buttons: Bold, Italic, Link,
+  H2, H3 (clicking again turns the heading back into a paragraph), bulleted
+  and numbered list, Clear formatting (bold, italic and links of the
+  selection, or of the paragraph the cursor is in); they show whether the
+  cursor's text has that format. Shortcuts: Ctrl/⌘+B, I, K (link), Z
+  (undo), Shift+Z or Y (redo); Ctrl+U does nothing (no underline: it reads
+  as a link). Undo and redo are the editor's own steps (each button, paste
+  and link, and typing a pause at a time), the same in every browser.
+  Spots that can't hold paragraphs (the marked element is a `<p>`, a
+  heading, `<span>`, `<a>`, a table cell, …) get only Bold, Italic, Link
+  and Clear, and Enter makes a line break there; other spots (a `<div>`,
+  `<section>`…) and the forms get everything, Enter starts a new paragraph
+  and Shift+Enter a line break. An empty box starts with a paragraph, and a
+  line typed straight into the box becomes one before Enter, so browsers
+  never make `<div>` lines. **Paste** keeps only what the toolbar makes:
+  paragraphs, bold, italic, links and (where allowed) H2/H3 headings and
+  lists; bold and italic set with styles (Google Docs, Word) become
+  `<b>`/`<i>`, other headings become H2/H3, images, tables, classes and
+  styles go. Plain text pastes with blank lines as paragraphs. Pasted HTML
+  is put in by the editor itself, not `execCommand('insertHTML')` (Chrome
+  turns it into style attributes, which the CSP blocks). The **link
+  dialog** offers "Page on this site" (the draft's pages and the entries of
+  collections that have pages, from `?r=link-pages`) or a web address:
+  `www.…` gets `https://`, an email address `mailto:`, and an address that
+  wouldn't survive sanitising (`contact/`) is refused with a message
+  instead of disappearing on save. A page link is saved as
+  `href="page:<id>"`. In the page editor the box shows each change on the
+  page as it is typed; Done, Ctrl+Enter or a click outside saves, Esc or
+  Cancel puts the text back, and the sidebar is wider while the box is
+  open. A required rich text field in a form says so itself (the hidden
+  textarea can't show the browser's message).
+- **Rich text on the server** (`Html::sanitise()`): besides the allow-list,
+  a `<div>` holding only inline content becomes a `<p>` (a line typed in a
+  browser) instead of being unwrapped into the previous line; when the text
+  has any block (paragraph, list, heading…), loose text between blocks
+  becomes a paragraph; empty formatting (`<b></b>`), empty paragraphs and
+  bare `<span>`s go. Text without blocks stays inline, so a field the
+  template prints inside its own `<p>` keeps working.
 - **Site details** (editors): a form for the shared texts every page uses,
   per language: `content/site/<lang>.json` (company, address, contact
   details, footer) and, behind an accordion, `content/strings/<lang>.json`
@@ -1257,8 +1307,7 @@ keys that change touched are put back.
   same toolbar per top-level block (paragraph, list, heading): duplicate,
   move up/down, delete (not the last one). This is done in the browser on
   the field's HTML and saved like a text edit (sanitised on the server, one
-  undo step). While the field is open it just changes the text being edited,
-  so Esc still cancels everything.
+  undo step). It is hidden while a text is open in the sidebar.
 - **Undo/redo** in the editor (buttons, Ctrl+Z, Ctrl+Shift+Z/Ctrl+Y), per
   person and per page, kept on the server in `var/undo/` (last 50 steps), so
   it survives reloads. Every editor change records the page's content files
@@ -1313,7 +1362,8 @@ keys that change touched are put back.
   folding sections, the mobile menu, the menu editor) loads on every admin
   page and shares `window.LouAdmin` (`t`, `csrf`, `self`, …). The rest load
   only on pages whose HTML has the elements they wire up
-  (`Lou\Admin\Scripts`): `admin-fields.js` (entry form rich text, repeating
+  (`Lou\Admin\Scripts`): `rich.js` (the rich text editor, also in the
+  editing preview), `admin-fields.js` (entry form rich text, repeating
   rows, manual order), `admin-media.js` (the Media page, the picker, image
   hints and cropping) and `admin-editor.js` (the page editor's sidebar,
   after `admin-media.js`).

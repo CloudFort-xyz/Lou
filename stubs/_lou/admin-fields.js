@@ -3,8 +3,8 @@
   'use strict';
   var t = window.LouAdmin.t;
 
-  // Entry form (views/entry.php). Rich text: the textarea (what works without JavaScript) becomes a small
-  // formatted-text box with a toolbar; the server sanitises what it sends, as for the inline editor.
+  // Entry and page fields forms (views/_field.php). Rich text: the textarea (what works without JavaScript) becomes the shared
+  // formatted-text editor (rich.js, the same one as in the page editor); the server sanitises what it sends.
   function cleanHtml(html) {
     var doc = new DOMParser().parseFromString('<div>' + html + '</div>', 'text/html');
     doc.querySelectorAll('script,style,iframe,object,embed,form,link,meta').forEach(function (n) { n.remove(); });
@@ -15,47 +15,58 @@
     });
     return doc.body.firstChild ? doc.body.firstChild.innerHTML : '';
   }
+  var pagesByLang = {};
+  function linkPages(lang) {
+    return function () {
+      if (!pagesByLang[lang]) {
+        pagesByLang[lang] = fetch(window.LouAdmin.self + '?r=link-pages&lang=' + encodeURIComponent(lang), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(function (r) { return r.json(); })
+          .then(function (d) { if (!d.ok) throw new Error(d.message || ''); return d.pages; });
+        pagesByLang[lang].catch(function () { delete pagesByLang[lang]; });
+      }
+      return pagesByLang[lang];
+    };
+  }
   function enhanceRich(area) {
+    var wrap = document.createElement('div');
+    wrap.className = 'rich-box';
     var box = document.createElement('div');
-    box.className = 'rich-box';
+    box.className = 'rich-edit';
     box.contentEditable = 'true';
     box.setAttribute('role', 'textbox');
     box.setAttribute('aria-multiline', 'true');
+    var label = area.closest('label');
+    if (label && label.firstChild && label.firstChild.nodeType === 3) box.setAttribute('aria-label', label.firstChild.nodeValue.trim());
     box.innerHTML = cleanHtml(area.value);
-    var bar = document.createElement('div');
-    bar.className = 'rich-bar';
-    bar.setAttribute('role', 'toolbar');
-    [['bold', 'B', t('Bold')], ['italic', 'I', t('Italic')], ['h2', 'H2', t('Heading')], ['h3', 'H3', t('Subheading')],
-     ['insertUnorderedList', '•', t('Bulleted list')], ['insertOrderedList', '1.', t('Numbered list')],
-     ['createLink', '🔗', t('Link')], ['removeFormat', '⌫', t('Plain text')]].forEach(function (b) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'btn btn-small';
-      btn.textContent = b[1];
-      btn.title = b[2];
-      btn.setAttribute('aria-label', b[2]);
-      btn.addEventListener('click', function () {
-        box.focus();
-        if (b[0] === 'h2' || b[0] === 'h3') {
-          document.execCommand('formatBlock', false, b[0]);
-        } else if (b[0] === 'createLink') {
-          var url = window.prompt(t('Link address (https://… or /page/)'), 'https://');
-          if (url && !/^\s*javascript:/i.test(url)) document.execCommand('createLink', false, url);
-        } else if (b[0] === 'removeFormat') {
-          document.execCommand('removeFormat');
-          document.execCommand('formatBlock', false, 'p');
-        } else {
-          document.execCommand(b[0]);
-        }
-        area.value = box.innerHTML;
-      });
-      bar.appendChild(btn);
-    });
-    box.addEventListener('input', function () { area.value = box.innerHTML; });
+    var lang = area.form && area.form.elements.lang ? area.form.elements.lang.value : '';
+    var rich = window.LouRich.attach(box, { t: t, block: true, pages: linkPages(lang), buttonClass: 'btn btn-small',
+      onChange: function () { area.value = rich.value(); } });
+    rich.toolbar.classList.add('rich-bar');
+    box.addEventListener('input', function () { area.value = rich.value(); });
+    // a required rich text field: the hidden textarea can't show the browser's own message, so the form says it here
+    var required = area.required;
+    area.required = false;
+    if (required && area.form) {
+      var msg = document.createElement('p');
+      msg.className = 'field-error';
+      msg.setAttribute('role', 'alert');
+      msg.hidden = true;
+      msg.textContent = t('Fill in this field.');
+      wrap.appendChild(msg);
+      area.form.addEventListener('submit', function (e) {
+        if (!wrap.isConnected) return;
+        area.value = rich.value();
+        var empty = !box.textContent.trim();
+        msg.hidden = !empty;
+        if (empty) { e.preventDefault(); box.focus(); }
+      }, true); // before admin.js marks the form busy
+    } else if (area.form) {
+      area.form.addEventListener('submit', function () { area.value = rich.value(); });
+    }
     area.hidden = true;
-    area.removeAttribute('required');
-    area.parentNode.insertBefore(bar, area);
-    area.parentNode.insertBefore(box, area);
+    wrap.insertBefore(box, wrap.firstChild);
+    wrap.insertBefore(rich.toolbar, box);
+    area.parentNode.insertBefore(wrap, area);
   }
   document.querySelectorAll('textarea[data-rich]').forEach(function (area) {
     if (!area.closest('[data-spare]')) enhanceRich(area); // a spare row's are enhanced in each copy
