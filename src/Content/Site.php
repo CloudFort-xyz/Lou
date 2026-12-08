@@ -290,6 +290,14 @@ final class Site
         return $this->warnings;
     }
 
+    /** A problem found while the pages are rendered (e.g. a link in rich text to a page that doesn't exist). */
+    public function warn(string $warning): void
+    {
+        if (!in_array($warning, $this->warnings, true)) {
+            $this->warnings[] = $warning;
+        }
+    }
+
     // ---------------------------------------------------------------- urls
 
     public function languagePrefix(string $lang): string

@@ -1,5 +1,6 @@
 <?php
 /** @var callable $e */
+use Lou\Admin\CopyField;
 use Lou\Admin\FoldCard;
 
 $value = $configured ? $current : ($suggested ?: $current);
@@ -41,6 +42,32 @@ $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
     <p class="muted"><?= $t('Used on the login page and for users who have not picked a language in their profile. Each user can choose their own under Profile.') ?></p>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save language') ?></button></p>
   </form>
+<?= FoldCard::close() ?>
+
+<?= FoldCard::open('admin-bar', $t('Admin bar on the site'), $t('A bar at the top of the live site for people signed in to the admin.'),
+    $adminBar['on'] ? [$t('On'), 'ok'] : [$t('Off'), 'muted'], $adminBar['saved']) ?>
+  <?php if ($adminBar['saved']): ?><div class="alert alert-ok"><?= $adminBar['on'] ? $t('The admin bar is on. Reload a page of the live site to see it.') : $t('The admin bar is off.') ?></div><?php endif ?>
+  <p class="muted"><?= $t('While you are signed in, pages of the live site show a slim bar at the top with links to edit that page, to Review and to the dashboard. Visitors never see it: their pages stay exactly the same.') ?></p>
+  <?php if ($adminBar['on'] && $adminBar['domain'] === null): ?>
+    <p class="muted"><?= $t('The admin has its own address on another domain, so the bar shows up after you open the site with the site link at the top of the admin.') ?></p>
+  <?php endif ?>
+  <?php if ($adminBar['on'] && $adminBar['hidden']): ?>
+    <p class="muted"><?= $t('You have hidden it for yourself.') ?> <a href="<?= $self ?>?r=profile"><?= $t('Profile') ?></a></p>
+  <?php endif ?>
+  <form method="post" action="<?= $self ?>?r=admin-bar" class="stack">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <input type="hidden" name="admin_bar" value="<?= $adminBar['on'] ? 'off' : 'on' ?>">
+    <p><button class="btn<?= $adminBar['on'] ? '' : ' btn-primary' ?>" type="submit"><?= $adminBar['on'] ? $t('Turn the admin bar off') : $t('Turn the admin bar on') ?></button></p>
+  </form>
+  <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
+    <p class="muted"><?= $t('Every admin page gives your browser a signed cookie (HttpOnly, at most 12 hours, ended by logging out). A rule in the site’s <code>.htaccess</code> sends page requests that carry it to <code>{file}</code>, which checks it and adds the bar to the same static page. Requests without the cookie never reach PHP, so the pages visitors get have no script, no link to the admin and nothing that names Lou. Pages with the bar are never cached.', ['file' => $endpoint . '/bar.php']) ?></p>
+    <p class="muted"><?= $t('With a separate admin address that is a subdomain of the site’s domain, the cookie is set for <code>{domain}</code>. On an unrelated domain, the site link at the top of the admin hands it over.', ['domain' => is_string($adminBar['domain']) && $adminBar['domain'] !== '' ? $adminBar['domain'] : 'example.com']) ?></p>
+    <p class="muted"><?= $t('nginx and Caddy don’t read <code>.htaccess</code>. Add these lines to the server’s configuration once; after that the switch here works without a reload.') ?></p>
+    <h4>nginx</h4>
+    <?= CopyField::text('bar-nginx', $adminBar['nginx'], $t('Copy {what}', ['what' => 'nginx']), $t('Copy')) ?>
+    <h4>Caddy</h4>
+    <?= CopyField::text('bar-caddy', $adminBar['caddy'], $t('Copy {what}', ['what' => 'Caddy']), $t('Copy')) ?>
+  </details>
 <?= FoldCard::close() ?>
 
 <?= FoldCard::open('endpoint-dir', $t('Admin folder'), '<code>' . $e($endpoint . '/') . '</code>', null, $endpointSaved) ?>

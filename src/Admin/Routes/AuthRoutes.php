@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lou\Admin\Routes;
 
+use Lou\Admin\AdminBar;
 use Lou\Admin\I18n;
 use Lou\Admin\KnownBrowser;
 use Lou\Admin\Users;
@@ -406,7 +407,15 @@ trait AuthRoutes
 
     private function rPostLogout(): Response
     {
+        $user = $this->session->get('user');
         $this->session->destroy();
-        return Response::redirect($this->self() . '?r=login');
+        $response = Response::redirect($this->self() . '?r=login');
+        if (!is_string($user)) {
+            return $response;
+        }
+        // the admin bar ends too: on this browser's site tabs, and (tokens issued before now) on other addresses
+        $this->users()->signOutBar($user, $this->time());
+        $domain = $this->adminBar()->cookieDomain();
+        return $domain !== null && AdminBar::fromRequest($this->req) !== '' ? $response->withCookie(AdminBar::clear($this->req->https, $domain)) : $response;
     }
 }

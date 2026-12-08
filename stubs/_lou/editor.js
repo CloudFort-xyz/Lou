@@ -45,33 +45,16 @@
       n.classList.remove('lou-item-on', 'lou-flash');
       if (!n.className) n.removeAttribute('class');
     });
-    return c.innerHTML;
+    var R = window.LouRich; // rich.js, loaded before this script (an editing preview built by an older Lou has none)
+    return R ? R.normalise(c.innerHTML, R.allowsBlocks(node)) : c.innerHTML; // page links back to ids, tidy HTML
   }
 
   var bar = el('div', 'lou-editbar');
   bar.hidden = true;
   document.body.appendChild(bar);
 
-  var mod = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl+';
-
-  // Bold/italic run through execCommand ourselves: browsers differ (Firefox's Ctrl+B opens the
-  // bookmarks sidebar instead), and the B / I buttons make it visible for people who don't use shortcuts.
-  function format(cmd) {
-    try { document.execCommand('styleWithCSS', false, false); } catch (e) { /* not supported */ }
-    document.execCommand(cmd, false, null);
-  }
-
-  function hint(text, rich) {
-    bar.textContent = '';
-    if (rich) {
-      [['bold', 'B', t('Bold') + ' (' + mod + 'B)'], ['italic', 'I', t('Italic') + ' (' + mod + 'I)']].forEach(function (f) {
-        var b = button(f[1], f[2], function () { format(f[0]); });
-        b.className = 'lou-format lou-format-' + f[0];
-        b.addEventListener('mousedown', function (e) { e.preventDefault(); }); // keep the text selection
-        bar.appendChild(b);
-      });
-    }
-    bar.appendChild(document.createTextNode(text));
+  function hint(text) {
+    bar.textContent = text;
     bar.hidden = !text;
   }
 
@@ -93,7 +76,7 @@
 
   // ------------------------------------------------------------ text and image fields
 
-  var active = null, original = null, originalText = '', backupTimer = 0;
+  var active = null, original = null, originalText = '', originalDom = '', backupTimer = 0;
 
   function backup() {
     if (!active) return;
@@ -110,9 +93,11 @@
     var value = valueOf(node);
     clearTimeout(backupTimer);
     node.removeAttribute('contenteditable');
+    node.classList.remove('lou-editing');
+    if (type === 'html') send({ lou: 'text-close' }); // the sidebar editor closes
     active = null;
     hint('');
-    if (!save) { node.innerHTML = original; store.del(prefix + node.dataset.louField); return; }
+    if (!save) { node.innerHTML = originalDom; store.del(prefix + node.dataset.louField); return; }
     if (value.trim() === (type === 'html' ? original : originalText).trim()) { store.del(prefix + node.dataset.louField); return; }
     store.set(prefix + node.dataset.louField, { field: node.dataset.louField, type: type, value: value,
       original: type === 'html' ? original : originalText, at: Date.now() });
@@ -148,14 +133,21 @@
     active = node;
     original = valueOf(node);
     originalText = node.innerText;
-    var plain = typeOf(node) === 'text';
-    try { node.contentEditable = plain ? 'plaintext-only' : 'true'; } catch (err) { node.contentEditable = 'true'; }
-    if (node.contentEditable !== 'plaintext-only' && node.contentEditable !== 'true') node.contentEditable = 'true';
+    originalDom = node.innerHTML;
+    hideItemBar();
+    if (typeOf(node) === 'html') {
+      // Rich text opens in the admin's sidebar, in the same editor as the entry forms (rich.js): a proper toolbar, and the
+      // page shows each change as it is typed (text-live). Spots that can hold paragraphs (a <div>) get headings and lists too.
+      node.classList.add('lou-editing');
+      send({ lou: 'text-open', field: node.dataset.louField, html: original, block: !window.LouRich || window.LouRich.allowsBlocks(node) });
+      hint(t('Editing in the sidebar. Click outside or Done to save, Esc to cancel.'));
+      return;
+    }
+    try { node.contentEditable = 'plaintext-only'; } catch (err) { node.contentEditable = 'true'; }
+    if (node.contentEditable !== 'plaintext-only') node.contentEditable = 'true';
     node.focus();
-    if (!plain) track(e.target); // the clicked paragraph gets its toolbar right away
     var shared = node.dataset.louSite ? t('This text is on every page.') + ' ' : '';
-    hint(plain ? shared + t('Editing text. Enter or click outside to save, Esc to cancel.')
-      : t('Select text, then B or I ({bold}, {italic}). Click outside to save, Esc to cancel.', { bold: mod + 'B', italic: mod + 'I' }), !plain);
+    hint(shared + t('Editing text. Enter or click outside to save, Esc to cancel.'));
   }, true);
 
   document.addEventListener('input', function () {
@@ -175,8 +167,7 @@
       return;
     }
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && /^[biu]$/i.test(e.key)) {
-      e.preventDefault(); // never let the browser take these while editing (Firefox: Ctrl+B = bookmarks sidebar)
-      if (typeOf(active) === 'html') format({ b: 'bold', i: 'italic', u: 'underline' }[e.key.toLowerCase()]);
+      e.preventDefault(); // plain text has no formatting (and Firefox's Ctrl+B would open the bookmarks sidebar)
       return;
     }
     if (e.key === 'Escape') { e.preventDefault(); finish(false); }
@@ -194,8 +185,7 @@
   // ------------------------------------------------------------ repeating items and paragraphs
   // A small toolbar on the thing under the pointer: duplicate, move, delete.
   // - data-lou-item elements (list items in the JSON): the admin does the work on the server.
-  // - paragraphs (any top-level block) inside a rich-text field: done right here in the HTML,
-  //   then saved like a text edit (or kept for "click outside to save" while the field is open).
+  // - paragraphs (any top-level block) inside a rich-text field: done right here in the HTML, then saved like a text edit.
 
   var itemBar = el('div', 'lou-itembar');
   itemBar.hidden = true;
@@ -245,13 +235,10 @@
     else if (action === 'down' && node.nextElementSibling) field.insertBefore(node.nextElementSibling, node);
     else if (action === 'delete') { focus = null; field.removeChild(node); }
     if (focus) focus.classList.remove('lou-item-on');
-    if (field === active) { backup(); field.focus(); }
-    else {
-      var value = valueOf(field);
-      store.set(prefix + field.dataset.louField, { field: field.dataset.louField, type: 'html', value: value, original: before, at: Date.now() });
-      send({ field: field.dataset.louField, type: 'html', value: value });
-      hint(t('Saving…'));
-    }
+    var value = valueOf(field);
+    store.set(prefix + field.dataset.louField, { field: field.dataset.louField, type: 'html', value: value, original: before, at: Date.now() });
+    send({ field: field.dataset.louField, type: 'html', value: value });
+    hint(t('Saving…'));
     if (focus) flash(focus);
   }
 
@@ -308,8 +295,8 @@
   function showItemBar(node, k) {
     clearTimeout(hideTimer);
     if (node === current) return;
-    // while a field is open, only its own paragraphs get the toolbar
-    if (active && !(k === 'block' && node.parentNode === active)) { if (current) hideItemBar(); return; }
+    // not while a text is being edited (rich text is edited in the sidebar, which would no longer match the page)
+    if (active) { if (current) hideItemBar(); return; }
     if (current) current.classList.remove('lou-item-on');
     current = node;
     kind = k;
@@ -338,11 +325,24 @@
   document.addEventListener('focusin', function (e) { track(e.target); });
   window.addEventListener('resize', placeItemBar);
 
-  // the admin points at an item after a change (e.g. the new copy)
+  // from the admin: point at an item after a change (e.g. the new copy), and the sidebar's rich text editor
   window.addEventListener('message', function (e) {
-    if (e.origin !== origin || e.source !== window.parent || !e.data || e.data.lou !== 'flash') return;
-    var node = document.querySelector('[data-lou-item="' + CSS.escape(String(e.data.item)) + '"]');
-    if (node) flash(node);
+    if (e.origin !== origin || e.source !== window.parent || !e.data) return;
+    var m = e.data;
+    if (m.lou === 'flash') {
+      var node = document.querySelector('[data-lou-item="' + CSS.escape(String(m.item)) + '"]');
+      if (node) flash(node);
+    } else if (active && typeOf(active) === 'html' && m.field === active.dataset.louField) {
+      if (m.lou === 'text-live' && typeof m.html === 'string') {
+        active.innerHTML = m.html; // the server sanitises it on save; this is the admin's own editor, same origin
+        clearTimeout(backupTimer);
+        backupTimer = setTimeout(backup, 400);
+      } else if (m.lou === 'text-done') {
+        finish(true);
+      } else if (m.lou === 'text-cancel') {
+        finish(false);
+      }
+    }
   });
 
   // ------------------------------------------------------------ restore unsaved typing after a reload

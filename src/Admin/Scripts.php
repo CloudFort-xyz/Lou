@@ -7,12 +7,13 @@ namespace Lou\Admin;
 /**
  * Which admin scripts a page needs besides admin.js, which every page gets. Each one only wires up the elements
  * it looks for, so a page gets it only when its HTML has one of them (no build step, no loader in the browser).
- * The order is the order they load in: admin-editor.js uses admin-media.js.
+ * The order is the order they load in: admin-fields.js uses rich.js, admin-editor.js uses admin-media.js.
  */
 final class Scripts
 {
     /** script => markers in the page's HTML */
     public const OPTIONAL = [
+        'rich.js'         => ['data-rich=', 'class="editor"'],
         'admin-fields.js' => ['data-rich=', 'class="list-field', 'data-reorder'],
         'admin-media.js'  => ['data-media-pick', 'data-image-slot', 'data-media-upload', 'data-media-folders'],
         'admin-editor.js' => ['class="editor"'],

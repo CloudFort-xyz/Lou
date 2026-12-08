@@ -207,7 +207,7 @@ final class Previews
     {
         $editor = $entry['kind'] === 'editor';
         $inject = match ($entry['kind']) {
-            'editor' => '<link rel="stylesheet" href="' . $this->app->endpoint('editor.css') . '"><script src="' . $this->app->endpoint('editor.js') . '" defer data-page="{page}" data-lang="{lang}"></script>',
+            'editor' => '<link rel="stylesheet" href="' . $this->app->endpoint('editor.css') . '"><script src="' . $this->app->endpoint('rich.js') . '" defer></script><script src="' . $this->app->endpoint('editor.js') . '" defer data-page="{page}" data-lang="{lang}"></script>',
             // live viewer: polls version.json (a static file rewritten on every rebuild) and reloads on change
             'live'   => '<script src="' . $this->app->endpoint('viewer.js') . '" defer data-version="' . self::urlPrefix($this->app, $token) . '/version.json"></script>',
             default  => '',

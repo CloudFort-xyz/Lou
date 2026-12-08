@@ -44,6 +44,15 @@
       </form>
     </details>
     <?php endif ?>
+    <section class="text-box" id="text-box" hidden aria-labelledby="text-box-title">
+      <h2 id="text-box-title"><?= $t('Edit text') ?></h2>
+      <div id="text-box-editor"></div>
+      <p class="muted small"><?= $t('The page shows your changes as you type. Esc cancels.') ?></p>
+      <div class="row">
+        <button class="btn btn-primary" type="button" id="text-done"><?= $t('Done') ?></button>
+        <button class="btn" type="button" id="text-cancel"><?= $t('Cancel') ?></button>
+      </div>
+    </section>
     <?php if (!empty($formLink)): ?><p class="small"><a href="<?= $e($formLink) ?>"><?= $t('All fields in a form') ?></a></p><?php endif ?>
     <?php if (!empty($listPanel)): $lp = $listPanel; $kinds = [
         'default' => $t->plain('Default (as set for the collection)'), 'newest' => $t->plain('Newest first'), 'oldest' => $t->plain('Oldest first'),

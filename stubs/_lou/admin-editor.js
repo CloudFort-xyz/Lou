@@ -191,11 +191,78 @@
     post('image', fd).then(function (res) { done(res); imageForm.reset(); imageForm.elements.media.value = ''; });
   });
 
+  // Rich text from the page opens here, in the same editor as the entry forms (rich.js). Each change is shown on the page
+  // right away (text-live); the preview saves it (and keeps the unsaved-text backup) when Done or a click outside closes it.
+  var textBox = document.getElementById('text-box'), textHost = document.getElementById('text-box-editor');
+  var text = null, linkPagesPromise = null;
+  function linkPages() {
+    if (!linkPagesPromise) {
+      linkPagesPromise = fetch(self + '?r=link-pages&lang=' + encodeURIComponent(state.lang), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { if (!d.ok) throw new Error(d.message || ''); return d.pages; });
+      linkPagesPromise.catch(function () { linkPagesPromise = null; });
+    }
+    return linkPagesPromise;
+  }
+  function toFrame(msg) { if (frame.contentWindow) frame.contentWindow.postMessage(msg, location.origin); }
+  function closeText() {
+    if (!text) return;
+    text.rich.destroy();
+    text = null;
+    textHost.textContent = '';
+    textBox.hidden = true;
+  }
+  function openText(m) {
+    closeText();
+    var wrap = document.createElement('div');
+    wrap.className = 'rich-box';
+    var box = document.createElement('div');
+    box.className = 'rich-edit';
+    box.contentEditable = 'true';
+    box.setAttribute('role', 'textbox');
+    box.setAttribute('aria-multiline', m.block ? 'true' : 'false');
+    box.setAttribute('aria-labelledby', 'text-box-title');
+    box.innerHTML = m.html || '';
+    var field = m.field;
+    var live = function () { if (text) toFrame({ lou: 'text-live', field: field, html: text.rich.value() }); };
+    var rich = window.LouRich.attach(box, { t: t, block: !!m.block, pages: linkPages, buttonClass: 'btn btn-small', onChange: live });
+    rich.toolbar.classList.add('rich-bar');
+    box.addEventListener('input', live);
+    box.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && !rich.dialogOpen()) { e.preventDefault(); toFrame({ lou: 'text-cancel', field: field }); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); live(); toFrame({ lou: 'text-done', field: field }); }
+    });
+    wrap.appendChild(rich.toolbar);
+    wrap.appendChild(box);
+    textHost.appendChild(wrap);
+    text = { field: field, rich: rich };
+    textBox.hidden = false;
+    textBox.scrollIntoView({ block: 'nearest' });
+    box.focus();
+    var range = document.createRange(); // the cursor at the end of the text
+    range.selectNodeContents(box);
+    range.collapse(false);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  document.getElementById('text-done').addEventListener('click', function () {
+    if (text) { toFrame({ lou: 'text-live', field: text.field, html: text.rich.value() }); toFrame({ lou: 'text-done', field: text.field }); }
+  });
+  document.getElementById('text-cancel').addEventListener('click', function () {
+    if (text) toFrame({ lou: 'text-cancel', field: text.field });
+  });
+
   // messages from the preview (editor.js)
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin || e.source !== frame.contentWindow || !e.data || !e.data.lou) return;
     var m = e.data;
-    if (m.lou === 'page') {
+    if (m.lou === 'text-open') {
+      openText(m);
+    } else if (m.lou === 'text-close') {
+      closeText();
+    } else if (m.lou === 'page') {
+      closeText(); // a new page load: nothing is open in it
       if (m.page !== state.page || m.lang !== state.lang) {
         state.page = m.page; state.lang = m.lang;
         loadMeta();

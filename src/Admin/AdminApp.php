@@ -115,6 +115,7 @@ final class AdminApp
         'POST site-menu'      => 'contributor',
         'GET edit'            => 'contributor',
         'GET meta'            => 'contributor',
+        'GET link-pages'      => 'contributor',
         'POST save'           => 'contributor',
         'POST image'          => 'contributor',
         'POST meta'           => 'contributor',
@@ -206,6 +207,7 @@ final class AdminApp
         'POST mail-test'      => 'admin',
         'POST admin-language' => 'admin',
         'POST endpoint-dir'   => 'admin',
+        'POST admin-bar'      => 'admin',
         'GET search-engines'  => 'admin',
         'POST indexnow'       => 'admin',
         'GET updates'         => 'admin',
@@ -372,7 +374,8 @@ final class AdminApp
 
         try {
             $method = 'r' . str_replace('-', '', ucwords(strtolower($req->method) . '-' . $route, '-'));
-            return $this->$method();
+            $response = $this->$method();
+            return $need !== null && $req->method === 'GET' && !$this->oauthFlow ? $this->withAdminBar($response) : $response;
         } catch (LouException $e) {
             return $req->wantsJson()
                 ? Response::json(422, ['ok' => false, 'message' => $this->trError($e)])
@@ -822,6 +825,54 @@ final class AdminApp
         return new McpSwitch($this->app, $this->db, $this->now);
     }
 
+    // ---------------------------------------------------------------- admin bar on the live site (Settings → Admin bar)
+
+    private function adminBar(): AdminBar
+    {
+        return new AdminBar($this->app, $this->now);
+    }
+
+    /** A signed admin bar token for the signed-in user, valid as long as their session can be (AdminBar). */
+    private function adminBarToken(): string
+    {
+        $exp = (int) $this->session->get('started', $this->time()) + self::ABSOLUTE_TIMEOUT;
+        return $this->adminBar()->token((string) $this->session->get('user'), (int) $this->session->get('sv', 0), $exp);
+    }
+
+    /**
+     * Every admin page sets (or refreshes) the admin bar cookie, so a tab of the live site shows the bar on its next
+     * load; when the bar is off for the site or hidden on the Profile, a cookie this browser still has is removed.
+     * Nothing happens when the admin is on an unrelated domain: the site link hands the cookie over (siteLink()).
+     */
+    private function withAdminBar(Response $response): Response
+    {
+        $bar = $this->adminBar();
+        $domain = $bar->cookieDomain();
+        if ($domain === null || !is_string($this->session->get('user'))) {
+            return $response;
+        }
+        if ($bar->showsFor($this->prefs())) {
+            $token = $this->adminBarToken();
+            return $response->withCookie(AdminBar::cookie($token, (int) strtok($token, '.'), $this->req->https, $domain));
+        }
+        return AdminBar::fromRequest($this->req) !== '' ? $response->withCookie(AdminBar::clear($this->req->https, $domain)) : $response;
+    }
+
+    /**
+     * The top bar's link to the live site. In maintenance mode it hands out a pass (maintenanceBar()); with the admin
+     * on an unrelated domain and the admin bar on, it first goes through bar.php, which sets the bar's cookie there.
+     */
+    private function siteLink(?array $maintenance): string
+    {
+        $site = rtrim($this->app->siteUrl($this->req), '/');
+        $bar = $this->adminBar();
+        if ($bar->cookieDomain() === null && $bar->showsFor($this->prefs())) {
+            $pass = $maintenance !== null ? (string) preg_replace('/^.*\?pass=/', '', $maintenance['siteUrl']) : '';
+            return $site . $this->app->endpoint('bar.php') . '?pass=' . rawurlencode($this->adminBarToken()) . ($pass !== '' ? '&m=' . rawurlencode($pass) : '');
+        }
+        return $maintenance !== null ? $maintenance['siteUrl'] : $site . '/';
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** @return array{0: string, 1: string} */
@@ -928,7 +979,8 @@ final class AdminApp
             'unreadSubmissions' => $this->session->get('user') && Users::atLeast($this->role(), 'editor') ? $this->unreadSubmissions() : 0,
             'updateCheckDue'  => $this->role() === 'admin' && $this->updater()->autoCheckDue($this->time()),
             'flash'       => $this->takeFlash(),
-            'maintenance' => $this->session->get('user') ? $this->maintenanceBar() : null,
+            'maintenance' => $maintenance = ($this->session->get('user') ? $this->maintenanceBar() : null),
+            'siteLink'    => $this->session->get('user') && !$this->oauthFlow ? $this->siteLink($maintenance) : null,
             'customCode'  => $this->session->get('user') && in_array($view, ['edit', 'review'], true) && $this->customCodeInUse(),
             // the top bar's MCP status: admins always (they can switch it), editors while it is on (they approve connections)
             'mcpState'    => Users::atLeast($this->role(), 'editor') ? $this->mcp()->state() : null,
