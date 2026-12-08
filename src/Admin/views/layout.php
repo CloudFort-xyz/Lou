@@ -39,7 +39,8 @@ $shell = !empty($user) && empty($flow);
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="<?= $e(!empty($theme) ? $theme : 'light dark') ?>">
 <title><?= $e($title) ?> · <?= $e($siteName) ?> · Lou</title>
-<link rel="icon" href="<?= $e($endpoint) ?>/icon.svg" type="image/svg+xml">
+<?php // the live site's own icon when it has one (Lou\Build\SiteIcon), Lou's otherwise ?>
+<link rel="icon" href="<?= $e($tabIcon['href'] ?? $endpoint . '/icon.svg') ?>" type="<?= $e($tabIcon['type'] ?? 'image/svg+xml') ?>">
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
 </head>
 <body class="<?= $shell ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>" data-image-max="<?= (int) ($imageMax ?? 1920) ?>"<?= !empty($updateCheckDue) ? ' data-update-check' : '' ?><?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>

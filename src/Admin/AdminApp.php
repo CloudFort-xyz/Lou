@@ -17,6 +17,7 @@ use Lou\Build\Builder;
 use Lou\Build\CustomCode;
 use Lou\Build\ErrorPages;
 use Lou\Build\Maintenance;
+use Lou\Build\SiteIcon;
 use Lou\Content\Collection;
 use Lou\Content\Collections;
 use Lou\Content\ContentStore;
@@ -964,6 +965,8 @@ final class AdminApp
             // oauth.php's sign-in screens: no admin menu, no links into the admin
             'flow'        => $this->oauthFlow,
             'endpoint'    => $this->app->endpoint(),
+            // the browser tab shows the live site's icon (copied into the endpoint folder by live builds)
+            'tabIcon'     => SiteIcon::forAdmin($this->app),
             'route'       => (string) ($this->req->query['r'] ?? 'dashboard'),
             'requestQuery' => $this->req->query,
             'siteName'    => $this->app->config['name'],

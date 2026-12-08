@@ -6,6 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="color-scheme" content="<?= $e(!empty($theme) ? $theme : 'light dark') ?>">
 <title><?= $e($title) ?> · Lou</title>
+<link rel="icon" href="<?= $e($tabIcon['href'] ?? $endpoint . '/icon.svg') ?>" type="<?= $e($tabIcon['type'] ?? 'image/svg+xml') ?>">
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
 </head>
 <body class="full" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>"<?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
