@@ -15,6 +15,7 @@ use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
 use Lou\Content\Term;
+use Lou\Content\Visibility;
 use Lou\Support\Arr;
 use Lou\Support\Html;
 
@@ -595,9 +596,13 @@ final class View
         return Html::escape($s);
     }
 
-    /** URL of a page by id, in the current (or given) language. Fails the build if it doesn't exist. */
+    /**
+     * URL of a page by id, in the current (or given) language. Fails the build if it doesn't exist. A hidden page's
+     * address still works (it redirects to the parent page), and Review lists the link.
+     */
     public function url(string $pageId, ?string $lang = null): string
     {
+        $this->site->noteLink($this->page, $pageId, $lang ?? $this->page->lang);
         return Html::escape($this->site->url($pageId, $lang ?? $this->page->lang));
     }
 
@@ -629,7 +634,8 @@ final class View
 
     /**
      * Menu items for the current language, with escaped label/url and an active flag.
-     * Pages that don't exist in this language are skipped.
+     * Pages that don't exist in this language, and unlisted or hidden ones, are skipped (they keep their place in
+     * menu.json, so showing them again puts them back).
      *
      * @return list<array{label: string, url: string, active: bool, children: list<array>}>
      */
@@ -639,7 +645,7 @@ final class View
             $out = [];
             foreach ($items as $item) {
                 $page = $this->site->page($item['page'], $this->page->lang);
-                if ($page === null) {
+                if ($page === null || !$page->isListed()) {
                     continue;
                 }
                 $out[] = [
@@ -656,6 +662,7 @@ final class View
 
     /**
      * Child pages of $parentId (default: this page) in the current language, for listings such as job ads.
+     * Unlisted and hidden pages are left out.
      * Sorted by the page's "order" (lower first, default 0), then title. Label, url and description are
      * escaped; "fields" is the raw field data (escape it with $v->e() when printing).
      *
@@ -666,7 +673,7 @@ final class View
         $parentId ??= $this->page->id;
         $lang = $this->page->lang;
         $pages = array_values(array_filter($this->site->allPages(),
-            fn (Page $p) => $p->lang === $lang && $p->parent === $parentId && $p->kind === Page::KIND_PAGE));
+            fn (Page $p) => $p->lang === $lang && $p->parent === $parentId && $p->kind === Page::KIND_PAGE && $p->isListed()));
         usort($pages, fn (Page $a, Page $b) => [(int) ($a->data['order'] ?? 0), $a->title] <=> [(int) ($b->data['order'] ?? 0), $b->title]);
         return array_map(fn (Page $p) => [
             'id'          => $p->id,
@@ -685,20 +692,21 @@ final class View
      * term page: the entries of the current page of that list, so pagination() fits. Filters run at build time:
      * term "taxonomy:term", where (field => value, or a list of values), sort ("-date", "title", "order", a field).
      * Title, url and description are escaped; url is '' for collections without pages. fields is raw (escape it
-     * with $v->e()), terms is taxonomy => list of {id, name, url} (escaped).
+     * with $v->e()), terms is taxonomy => list of {id, name, url} (escaped). Only live entries; $unlisted adds the
+     * unlisted ones (reachable by their address, kept out of lists unless a template asks). Hidden ones never come.
      *
      * @param array<string, mixed> $where
      * @return list<array{id: string, collection: string, title: string, url: string, description: string, fields: array<string, mixed>, terms: array<string, list<array>>}>
      */
-    public function entries(string $collection = '', int $limit = 0, string $term = '', string $sort = '', array $where = [], int $offset = 0): array
+    public function entries(string $collection = '', int $limit = 0, string $term = '', string $sort = '', array $where = [], int $offset = 0, bool $unlisted = false): array
     {
-        if ($collection === '' && $term === '' && $where === [] && ($spec = $this->site->listSpec($this->page)) !== null) {
+        if ($collection === '' && $term === '' && $where === [] && !$unlisted && ($spec = $this->site->listSpec($this->page)) !== null) {
             $list = $this->site->listed($this->page);
             if ($spec['per_page'] > 0) {
                 $list = array_slice($list, ($this->page->pageNo - 1) * $spec['per_page'], $spec['per_page']);
             }
         } else {
-            $list = $this->site->collections()->query($collection, $this->page->lang, $term, $where, $sort);
+            $list = $this->site->collections()->query($collection, $this->page->lang, $term, $where, $sort, $unlisted);
         }
         $list = array_slice($list, max(0, $offset), $limit > 0 ? $limit : null);
         return array_map(fn (Entry $e) => $this->entryArray($e), $list);
@@ -773,7 +781,7 @@ final class View
         $out = [];
         foreach ((array) $this->field($path, []) as $id) {
             $e = $this->site->collections()->entry($def['collection'], (string) $id, $this->page->lang);
-            if ($e !== null) {
+            if ($e !== null && $this->site->collections()->visibility($e) !== Visibility::HIDDEN) {
                 $out[] = $this->entryArray($e);
             }
         }
@@ -831,7 +839,7 @@ final class View
             return null;
         }
         [$col, $id] = explode('/', $this->page->id, 2);
-        $list = $this->site->collections()->entries($col, $this->page->lang);
+        $list = $this->site->collections()->query($col, $this->page->lang); // the listed ones, in the collection's order
         foreach ($list as $i => $e) {
             if ($e->id === $id) {
                 return isset($list[$i + $step]) ? $this->entryArray($list[$i + $step]) : null;
@@ -896,8 +904,9 @@ final class View
         $base = rtrim((string) $this->site->app->config['base_url'], '/');
         $out = [];
         foreach ($this->site->languages() as $lang) {
-            if ($this->site->page($this->page->id, $lang) === null) {
-                continue;
+            $p = $this->site->page($this->page->id, $lang);
+            if ($p === null || ($p->isHidden() && $lang !== $this->page->lang)) {
+                continue; // (a hidden page shows itself in previews, but no switcher links to it)
             }
             $out[] = [
                 'lang'     => $lang,

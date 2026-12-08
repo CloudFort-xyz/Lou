@@ -124,6 +124,8 @@ site/content/pages/about/hu.json
   (`true` hides the page from search engines and the sitemap) and
   `share_image` (an `/assets/` path). See 6.2. `"search": false` leaves
   the page out of the site search (6.4).
+- `"visibility"`: `"unlisted"` or `"hidden"` (missing = live), see
+  *Visibility* below.
 - `home` is a reserved id that builds to the language root.
 - Nested pages: `"parent": "services"` in the JSON. The URL becomes
   `/services-slug/child-slug/`, built from each language's slugs.
@@ -137,6 +139,43 @@ site/content/pages/about/hu.json
   plus `label`).
 - If a page lacks a language file, it isn't built in that language. The
   build lists it as a warning, and the language switcher hides it.
+
+### Visibility
+
+Every page and collection entry is **live** (no key), **unlisted** or
+**hidden** (`Lou\Content\Visibility`). It is meant for things that come and
+go, such as a filled job position or a seasonal offer: hiding keeps the page,
+its text, slug and terms, and showing it again brings it back as it was.
+
+| | Live | Unlisted | Hidden |
+| --- | --- | --- | --- |
+| Live build | built | built | not built |
+| Its address | works | works | 302 to the nearest parent that isn't hidden (entries: the base page; else home) |
+| `$v->menu()`, `$v->children()`, `$v->entries()`, prev/next, term pages, paged lists | listed | left out | left out |
+| Sitemap, hreflang, structured data, site search, feeds, IndexNow | yes | no, and `noindex` | no (IndexNow gets the old address once) |
+| Previews, share links, the editor | built | built | built, like unlisted |
+
+- **Children follow their parent.** A page's effective visibility is the
+  strictest of its own and its parents' (per language); entries follow their
+  collection's base page, term pages their taxonomy's base page.
+  `Page::$visibility` holds the effective value; `Site::load($app, live: true)`
+  (live builds) leaves hidden pages out of `allPages()`.
+- **The menu keeps its place.** A hidden or unlisted page stays in `menu.json`
+  and is skipped when the menu is printed.
+- **No permanent redirects.** Hidden pages stay in the URL manifest, so they
+  are never "gone" (6.1); their `302` lines are made by each live build and
+  never stored in `redirects.json`, so showing the page needs no clean-up. A
+  slug renamed while hidden still gets its 301.
+- **Links.** `$v->url()` of a hidden page still returns its address (which
+  redirects). The build result lists such links (`hidden_links`) and Review
+  shows them as a notice, not a warning. `$v->related()` and `$v->entry()`
+  skip hidden entries; `$v->entries(…, unlisted: true)` adds unlisted ones.
+- **Where it is stored.** Pages: in each language file. Entries: in
+  `shared.json` for every language, or in a language file for one language.
+  The home and not-found pages are always live; any other value than
+  `live`, `unlisted` or `hidden` is a build error.
+- The older `noindex` stays a separate setting: it only keeps a page from
+  search engines (6.2) and leaves it in the menu and lists.
 
 ### Languages
 
@@ -267,8 +306,8 @@ site/fields/<template>.json                         optional field schema for th
 
 **Entry** (`content/entries/news/new-office/en.json`): `slug`, `title`,
 `description`, `fields`, and the optional page keys (`seo_title`,
-`noindex`, `share_image`, `search`). `shared.json` holds `fields` marked
-`translate: false`, `terms` (`{"topic": ["company"]}`) and `order`, once for
+`noindex`, `share_image`, `search`, `visibility`). `shared.json` holds `fields` marked
+`translate: false`, `terms` (`{"topic": ["company"]}`), `order` and `visibility`, once for
 every language; its values win over a language file's. The entry id (folder
 name) is stable and never in a URL. An entry may exist in fewer languages
 than the site (no warning); an entry whose base page lacks that language is
@@ -315,7 +354,7 @@ A schema for a template that doesn't exist is a warning.
   to page 1, all without a build warning. An address that another page id
   serves now (a page turned into an entry at the same URL) needs no
   redirect.
-- `children()` lists ordinary pages only.
+- `children()` lists ordinary pages only, and only live ones (Visibility, 4).
 
 **Checks.** `Site::load` checks every definition (unknown keys and types are
 errors), every entry and term against its schema (`Content\Fields`:
@@ -379,7 +418,8 @@ Templates are plain PHP files that receive a `View` helper as `$v`.
   `$v->date('date', 'long'|'short'|'iso')` (month names and formats for
   en/hu/de built in, overridable with the strings `date.long`, `date.short`,
   `date.months`; no intl needed). In an entry's template the usual field
-  helpers work on its fields.
+  helpers work on its fields. Lists only hold live entries;
+  `unlisted: true` adds unlisted ones, hidden ones never come (4).
 - **Media and embed fields:** `$v->video('intro', class: 'x')` prints the
   browser's own `<video controls preload="metadata">` with the poster and a
   link to the file as fallback. `$v->file('price_list', text: 'Download')`
@@ -566,7 +606,8 @@ outside service is called.
   The share image is the page's `share_image`, else its first JPEG/PNG/WebP/GIF
   image field, else `seo.share_image`. SVG is skipped, because social networks
   don't show it.
-- **Hidden pages** (`"noindex": true`): `<meta name="robots"
+- **Pages kept from search engines** (`"noindex": true`, and every unlisted
+  or hidden page, see Visibility in 4): `<meta name="robots"
   content="noindex">`, left out of the sitemap, of hreflang sets and of
   structured data. The older `"sitemap": false` still only drops a page from
   the sitemap.
@@ -1273,6 +1314,20 @@ keys that change touched are put back.
   next load of that page asks: "Restore my text" or "Keep the saved version"
   (and warns when the saved version changed meanwhile). Restoring goes
   through the normal save, so the server still sanitises it.
+- **Visibility (4).** Pages and entries can be hidden, shown again or made
+  "Only with the link" by anyone who can edit (contributors too). It goes to
+  the person's draft like any edit and goes live through Review and publish;
+  there is no shortcut past Review. The Pages list and the entry list have a
+  one-click **Hide** / **Show on the site** per row and a badge for pages
+  that aren't live ("Hidden", "Hidden with its parent", "Only with the link");
+  the entry list adds All / Live / Only with the link / Hidden tabs and Hide or
+  Show for the ticked entries; the entry form has the same switch at the top;
+  the editor has an "On the site" panel (open while the page isn't live) with
+  the three choices and, in a fold, "Change only the {lang} version". Route
+  `POST ?r=visibility` (`id` or `ids[]`, `visibility`, `lang_only` + `lang`,
+  `back`). Review describes the change as "On the site: Live → Hidden".
+  Duplicating an entry makes a hidden copy, so a half-changed copy can't go
+  live with someone else's publish.
 - **Repeatable pages:** templates listed in `config['admin']['repeatable']`
   (e.g. `['job']` for job ads) get **Duplicate** and **Delete** in the page
   list. Duplicate copies the page in every language as `<id>-N` with slug
@@ -1613,6 +1668,9 @@ without approval.
   undone and returns the problems), `delete_entry`, `save_terms` (add,
   rename, translate, nest, delete; deleted terms come off entries) and
   `reorder_entries` (all entry ids first to last; sets the manual order),
+  `set_visibility` (`ids`: page ids and `<collection>/<id>`, `visibility`:
+  live, unlisted or hidden, optional `languages`; `save_entry` also takes
+  `visibility`; `describe_site` and `list_entries` show it),
   `save_schema` (a collection or taxonomy definition, or a page template's
   field schema with `kind: page_fields`, checked; problems of existing
   entries or pages are returned, the draft keeps it).
@@ -1784,6 +1842,8 @@ Built (0.8):
   page templates, Atom feeds and Article structured data.
 - Video, file, oEmbed and HTML fields, with uploads for videos and
   downloads (admin and MCP `upload_site_file`).
+- Visibility for pages and entries (live, unlisted, hidden) with one-click
+  Hide / Show in the admin and `set_visibility` for assistants.
 
 Planned or under consideration:
 

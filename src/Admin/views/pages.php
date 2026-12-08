@@ -17,10 +17,12 @@ $live = rtrim((string) ($baseUrl ?? ''), '/');
       <td>
         <a class="row-title" href="<?= $self ?>?r=edit&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $e($main->title) ?></a>
         <?php if ($main->id === 'home'): ?><span class="badge badge-muted"><?= $t('Home page') ?></span><?php elseif ($main->isSpecial()): ?><span class="badge badge-muted"><?= $t('Not found page') ?></span><?php endif ?>
+        <?php $vis = $main->visibility; $own = Lou\Content\Visibility::of($main->data); require __DIR__ . '/_visibility-badge.php' ?>
         <div class="row-actions">
           <a href="<?= $self ?>?r=edit&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $t('Edit') ?></a>
           <?php if (!empty($r['schema'])): ?><a href="<?= $self ?>?r=page-fields&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $t('Fields') ?></a><?php endif ?>
-          <?php if (!$main->isSpecial()): ?><a href="<?= $e($live . $site->path($main->id, $main->lang)) ?>" target="_blank" rel="noopener"><?= $t('View live') ?></a><?php endif ?>
+          <?php if (!$main->isSpecial() && !$main->isHidden()): ?><a href="<?= $e($live . $site->path($main->id, $main->lang)) ?>" target="_blank" rel="noopener"><?= $t('View live') ?></a><?php endif ?>
+          <?php if ($main->id !== 'home' && !$main->isSpecial()): $vid = $main->id; $back = ['back' => 'pages']; require __DIR__ . '/_visibility.php'; endif ?>
           <?php if (!empty($r['repeatable'])): ?>
             <form class="inline" method="post" action="<?= $self ?>?r=page-duplicate"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="page" value="<?= $e($r['id']) ?>"><button class="link" type="submit"><?= $t('Duplicate') ?></button></form>
             <form class="inline" method="post" action="<?= $self ?>?r=page-delete" data-confirm="<?= $t('Delete “{title}” in every language? It disappears from the site when your changes are published.', ['title' => $main->title]) ?>"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="page" value="<?= $e($r['id']) ?>"><button class="link link-danger" type="submit"><?= $t('Delete') ?></button></form>
@@ -33,6 +35,7 @@ $live = rtrim((string) ($baseUrl ?? ''), '/');
           <?php if (isset($r['translations'][$l])): $p = $r['translations'][$l]; ?>
             <a href="<?= $self ?>?r=edit&amp;page=<?= $e($p->id) ?>&amp;lang=<?= $e($l) ?>"><?= $e($p->title) ?></a>
             <small class="muted"><?= $e($site->path($p->id, $l)) ?></small>
+            <?php if ($p->visibility !== $main->visibility): $vis = $p->visibility; $own = Lou\Content\Visibility::of($p->data); require __DIR__ . '/_visibility-badge.php'; endif ?>
           <?php else: ?>
             <span class="badge badge-warn"><?= $t('missing translation') ?></span>
           <?php endif ?>
@@ -48,3 +51,4 @@ $live = rtrim((string) ($baseUrl ?? ''), '/');
 </p>
 <?php endif ?>
 <p class="muted"><?= $t('Pages marked repeatable in the site config (such as job ads) can be duplicated and deleted here. The order of the menu is set on the {!menu} page. Other new pages and layout changes are made through the assistant bridge or by a developer.', ['menu' => '<a href="' . $self . '?r=site-menu">' . $t('Menu') . '</a>']) ?></p>
+<p class="muted"><?= $t('Hide takes a page off the live site but keeps it here, so it can be shown again with one click. Pages below it are hidden with it, and visitors who open its address are sent to the page above it. Like every change, it goes live when your changes are published.') ?></p>

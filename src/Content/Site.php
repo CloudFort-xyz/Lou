@@ -33,6 +33,10 @@ final class Site
     /** @var array<string, list<Entry>> memoised list contents, "id|lang" => entries */
     private array $lists = [];
     private ?Embeds $embeds = null;
+    /** Live builds leave hidden pages out of allPages() (set once loading and checks are done, which see every page). */
+    private bool $live = false;
+    /** @var array<string, array<string, string>> links from built pages to hidden ones, see noteLink() */
+    private array $hiddenLinks = [];
 
     /** The word in the address of a list's further pages (/news/page/2/), and their title, when strings lack pagination.*. */
     private const PAGING = [
@@ -46,14 +50,26 @@ final class Site
     {
     }
 
-    public static function load(App $app, string $urlPrefix = ''): self
+    /**
+     * @param bool $live for the live build: hidden pages (Visibility) are then left out of allPages() and pagedPages(),
+     *                   so they aren't rendered, listed or in the sitemap. Everything else (the admin, previews) sees them.
+     */
+    public static function load(App $app, string $urlPrefix = '', bool $live = false): self
     {
         $site = new self($app, rtrim($urlPrefix, '/'));
         $site->loadPages();
+        $site->applyVisibility();
         $site->loadGlobals();
         $site->loadCollections();
         $site->validate();
+        $site->live = $live;
         return $site;
+    }
+
+    /** Whether this was loaded for the live build (hidden pages left out). */
+    public function isLive(): bool
+    {
+        return $this->live;
     }
 
     // ---------------------------------------------------------------- accessors
@@ -101,7 +117,9 @@ final class Site
         $out = [];
         foreach ($this->paged as $byLang) {
             foreach ($byLang as $p) {
-                $out[] = $p;
+                if (!($this->live && $p->isHidden())) {
+                    $out[] = $p;
+                }
             }
         }
         return $out;
@@ -181,18 +199,67 @@ final class Site
         };
     }
 
-    /** @return list<Page> every page in every language */
+    /** @return list<Page> every page in every language (for the live build: without hidden ones) */
     public function allPages(): array
     {
         $out = [];
         foreach ($this->pages as $byLang) {
             foreach ($this->languages() as $lang) {
-                if (isset($byLang[$lang])) {
+                if (isset($byLang[$lang]) && !($this->live && $byLang[$lang]->isHidden())) {
                     $out[] = $byLang[$lang];
                 }
             }
         }
         return $out;
+    }
+
+    /**
+     * Pages that are hidden (Visibility::HIDDEN, their own or a parent's), with the further pages of hidden lists.
+     * The live build doesn't render them; it sends their addresses to hiddenTarget() with a temporary redirect.
+     * @return list<Page>
+     */
+    public function hiddenPages(): array
+    {
+        $out = [];
+        foreach ([$this->pages, $this->paged] as $map) {
+            foreach ($map as $byLang) {
+                foreach ($this->languages() as $lang) {
+                    if (isset($byLang[$lang]) && $byLang[$lang]->isHidden()) {
+                        $out[] = $byLang[$lang];
+                    }
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** Where a hidden page's address sends visitors: the nearest parent (an entry's base page) that isn't hidden, else home. */
+    public function hiddenTarget(Page $page): Page
+    {
+        $p = $page->pageNo > 1 ? $this->page($page->baseId(), $page->lang) : $page;
+        for ($i = 0; $p !== null && $p->isHidden() && $i < 50; $i++) {
+            $p = $p->parent !== null ? $this->page($p->parent, $page->lang) : null;
+        }
+        return $p !== null && !$p->isHidden() ? $p
+            : ($this->page(Page::HOME, $page->lang) ?? $this->page(Page::HOME, $this->defaultLanguage()))
+            ?? throw new LouException('No home page');
+    }
+
+    /** Remembers that a page links to a hidden one (Review lists them; the link works, it just redirects). */
+    public function noteLink(Page $from, string $toId, string $lang): void
+    {
+        $to = $this->page($toId, $lang);
+        if ($to !== null && $to->isHidden() && !$from->isHidden() && Page::stripPageNo($from->id) !== Page::stripPageNo($toId)) {
+            $title = $this->page($from->baseId(), $from->lang)?->title ?? $from->title;
+            $this->hiddenLinks[$from->baseId() . "|{$from->lang}|$toId"] = ['from' => $from->baseId(), 'from_lang' => $from->lang,
+                'from_title' => $title, 'to' => $toId, 'to_title' => $to->title];
+        }
+    }
+
+    /** @return list<array{from: string, from_lang: string, from_title: string, to: string, to_title: string}> links to hidden pages seen while rendering */
+    public function hiddenLinks(): array
+    {
+        return array_values($this->hiddenLinks);
     }
 
     /** @return array<string, Page> the page in each language it exists in */
@@ -318,6 +385,9 @@ final class Site
         if (isset($d['fields']) && !is_array($d['fields'])) {
             throw new LouException("'fields' must be an object in $file");
         }
+        if (Visibility::of($d, $file) !== Visibility::LIVE && $special) {
+            throw new LouException("$file: the " . ($id === Page::HOME ? 'home' : 'not-found') . ' page is always live (remove "visibility")');
+        }
         $title = (string) ($d['title'] ?? $id);
         return new Page(
             id: $id,
@@ -333,10 +403,41 @@ final class Site
         );
     }
 
+    /** Each ordinary page's effective visibility: its own, or the strictest one of its parents (in that language). */
+    private function applyVisibility(): void
+    {
+        $memo = [];
+        $of = function (string $id, string $lang, int $depth = 0) use (&$of, &$memo): string {
+            $key = "$id|$lang";
+            if (isset($memo[$key])) {
+                return $memo[$key];
+            }
+            $p = $this->pages[$id][$lang] ?? null;
+            if ($p === null) {
+                return Visibility::LIVE; // a missing parent is reported by validate()
+            }
+            $own = Visibility::of($p->data);
+            $up = $p->parent !== null && $depth < 50 ? $of($p->parent, $lang, $depth + 1) : Visibility::LIVE;
+            return $memo[$key] = Visibility::stricter($own, $up);
+        };
+        foreach ($this->pages as $id => $byLang) {
+            foreach ($byLang as $lang => $p) {
+                $this->pages[$id][$lang] = $p->withVisibility($of((string) $id, (string) $lang));
+            }
+        }
+    }
+
     /** Entry pages, term pages and the further pages of paged lists (SPEC 4.1). */
     private function loadCollections(): void
     {
         $c = $this->collections();
+        // an entry follows its base page: hidden with it, unlisted with it
+        $c->useVisibility(function (Entry $e) use ($c): string {
+            $own = Visibility::of($e->data);
+            $base = $c->collection($e->collection)?->base;
+            $page = $base !== null ? ($this->pages[$base][$e->lang] ?? null) : null;
+            return $page !== null ? Visibility::stricter($own, $page->visibility) : $own;
+        });
         foreach ($c->collections() as $col) {
             if ($col->base === null) {
                 continue;
@@ -345,7 +446,7 @@ final class Site
                 foreach ($c->entries($col->id, $lang) as $e) {
                     $this->pages[$e->key()][$lang] = new Page($e->key(), $lang, $e->slug, $e->title,
                         (string) ($e->data['menu_label'] ?? $e->title), $e->description, $col->template, $col->base,
-                        $e->fields, $e->data, Page::KIND_ENTRY);
+                        $e->fields, $e->data, Page::KIND_ENTRY, 1, $c->visibility($e));
                 }
             }
         }
@@ -363,7 +464,8 @@ final class Site
                     $this->pages[$term->pageId()][$lang] = new Page($term->pageId(), $lang, $term->slug, $term->name, $term->name,
                         $term->description, $template, $tax->base, $term->fields,
                         ['slug' => $term->slug, 'title' => $term->name, 'description' => $term->description,
-                         'fields' => $term->fields, 'entries' => array_map(fn (Entry $e) => $e->key(), $entries)], Page::KIND_TERM);
+                         'fields' => $term->fields, 'entries' => array_map(fn (Entry $e) => $e->key(), $entries)], Page::KIND_TERM,
+                        1, $tax->base !== null ? ($this->pages[$tax->base][$lang] ?? null)?->visibility ?? Visibility::LIVE : Visibility::LIVE);
                 }
             }
         }
@@ -372,7 +474,7 @@ final class Site
                 $suffix = str_replace('{n}', (string) $n, $this->pagingText($page->lang, 'title'));
                 $this->paged[$page->id . '~' . $n][$page->lang] = new Page($page->id . '~' . $n, $page->lang, $page->slug,
                     $page->title . ' – ' . $suffix, $page->menuLabel, $page->description, $page->template, $page->parent,
-                    $page->fields, $page->data, $page->kind, $n);
+                    $page->fields, $page->data, $page->kind, $n, $page->visibility);
             }
         }
     }

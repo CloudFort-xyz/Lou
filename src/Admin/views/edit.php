@@ -19,6 +19,31 @@
       </div>
       <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
     </div>
+    <?php if (!in_array($page->baseId(), ['home', 'not-found'], true) && $page->kind !== 'term'):
+        $vis = $page->visibility; $own = Lou\Content\Visibility::of($page->data); $vid = $page->baseId(); ?>
+    <details class="fold fold-panel" id="visibility-box"<?= $vis !== 'live' ? ' open' : '' ?>><summary><h2><?= $t('On the site') ?></h2>
+      <?php if ($vis === 'live'): ?><span class="badge"><?= $t('Live') ?></span><?php else: require __DIR__ . '/_visibility-badge.php'; endif ?></summary>
+      <?php if ($vis === 'hidden' && $own !== 'hidden'): ?>
+        <p class="muted"><?= $t('This is hidden because the page above it is hidden. Show that page to bring this one back.') ?></p>
+      <?php endif ?>
+      <form method="post" action="<?= $self ?>?r=visibility" class="stack">
+        <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+        <input type="hidden" name="id" value="<?= $e($vid) ?>">
+        <input type="hidden" name="back" value="edit"><input type="hidden" name="page" value="<?= $e($page->id) ?>"><input type="hidden" name="lang" value="<?= $e($page->lang) ?>">
+        <label class="check"><input type="radio" name="visibility" value="live"<?= $own === 'live' ? ' checked' : '' ?>> <span><strong><?= $t('Live') ?></strong><br><small class="muted"><?= $t('On the site, in the menu, lists and search.') ?></small></span></label>
+        <label class="check"><input type="radio" name="visibility" value="unlisted"<?= $own === 'unlisted' ? ' checked' : '' ?>> <span><strong><?= $t('Only with the link') ?></strong><br><small class="muted"><?= $t('Anyone with the address can open it, but it isn’t in the menu, lists, search or the sitemap. For landing pages and thank-you pages.') ?></small></span></label>
+        <label class="check"><input type="radio" name="visibility" value="hidden"<?= $own === 'hidden' ? ' checked' : '' ?>> <span><strong><?= $t('Hidden') ?></strong><br><small class="muted"><?= $t('Not on the live site. It stays here to edit and show again; visitors who open its address go to the page above it.') ?></small></span></label>
+        <?php if (count($site->languages()) > 1): ?>
+        <details class="fold fold-small"><summary><?= $t('Only in some languages') ?></summary>
+          <label class="check"><input type="checkbox" name="lang_only" value="1"> <?= $t('Change only the {lang} version', ['lang' => strtoupper($page->lang)]) ?></label>
+          <p class="muted small"><?= $t('For example, to keep a translation off the site until it’s finished. Otherwise every language changes together.') ?></p>
+        </details>
+        <?php endif ?>
+        <button class="btn" type="submit"><?= $t('Save') ?></button>
+        <p class="muted small"><?= $t('Saved to your draft like any edit: it changes on the site when your changes are published.') ?></p>
+      </form>
+    </details>
+    <?php endif ?>
     <?php if (!empty($formLink)): ?><p class="small"><a href="<?= $e($formLink) ?>"><?= $t('All fields in a form') ?></a></p><?php endif ?>
     <?php if (!empty($listPanel)): $lp = $listPanel; $kinds = [
         'default' => $t->plain('Default (as set for the collection)'), 'newest' => $t->plain('Newest first'), 'oldest' => $t->plain('Oldest first'),

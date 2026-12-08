@@ -357,7 +357,8 @@ final class Workspace
     public function recordPreview(string $url, array $result): void
     {
         Fs::writeJson($this->dir . '/preview.json', ['url' => $url, 'at' => gmdate('c'), 'rev' => $this->meta()['rev'] ?? 0,
-            'pages' => $result['pages'], 'warnings' => $result['warnings'], 'redirects' => $result['redirects'], 'seo' => $result['seo'] ?? []]);
+            'pages' => $result['pages'], 'warnings' => $result['warnings'], 'redirects' => $result['redirects'], 'seo' => $result['seo'] ?? [],
+            'hidden_links' => $result['hidden_links'] ?? []]);
     }
 
     public function lastPreview(): ?array

@@ -48,8 +48,11 @@ final class ChangeList
         'slug' => 'Web address', 'title' => 'Title', 'menu_label' => 'Menu label', 'description' => 'Search engine description',
         'template' => 'Layout', 'parent' => 'Parent page', 'hidden' => 'Hidden',
         'seo_title' => 'Search engine title', 'noindex' => 'Hidden from search engines', 'share_image' => 'Share image',
-        'search' => 'In the site search',
+        'search' => 'In the site search', 'visibility' => 'On the site',
     ];
+
+    /** How a visibility (Visibility) reads on Review; no value means live. */
+    private const VISIBILITY = ['live' => 'Live', 'unlisted' => 'Only with the link', 'hidden' => 'Hidden'];
 
     /**
      * @param array<string, string> $diffs path => unified diff, when already computed (Workspace::diffs())
@@ -65,7 +68,19 @@ final class ChangeList
         foreach ($w->changedFiles() as $path) {
             $kind = in_array($path, $c['added'], true) ? 'added' : (in_array($path, $c['deleted'], true) ? 'deleted' : 'changed');
             [$old, $new] = PathPolicy::isBinary($path) ? [null, null] : $w->versions($path);
-            $items[] = self::item($path, $kind, $old, $new, $diffs[$path] ?? null, $tr);
+            $item = self::item($path, $kind, $old, $new, $diffs[$path] ?? null, $tr);
+            if (preg_match('#^content/entries/([^/]+)/([^/]+)/shared\.json$#', $path, $m)) {
+                // name the entry by its title (from a language file), since shared.json has none
+                foreach ([$w->app()->config['default_language'], ...$w->app()->config['languages']] as $l) {
+                    [$lo, $ln] = $w->versions("content/entries/{$m[1]}/{$m[2]}/$l.json");
+                    $d = json_decode((string) ($ln ?? $lo), true);
+                    if (is_array($d) && is_string($d['title'] ?? null) && trim($d['title']) !== '') {
+                        $item['label'] = self::say($tr, '{collection}: {title} (every language)', ['collection' => $m[1], 'title' => trim($d['title'])]);
+                        break;
+                    }
+                }
+            }
+            $items[] = $item;
         }
         usort($items, fn ($a, $b) => [array_search($a['group'], array_keys(self::GROUPS), true), $a['label']]
             <=> [array_search($b['group'], array_keys(self::GROUPS), true), $b['label']]);
@@ -213,6 +228,12 @@ final class ChangeList
             $old = $fa[$key] ?? null;
             $new = $fb[$key] ?? null;
             if ($old === $new) {
+                continue;
+            }
+            if ($key === 'visibility') {
+                $out[] = ['name' => self::say($tr, self::PAGE_KEYS['visibility']), 'diff' => null,
+                    'old' => self::say($tr, self::VISIBILITY[is_string($old) ? $old : 'live'] ?? (string) $old),
+                    'new' => self::say($tr, self::VISIBILITY[is_string($new) ? $new : 'live'] ?? (string) $new)];
                 continue;
             }
             $a = self::text($old, $tr);

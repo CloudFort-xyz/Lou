@@ -12,8 +12,8 @@ use Lou\Support\Html;
 /**
  * The only way the admin editor writes content. It can change values inside a page's `fields`
  * and its title/description/menu label (plus the slug for admins), and the existing texts of the shared
- * site content and strings (Site details). Never templates or structure,
- * except duplicating or deleting pages whose template the site lists in admin.repeatable (e.g. job ads).
+ * site content and strings (Site details), and whether pages and entries are live, unlisted or hidden. Never templates
+ * or structure, except duplicating or deleting pages whose template the site lists in admin.repeatable (e.g. job ads).
  */
 final class ContentStore
 {
@@ -264,6 +264,108 @@ final class ContentStore
             throw $e;
         }
         return ['index' => $to, 'skipped' => $skipped];
+    }
+
+    /**
+     * Make pages or entries live, unlisted or hidden (Visibility), in every language or only in $langs.
+     * A page keeps it in each language file. An entry keeps it in shared.json when it applies to every language,
+     * else in its language files. Live removes the key. All in one go: if the site no longer loads, nothing changes.
+     * @param list<string> $ids page ids and entry ids ("<collection>/<id>")
+     * @param list<string>|null $langs null = every language
+     * @return list<string> the ids that changed
+     */
+    public function setVisibility(array $ids, string $visibility, ?array $langs = null): array
+    {
+        if (!in_array($visibility, Visibility::ALL, true)) {
+            throw new LouException('Visibility must be live, unlisted or hidden');
+        }
+        $all = $this->app->config['languages'];
+        if ($langs !== null && ($langs === [] || array_diff($langs, $all))) {
+            throw new LouException('Unknown language');
+        }
+        $originals = [];
+        $changed = [];
+        $put = function (string $file, ?string $v) use (&$originals): bool {
+            $data = is_file($file) ? Fs::readJson($file) : [];
+            if (($data['visibility'] ?? null) === $v) {
+                return false;
+            }
+            if ($v === null) {
+                unset($data['visibility']);
+            } else {
+                $data['visibility'] = $v;
+            }
+            $originals[$file] ??= is_file($file) ? (string) file_get_contents($file) : null;
+            $this->replace($file, self::encode($data));
+            return true;
+        };
+        $value = $visibility === Visibility::LIVE ? null : $visibility;
+        try {
+            foreach (array_values(array_unique($ids)) as $id) {
+                $id = Page::stripPageNo((string) $id);
+                if (in_array($id, [Page::HOME, Page::NOT_FOUND], true)) {
+                    throw new LouException($id === Page::HOME ? 'The home page is always live' : 'The not-found page is always live');
+                }
+                $files = [];
+                foreach ($all as $l) {
+                    try {
+                        $files[$l] = $this->file($id, $l);
+                    } catch (LouException $e) {
+                        if (str_contains($id, ':') || !preg_match(self::PAGE_ID_RE, $id)) {
+                            throw $e;
+                        }
+                    }
+                }
+                if ($files === []) {
+                    throw new LouException("'$id' does not exist");
+                }
+                $did = false;
+                if (!str_contains($id, '/')) {
+                    foreach ($files as $l => $file) {
+                        if ($langs === null || in_array($l, $langs, true)) {
+                            $did = $put($file, $value) || $did;
+                        }
+                    }
+                } else {
+                    $sharedFile = dirname(reset($files)) . '/shared.json';
+                    $shared = is_file($sharedFile) ? Fs::readJson($sharedFile) : [];
+                    if ($langs === null) {
+                        foreach ($files as $file) {
+                            $did = $put($file, null) || $did;
+                        }
+                        if ($value !== null || isset($shared['visibility'])) {
+                            $did = $put($sharedFile, $value) || $did;
+                        }
+                    } else {
+                        // per language: what shared.json said moves into the language files first
+                        if (isset($shared['visibility'])) {
+                            foreach ($files as $file) {
+                                $put($file, (string) $shared['visibility']);
+                            }
+                            $did = $put($sharedFile, null) || $did;
+                        }
+                        foreach ($files as $l => $file) {
+                            if (in_array($l, $langs, true)) {
+                                $did = $put($file, $value) || $did;
+                            }
+                        }
+                    }
+                    if (is_file($sharedFile) && Fs::readJson($sharedFile) === [] && array_key_exists($sharedFile, $originals) && $originals[$sharedFile] === null) {
+                        @unlink($sharedFile); // made just now and empty again
+                    }
+                }
+                if ($did) {
+                    $changed[] = $id;
+                }
+            }
+            Site::load($this->app);
+        } catch (\Throwable $e) {
+            foreach ($originals as $file => $contents) {
+                $contents === null ? @unlink($file) : $this->replace($file, $contents);
+            }
+            throw $e;
+        }
+        return $changed;
     }
 
     /** Templates whose pages editors may duplicate and delete (site config admin.repeatable). */

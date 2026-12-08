@@ -24,8 +24,8 @@ final class Collections
     public const ID_RE = '/^[a-z0-9]+(?:-[a-z0-9]+)*$/';
     /** Keys an entry's language file may have, besides fields (the same optional keys as pages). */
     public const ENTRY_KEYS = ['slug', 'title', 'description', 'fields', 'terms', 'order', 'seo_title', 'noindex', 'share_image',
-        'search', 'sitemap', 'menu_label'];
-    public const SHARED_KEYS = ['fields', 'terms', 'order'];
+        'search', 'sitemap', 'menu_label', 'visibility'];
+    public const SHARED_KEYS = ['fields', 'terms', 'order', 'visibility'];
     public const TEMPLATE_RE = '/^[a-z0-9_\-]+$/';
     /** Keys of a page field schema file (site/fields/<template>.json). */
     public const PAGE_SCHEMA_KEYS = ['fields', 'description'];
@@ -42,6 +42,8 @@ final class Collections
     private array $pageFields = [];
     /** @var list<string> */
     private array $notes = [];
+    /** @var (\Closure(Entry): string)|null an entry's effective visibility (Site adds its base page's); default: its own */
+    private ?\Closure $visibilityOf = null;
 
     private function __construct(private readonly string $siteDir, private readonly array $languages)
     {
@@ -167,6 +169,27 @@ final class Collections
 
     // ---------------------------------------------------------------- entries and terms
 
+    /** How lists tell an entry's effective visibility: Site passes one that also looks at the base page. */
+    public function useVisibility(\Closure $fn): void
+    {
+        $this->visibilityOf = $fn;
+    }
+
+    /** The entry's effective visibility (Visibility::LIVE, UNLISTED or HIDDEN). */
+    public function visibility(Entry $e): string
+    {
+        return $this->visibilityOf !== null ? ($this->visibilityOf)($e) : Visibility::of($e->data);
+    }
+
+    /** @param list<Entry> $list @return list<Entry> only the entries lists show (live; with $unlisted also unlisted ones) */
+    private function listable(array $list, bool $unlisted = false): array
+    {
+        return array_values(array_filter($list, function (Entry $e) use ($unlisted): bool {
+            $v = $this->visibility($e);
+            return $v === Visibility::LIVE || ($unlisted && $v === Visibility::UNLISTED);
+        }));
+    }
+
     /** @return list<Entry> entries of a collection in a language, in the collection's order */
     public function entries(string $collection, string $lang): array
     {
@@ -203,9 +226,10 @@ final class Collections
 
     /**
      * Entries with a term (or, for nested taxonomies, one of its child terms), from every collection using the taxonomy.
+     * Like query(), only listed entries, unless $all (the admin's counts).
      * @return list<Entry>
      */
-    public function withTerm(string $taxonomy, string $termId, string $lang): array
+    public function withTerm(string $taxonomy, string $termId, string $lang, bool $unlisted = false, bool $all = false): array
     {
         $ids = [$termId => true];
         if ($this->taxonomies[$taxonomy]->nested ?? false) {
@@ -224,7 +248,7 @@ final class Collections
             if (!in_array($taxonomy, $col->taxonomies, true)) {
                 continue;
             }
-            foreach ($this->entries($col->id, $lang) as $e) {
+            foreach ($all ? $this->entries($col->id, $lang) : $this->listable($this->entries($col->id, $lang), $unlisted) as $e) {
                 if (array_intersect_key(array_flip($e->terms[$taxonomy] ?? []), $ids)) {
                     $out[] = $e;
                 }
@@ -235,11 +259,12 @@ final class Collections
 
     /**
      * Entries for a query: collection (or every collection when ''), term ("taxonomy:term"), where (field => value,
-     * a list matches any of its values), sort ("-date"; '' keeps the collection's order).
+     * a list matches any of its values), sort ("-date"; '' keeps the collection's order). Only entries that are live
+     * (with $unlisted also unlisted ones): hidden entries are never listed.
      * @param array<string, mixed> $where
      * @return list<Entry>
      */
-    public function query(string $collection, string $lang, string $term = '', array $where = [], string $sort = ''): array
+    public function query(string $collection, string $lang, string $term = '', array $where = [], string $sort = '', bool $unlisted = false): array
     {
         if ($collection !== '' && !isset($this->collections[$collection])) {
             throw new LouException("Unknown collection '$collection'");
@@ -249,14 +274,14 @@ final class Collections
             if (!isset($this->taxonomies[$tax])) {
                 throw new LouException("Unknown taxonomy in '$term' (use \"taxonomy:term\")");
             }
-            $list = array_values(array_filter($this->withTerm($tax, $tid, $lang), fn (Entry $e) => $collection === '' || $e->collection === $collection));
+            $list = array_values(array_filter($this->withTerm($tax, $tid, $lang, $unlisted), fn (Entry $e) => $collection === '' || $e->collection === $collection));
         } elseif ($collection === '') {
             $list = [];
             foreach ($this->collections as $c) {
-                array_push($list, ...$this->entries($c->id, $lang));
+                array_push($list, ...$this->listable($this->entries($c->id, $lang), $unlisted));
             }
         } else {
-            $list = $this->entries($collection, $lang);
+            $list = $this->listable($this->entries($collection, $lang), $unlisted);
         }
         foreach ($where as $field => $want) {
             $list = array_values(array_filter($list, function (Entry $e) use ($field, $want): bool {
@@ -419,6 +444,11 @@ final class Collections
         if (isset($shared['order'])) {
             $data['order'] = $shared['order'];
         }
+        if (isset($shared['visibility'])) {
+            Visibility::of($shared, preg_replace('#/[^/]+$#', '/shared.json', $rel) ?? $rel);
+            $data['visibility'] = $shared['visibility'];
+        }
+        Visibility::of($data, $rel);
         $title = (string) ($d['title'] ?? $id);
         return new Entry($col->id, $id, $lang, $slug, $title, (string) ($d['description'] ?? ''), $fields, $terms, $data);
     }
