@@ -3,6 +3,22 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## 0.9.0
+
+### New
+
+- **Admin bar on the live site.** People signed in to the admin can see a bar at the top of the live pages,
+  with links to the dashboard, Edit this page, Review (with the number of waiting changes) and their profile,
+  plus whether maintenance mode or assistants (MCP) are on. Turn it on under Settings → Admin bar (it is off
+  by default); each user can hide it under Profile. Visitors still get the same static pages with nothing
+  added: only requests that carry the signed-in person's cookie get the bar, and those answers are never
+  cached.
+
+### Upgrading
+
+- On Apache and LiteSpeed nothing is needed. On nginx or Caddy, turning on the admin bar shows a one-time
+  snippet to add to the server config.
+
 ## 0.8.4
 
 ### Fixed
