@@ -26,8 +26,13 @@ final class I18n
      * same-origin preview, reads them from the admin page around it).
      */
     public const JS = [
-        'Bold', 'Italic', 'Heading', 'Subheading', 'Bulleted list', 'Numbered list', 'Link', 'Plain text',
-        'Link address (https://… or /page/)', 'Move up', 'Move down', 'Add row',
+        // rich.js: the text editor of the page editor's sidebar and the entry forms, and its link dialog
+        'Text formatting', 'Bold', 'Italic', 'Link', 'Heading', 'Subheading', 'click again for a paragraph', 'Bulleted list',
+        'Numbered list', 'Clear formatting', 'Add a link', 'Change the link', 'Page on this site', '— a web address instead —',
+        'Web address', 'An address starts with https://, / or mailto:. A page link follows the page if its address changes.',
+        'Add the link', 'Save the link', 'Remove the link', 'Choose a page or type an address.',
+        'This address would not work as a link. Start it with https://, / or mailto:.', 'Fill in this field.',
+        'Move up', 'Move down', 'Add row',
         'Working…', 'Copied', 'Press Ctrl+C', 'Saved to your draft.', 'Saved.', 'Saving failed', 'Saving…',
         'Server error ({status})', 'Uploading…', 'Edit: {title}', 'Creating the link…',
         'Live viewer link, valid for a day', 'Preview link, valid for {days} days', '{text}, copied to the clipboard.', 'Failed',
@@ -42,7 +47,7 @@ final class I18n
         'Search by name', 'Chosen: {name}', '{n} selected',
         // editor.js: the text editing hints, the item toolbar and the "restore unsaved text" box
         'This text is on every page.', 'Editing text. Enter or click outside to save, Esc to cancel.',
-        'Select text, then B or I ({bold}, {italic}). Click outside to save, Esc to cancel.',
+        'Editing in the sidebar. Click outside or Done to save, Esc to cancel.',
         'Duplicate', 'Delete', 'Keep', 'Move left', 'Move right',
         'Delete this item?', 'Delete this item', 'Keep this item', 'Duplicate this item', 'The last item can\'t be deleted',
         'Delete this paragraph?', 'Delete this paragraph', 'Keep this paragraph', 'Duplicate this paragraph', 'The last paragraph can\'t be deleted',

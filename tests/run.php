@@ -154,7 +154,7 @@ test('html sanitiser keeps syntax highlighting classes and nothing else', functi
     contains($out, '<code class="language-sh">', "language class: $out");
     contains($out, '<span class="hl-comment">#</span>');
     contains($out, '<span class="hl-string">a</span>', "token class: $out");
-    contains($out, '<span>b</span>', "unknown class kept: $out");
+    contains($out, '</span>b</code>', "a span whose class goes has nothing left to say and is unwrapped: $out");
     contains($out, '<p>p</p>', "class on p kept: $out");
 });
 

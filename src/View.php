@@ -133,7 +133,31 @@ final class View
     public function html(string $path): string
     {
         $v = $this->field($path, '');
-        return Html::sanitise(is_string($v) ? $v : '');
+        return $this->pageLinks(Html::sanitise(is_string($v) ? $v : ''), $path);
+    }
+
+    /**
+     * Links to pages by id in rich text (href="page:contact") get the page's address in this page's language. A link to a
+     * page that doesn't exist (here) loses its address and becomes a build warning. In the editor the id stays on the
+     * link (data-lou-page), so saving the text keeps the page link instead of an address.
+     */
+    private function pageLinks(string $html, string $path): string
+    {
+        if (!str_contains($html, 'href="page:')) {
+            return $html;
+        }
+        return (string) preg_replace_callback('/ href="(page:[^"]*)"/', function (array $m) use ($path): string {
+            if (!preg_match(Html::PAGE_LINK, html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8'), $p)) {
+                return $m[0];
+            }
+            $lang = $this->page->lang;
+            $edit = $this->mode === self::MODE_EDIT ? ' data-lou-page="' . Html::escape($p[1] . ($p[2] ?? '')) . '"' : '';
+            if ($this->site->page($p[1], $lang) === null) {
+                $this->site->warn("Page '{$this->page->id}' ($lang): the text in '$path' links to page '{$p[1]}', which doesn't exist in this language, so the link was left out");
+                return $edit !== '' ? ' href="#"' . $edit : '';
+            }
+            return ' href="' . Html::escape($this->site->url($p[1], $lang) . ($p[2] ?? '')) . '"' . $edit;
+        }, $html);
     }
 
     /** Unescaped output. Avoid. Flagged in reviews of LLM changes. */
@@ -213,7 +237,7 @@ final class View
     public function markup(string $path): string
     {
         $v = $this->field($path, '');
-        return Html::markup(is_string($v) ? $v : '');
+        return $this->pageLinks(Html::markup(is_string($v) ? $v : ''), $path);
     }
 
     /**

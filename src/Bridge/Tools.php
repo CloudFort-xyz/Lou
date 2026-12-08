@@ -550,8 +550,11 @@ final class Tools
         - Templates may only use $v, plain variables, loops/conditions and simple string/array functions. No I/O, no superglobals,
           no include/eval/new/static calls. write_site_file rejects anything else.
         - Mark every client-editable text with $v->editable(...) so clients can change it in the admin themselves.
-        - Link pages with $v->url('page-id'), never hard-coded paths. Put user-facing text in content or strings files,
-          in every language.
+        - Link pages with $v->url('page-id'), never hard-coded paths; inside rich text and html fields write
+          <a href="page:contact"> (each language gets that page's address when the page is built). Put user-facing text in
+          content or strings files, in every language.
+        - Rich text: wrap text in <p>, use <h2>/<h3>, <ul>/<ol>, <b>/<i> and links. Editors get headings and lists only when
+          $v->editable('body', 'html') is on an element that can hold paragraphs (a <div>, not a <p> or a heading).
         - Keep pages fast and accessible: semantic HTML, alt texts, no external scripts or fonts unless asked.
         - Search engines: one <h1> per page, a description of 50-160 characters, titles under about 60 characters.
           build_preview lists what to improve under "seo".

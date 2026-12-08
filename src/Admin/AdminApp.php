@@ -115,6 +115,7 @@ final class AdminApp
         'POST site-menu'      => 'contributor',
         'GET edit'            => 'contributor',
         'GET meta'            => 'contributor',
+        'GET link-pages'      => 'contributor',
         'POST save'           => 'contributor',
         'POST image'          => 'contributor',
         'POST meta'           => 'contributor',
