@@ -18,6 +18,10 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **One rich text editor everywhere.** The page editor and the entry and page field forms share the same
   editor: the same toolbar, shortcuts, undo, paste clean-up and link dialog. In the page editor, rich text
   opens in an Edit text box in the sidebar with a live preview.
+- **Hide a page or entry, or share it only by link.** Pages and collection entries can be Live, Only with the
+  link (left out of menus, lists, search, feeds and the sitemap, and not indexed) or Hidden. Hide and Show are one click in the admin
+  and go through Review like any other change; a hidden address sends visitors to the page above it.
+  Assistants can do the same (`set_visibility`, and `visibility` in `save_entry`).
 - **Links to pages by id in rich text.** The link dialog can point at a page (`page:<id>`), which is resolved
   to the right address in each language; the build warns when the page is missing.
 
