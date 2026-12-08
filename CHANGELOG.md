@@ -14,13 +14,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   added: only requests that carry the signed-in person's cookie get the bar, and those answers are never
   cached. Behind a CDN or full-page cache such as Cloudflare, add a rule that skips the cache for the `ab`
   cookie; Settings → Admin bar explains how.
-
 - **One rich text editor everywhere.** The page editor and the entry and page field forms share the same
   editor: the same toolbar, shortcuts, undo, paste clean-up and link dialog. In the page editor, rich text
   opens in an Edit text box in the sidebar with a live preview.
 - **Hide a page or entry, or share it only by link.** Pages and collection entries can be Live, Only with the
-  link (left out of menus, lists, search, feeds and the sitemap, and not indexed) or Hidden. Hide and Show are one click in the admin
-  and go through Review like any other change; a hidden address sends visitors to the page above it.
+  link (left out of menus, lists, search, feeds and the sitemap, and not indexed) or Hidden. Hide and Show
+  are one click in the admin and go through Review like any other change; a hidden address sends visitors
+  to the page above it.
   Assistants can do the same (`set_visibility`, and `visibility` in `save_entry`).
 - **Add, duplicate and delete pages.** Pages → Add a page starts a page from one of the design's page types
   (`site/page-types/`) or as a copy of another page, optionally with a menu item. Every page can be
