@@ -2115,4 +2115,9 @@ return [
     'A page with a heading and text, for you to fill in.' => 'Egy oldal címsorral és szöveggel, amit te töltesz ki.',
     'Add a subpage' => 'Új aloldal',
     'Hide it instead' => 'Inkább elrejtem',
+    // menu upgrades
+    'In every language, at the end of the menu or under the page above it. The order is set on the {!menu} page.' => 'Minden nyelven, a menü végén vagy a felette lévő oldal alatt. A sorrendet a {!menu} oldalon lehet beállítani.',
+    'Drag to move' => 'Húzd az áthelyezéshez',
+    'Drag items by their handle, or use the arrow buttons. Hidden and “Only with the link” pages keep their place but don’t show in the menu until they are live.' => 'A menüpontokat a fogantyújuknál fogva húzhatod, vagy használd a nyílgombokat. A rejtett és a „Csak linkkel” oldalak megtartják a helyüket, de amíg nem élők, nem jelennek meg a menüben.',
+    'The not-found page can\'t be in the menu' => 'A „nem található” oldal nem kerülhet a menübe',
 ];

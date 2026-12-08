@@ -102,6 +102,11 @@ final class Tools
                 'id'          => ['type' => 'string'],
                 'redirect_to' => ['type' => 'string', 'description' => 'Optional: a page id, or "gone" for 410. Default: the page above it (or home)'],
             ], ['id']),
+            self::def('get_menu', 'Read-only. The menu of your draft as a tree: each item\'s page id, title, menu label per language and visibility (hidden and unlisted pages keep their place but don\'t show), plus the pages that are not in the menu.', []),
+            self::def('save_menu', 'Replace the menu (the same order and nesting in every language) in your draft, and optionally set menu labels. Items are page ids; an item can have children (up to ' . (ContentStore::MENU_MAX_DEPTH - 1) . ' levels below the top). Pages left out are not deleted.', [
+                'menu'   => ['type' => 'array', 'description' => 'Items first to last, each a page id or {"page": "<id>", "children": [...]}, e.g. ["home", {"page": "services", "children": ["consulting"]}, "contact"]. Keep the "extra" of items from get_menu if they have one.'],
+                'labels' => ['type' => 'object', 'description' => 'Optional {"<lang>": {"<page id>": "Menu label"}}; an empty label uses the page title'],
+            ], ['menu']),
             self::def('reorder_entries', 'Set the manual order of a collection\'s entries in your draft: give every entry id, first to last. Lists sorted by "order" show them that way.', [
                 'collection' => ['type' => 'string'],
                 'ids'        => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Entry ids in the order to show them, e.g. ["packer", "machine-operator"]'],
@@ -286,6 +291,8 @@ final class Tools
             'save_schema'       => (new EntryTools($staging))->saveSchema($args),
             'set_visibility'    => $this->setVisibility($staging, $args),
             'list_page_types'   => $this->pageTypes($staging),
+            'get_menu'          => $this->getMenu($staging),
+            'save_menu'         => $this->saveMenu($staging, $args),
             'create_page'       => $this->pageChange($staging, function (PageMaker $m) use ($args): array {
                 $titles = is_array($args['titles'] ?? null) ? array_map('strval', $args['titles'])
                     : throw new LouException('titles must be an object of language => title, e.g. {"titles": {"en": "Summer offer"}, "type": "blank"}');
@@ -351,7 +358,7 @@ final class Tools
     }
 
     private const READ_ONLY = ['describe_site', 'list_site_files', 'read_site_file', 'get_changes', 'list_site_updates', 'get_site_update',
-        'list_entries', 'get_entry', 'list_page_types'];
+        'list_entries', 'get_entry', 'list_page_types', 'get_menu'];
 
     private static function optional(array $args, string $key): ?string
     {
@@ -524,6 +531,70 @@ final class Tools
         return ['types' => (new PageMaker($app))->types(), 'pages' => $pages];
     }
 
+    /** get_menu: ContentStore::menu() with titles, labels and visibility. */
+    private function getMenu(Workspace $s): array
+    {
+        $app = $s->app();
+        $site = Site::load($app);
+        $default = $app->config['default_language'];
+        $seen = [];
+        $walk = function (array $items) use (&$walk, $site, $default, &$seen): array {
+            $out = [];
+            foreach ($items as $i) {
+                $seen[$i['page']] = true;
+                $page = $site->page($i['page'], $default);
+                $labels = [];
+                foreach ($site->translations($i['page']) as $lang => $p) {
+                    $labels[$lang] = $p->menuLabel;
+                }
+                $out[] = ['page' => $i['page'], 'title' => $page?->title ?? $i['page'], 'labels' => $labels]
+                    + ($page !== null && $page->visibility !== Visibility::LIVE ? ['visibility' => $page->visibility] : [])
+                    + ($i['extra'] !== [] ? ['extra' => $i['extra']] : [])
+                    + ($i['children'] !== [] ? ['children' => $walk($i['children'])] : []);
+            }
+            return $out;
+        };
+        $menu = $walk((new ContentStore($app))->menu());
+        $outside = [];
+        foreach ($site->allPages() as $p) {
+            if ($p->kind === Page::KIND_PAGE && $p->lang === $default && $p->id !== Page::NOT_FOUND && !isset($seen[$p->id])) {
+                $outside[] = ['page' => $p->id, 'title' => $p->title] + ($p->visibility !== Visibility::LIVE ? ['visibility' => $p->visibility] : []);
+            }
+        }
+        return ['menu' => $menu, 'not_in_menu' => $outside];
+    }
+
+    /** save_menu: ContentStore::setMenu() and menu labels in the assistant's draft. */
+    private function saveMenu(Workspace $s, array $args): array
+    {
+        $norm = function (mixed $items) use (&$norm): array {
+            if (!is_array($items)) {
+                throw new LouException('menu must be a list of page ids or {"page": "<id>", "children": [...]}, e.g. {"menu": ["home", {"page": "services", "children": ["consulting"]}]}');
+            }
+            return array_map(fn ($i) => is_string($i) ? ['page' => $i, 'children' => [], 'extra' => []]
+                : ['page' => (string) ($i['page'] ?? ''), 'children' => $norm($i['children'] ?? []), 'extra' => is_array($i['extra'] ?? null) ? $i['extra'] : []],
+                array_values($items));
+        };
+        $menu = $norm($args['menu'] ?? null);
+        $labels = is_array($args['labels'] ?? null) ? $args['labels'] : [];
+        $s->open();
+        try {
+            $c = new ContentStore($s->app());
+            $c->setMenu($menu);
+            foreach ($labels as $lang => $byPage) {
+                foreach (is_array($byPage) ? $byPage : [] as $id => $label) {
+                    $c->setMeta((string) $id, (string) $lang, ['menu_label' => (string) $label], false);
+                }
+            }
+            $s->touch();
+        } finally {
+            if (!$s->hasChanges()) {
+                $s->discard();
+            }
+        }
+        return ['ok' => true, 'next' => 'Call build_preview to check it, then submit_for_review. It changes on the live site once a person publishes it.'];
+    }
+
     /** create_page, duplicate_page, delete_page: a PageMaker change in the assistant's draft. */
     private function pageChange(Workspace $s, \Closure $fn): array
     {
@@ -631,6 +702,7 @@ final class Tools
                                        shared image that editors can replace there.
         - content/strings/<lang>.json: UI strings used by templates ($v->t('key')) and forms
         - menu.json                  : menu structure as page ids, e.g. ["home", {"page": "services", "children": ["consulting"]}].
+                                       Read and change it with get_menu and save_menu (they also set menu labels).
                                        Editors can also change it on the admin's Menu page (order, submenus, which pages are in it).
         - templates/*.php, templates/partials/*.php : plain PHP templates
         - assets/                    : css, js, images, fonts (referenced via $v->asset('css/site.css'))

@@ -179,3 +179,39 @@ test('pages: assistants list page types and create, copy and delete pages in the
     $res = call_tool($mcp, $token, 'delete_page', ['id' => 'home']);
     check(!empty($res['isError']), 'home stays');
 });
+
+test('menu: page settings put a page in the menu or take it out; the menu editor marks pages that are not live', function () {
+    [$admin, , $app] = admin_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $edit = $admin->handle(admin_req('GET', 'edit', [], $html + ['query' => ['page' => 'thank-you', 'lang' => 'hu']]))->body;
+    check(str_contains($edit, 'name="in_menu" value="1">'), 'not ticked: thank-you is not in the menu');
+    $admin->handle(admin_req('POST', 'meta', ['page' => 'thank-you', 'lang' => 'hu', 'title' => 'Köszönjük!', 'in_menu_sent' => '1', 'in_menu' => '1']));
+    $draft = draft_site($app);
+    check(in_array('thank-you', Fs::readJson("$draft/menu.json"), true), 'added: ' . json_encode(Fs::readJson("$draft/menu.json")));
+    $meta = json_decode($admin->handle(admin_req('GET', 'meta', [], ['query' => ['page' => 'thank-you', 'lang' => 'hu']]))->body, true);
+    check($meta['in_menu'] === true && $meta['menuable'] === true, json_encode($meta));
+    $admin->handle(admin_req('POST', 'meta', ['page' => 'services', 'lang' => 'hu', 'in_menu_sent' => '1']));
+    check(!(new PageMaker(new App($app->root, $draft)))->inMenu('services'), 'services taken out');
+    $admin->handle(admin_req('POST', 'meta', ['page' => 'about', 'lang' => 'hu', 'title' => 'Rólunk']));
+    check((new PageMaker(new App($app->root, $draft)))->inMenu('about'), 'a save without the menu box leaves the menu alone');
+
+    $admin->handle(admin_req('POST', 'visibility', ['id' => 'about', 'visibility' => 'hidden', 'back' => 'pages']));
+    $menu = $admin->handle(admin_req('GET', 'site-menu', [], $html))->body;
+    contains($menu, 'class="menu-grip" draggable="true"');
+    check((bool) preg_match('#data-page="about".*?badge-warn#s', $menu), 'hidden badge on about');
+});
+
+test('menu: assistants read the menu with get_menu and replace it with save_menu', function () {
+    [$mcp, $token, $app] = bridge_setup();
+    $res = call_tool($mcp, $token, 'get_menu', []);
+    $data = json_decode($res['content'][0]['text'] ?? '{}', true);
+    check(array_column($data['menu'] ?? [], 'page') === ['home', 'about', 'services', 'contact'], json_encode($res));
+    check(in_array('thank-you', array_column($data['not_in_menu'], 'page'), true), 'pages outside the menu');
+    $res = call_tool($mcp, $token, 'save_menu', ['menu' => ['home', ['page' => 'services', 'children' => ['about']], 'contact'], 'labels' => ['en' => ['contact' => 'Say hello']]]);
+    check(empty($res['isError']), json_encode($res));
+    $dir = (glob($app->varDir . '/drafts/*', GLOB_ONLYDIR) ?: [])[0] . '/site';
+    check(Fs::readJson("$dir/menu.json") === ['home', ['page' => 'services', 'children' => ['about']], 'contact'], json_encode(Fs::readJson("$dir/menu.json")));
+    check(Fs::readJson("$dir/content/pages/contact/en.json")['menu_label'] === 'Say hello', 'label set');
+    $res = call_tool($mcp, $token, 'save_menu', ['menu' => ['home', 'nope']]);
+    check(!empty($res['isError']), 'unknown pages are refused');
+});
