@@ -22,6 +22,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
   link (left out of menus, lists, search, feeds and the sitemap, and not indexed) or Hidden. Hide and Show are one click in the admin
   and go through Review like any other change; a hidden address sends visitors to the page above it.
   Assistants can do the same (`set_visibility`, and `visibility` in `save_entry`).
+- **Add, duplicate and delete pages.** Pages → Add a page starts a page from one of the design's page types
+  (`site/page-types/`) or as a copy of another page, optionally with a menu item. Every page can be
+  duplicated, and deleting one asks where its address should go: the page above, another page, or "gone"
+  (410). New pages and copies start hidden, and a page's address can be changed until it has been live.
+  Assistants can do the same (`list_page_types`, `create_page`, `duplicate_page`, `delete_page`).
 - **Links to pages by id in rich text.** The link dialog can point at a page (`page:<id>`), which is resolved
   to the right address in each language; the build warns when the page is missing.
 
