@@ -7,6 +7,7 @@ namespace Lou\Bridge;
 use Lou\Build\CustomCode;
 use Lou\Build\CustomCss;
 use Lou\LouException;
+use Lou\Support\Html;
 
 /** Which files under site/ the LLM bridge may read and write. */
 final class PathPolicy
@@ -96,7 +97,7 @@ final class PathPolicy
                 $path === 'config.php' && preg_match('/[\'"](output_dir|output_swap|keep_builds)[\'"]/', $content) ? ['config.php: output_dir, output_swap and keep_builds are server settings and can\'t be set here'] : [],
             ),
             'json' => $path === CustomCode::FILE ? CustomCode::check($content) : (json_decode($content) === null && trim($content) !== 'null' ? ["$path: invalid JSON (" . json_last_error_msg() . ')'] : []),
-            'svg'  => preg_match('/<script|\son[a-z]+\s*=|javascript:|<foreignObject|<!ENTITY/i', $content) ? ["$path: SVGs may not contain scripts, event handlers or entities"] : [],
+            'svg'  => Html::svgIsSafe($content) ? [] : ["$path: SVGs may not contain scripts, event handlers or entities"],
             'html' => preg_match('/<\?/', $content) ? ["$path: no PHP in .html files"] : [],
             default => [],
         };

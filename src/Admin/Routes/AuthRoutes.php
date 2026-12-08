@@ -415,6 +415,7 @@ trait AuthRoutes
         }
         // the admin bar ends too: on this browser's site tabs, and (tokens issued before now) on other addresses
         $this->users()->signOutBar($user, $this->time());
+        $response = $this->withoutLegacyBarCookie($response);
         $domain = $this->adminBar()->cookieDomain();
         return $domain !== null && AdminBar::fromRequest($this->req) !== '' ? $response->withCookie(AdminBar::clear($this->req->https, $domain)) : $response;
     }

@@ -53,7 +53,7 @@ final class BarEndpoint
         if (isset($req->query['hide'])) {
             $back = is_string($req->query['back'] ?? null) ? $req->query['back'] : '/';
             $back = preg_match('#^/(?![/\\\\])[^\s\\\\]*$#', $back) ? $back : '/';
-            return new Response(303, '', ['Location' => $back, 'Set-Cookie' => $this->clearing($bar, $https)]);
+            return new Response(303, '', ['Location' => $back, 'Set-Cookie' => $this->clearing($bar, $req, $https)]);
         }
 
         $file = $this->file($req->path);
@@ -66,7 +66,7 @@ final class BarEndpoint
         $user = $token !== '' && $bar->enabled() ? $bar->verify($token) : null;
         if ($user === null) {
             // a stale or forged cookie gets the plain page, and loses the cookie so the next request is static again
-            return new Response(200, $req->method === 'HEAD' ? '' : $html, $headers + ($token !== '' ? ['Set-Cookie' => $this->clearing($bar, $https)] : []));
+            return new Response(200, $req->method === 'HEAD' ? '' : $html, $headers + ($token !== '' ? ['Set-Cookie' => $this->clearing($bar, $req, $https)] : []));
         }
         $users = new Users($this->app->varDir . '/users.json');
         $prefs = $users->prefs($user);
@@ -85,16 +85,16 @@ final class BarEndpoint
         $to = preg_match('/^\d{1,12}\.[a-f0-9]{64}$/', $m) ? $this->app->endpoint('maintenance.php') . '?pass=' . $m : '/';
         $headers = ['Location' => $to];
         if ($bar->enabled() && $bar->verify($token) !== null) {
-            $headers['Set-Cookie'] = AdminBar::cookie($token, (int) strtok($token, '.'), $https);
+            // and a Lou 0.9.0 cookie goes (its parent-domain copy reached every subdomain)
+            $headers['Set-Cookie'] = [AdminBar::cookie($token, (int) strtok($token, '.'), $https), ...$bar->clearLegacy($req, $https)];
         }
         return new Response(303, '', $headers);
     }
 
-    /** Removes the cookie: the plain one for this host, and the one for the parent domain when the admin sets that. */
-    private function clearing(AdminBar $bar, bool $https): string|array
+    /** Removes the cookie (only ever set for this host), and a Lou 0.9.0 one that holds a token of ours. */
+    private function clearing(AdminBar $bar, Request $req, bool $https): array
     {
-        $domain = $bar->cookieDomain();
-        return $domain !== null && $domain !== '' ? [AdminBar::clear($https), AdminBar::clear($https, $domain)] : AdminBar::clear($https);
+        return [AdminBar::clear($https), ...$bar->clearLegacy($req, $https)];
     }
 
     /** The static file of the live site for a URL path, or null when there is none (or it isn't a page). */

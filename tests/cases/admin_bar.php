@@ -62,7 +62,7 @@ function bar_cookies(Response $r): array
 function bar_token(Response $r): string
 {
     foreach (bar_cookies($r) as $c) {
-        if (preg_match('/^ab=([^;]+);/', $c, $m)) {
+        if (preg_match('/^ebt=([^;]+);/', $c, $m)) {
             return $m[1];
         }
     }
@@ -94,7 +94,14 @@ test('admin bar: switching it on rewrites only its region of the live .htaccess,
     check($r->status === 303 && str_contains($r->headers['Location'], 'bar-saved=1'), 'saved');
     check((new AdminBar($app))->enabled(), 'on');
     $ht = bar_htaccess($app);
-    contains($ht, 'RewriteCond %{HTTP_COOKIE} (^|;\s*)ab=[0-9]');
+    contains($ht, 'RewriteCond %{HTTP_COOKIE} (^|;\s*)ebt=' . AdminBar::TOKEN_RE . '(;|$)');
+    // only a cookie of the token's exact shape reaches PHP: a stray "ab=1" or "ebt=1" of another tool never does
+    $cond = '/(^|;\s*)ebt=' . AdminBar::TOKEN_RE . '(;|$)/';
+    $real = '1700000000.1699990000.YmVuY2U.' . str_repeat('a', 64);
+    check(preg_match($cond, "sid=x; ebt=$real") === 1 && preg_match($cond, "ebt=$real; x=1") === 1, 'a token matches');
+    foreach (['ab=1', 'ebt=1', "ab=$real", 'ebt=1.2.x.y', "xebt=$real", "ebt=$real" . 'zz'] as $no) {
+        check(preg_match($cond, $no) === 0, "does not reach PHP: $no");
+    }
     contains($ht, 'RewriteCond %{REQUEST_URI} !^/(_lou|assets)/');
     contains($ht, "RewriteCond %{REQUEST_FILENAME} -f\n    RewriteRule \\.html$ _lou/bar.php [L]");
     contains($ht, "RewriteCond %{REQUEST_FILENAME}/index.html -f\n    RewriteRule (^|/)$ _lou/bar.php [L]");
@@ -125,7 +132,7 @@ test('admin bar: visitors get untouched static pages; signed-in people get the b
     check((new AdminBar($app))->verify($token) === 'bence', 'the token is valid');
 
     $end = new BarEndpoint($app);
-    $page = $end->handle(bar_page('/en/about-us/', "sid=x; ab=$token"));
+    $page = $end->handle(bar_page('/en/about-us/', "sid=x; ebt=$token"));
     check($page->status === 200, 'page served');
     contains($page->body, '<div id="louab"');
     contains($page->body, '_lou/bar.css');
@@ -139,12 +146,12 @@ test('admin bar: visitors get untouched static pages; signed-in people get the b
     // without the cookie (or with a forged one) the same static file
     $plain = $end->handle(bar_page('/en/about-us/'));
     check($plain->body === $static && bar_cookies($plain) === [], 'no cookie: the static file');
-    $forged = $end->handle(bar_page('/en/about-us/', 'ab=1.1.YmVuY2U.' . str_repeat('a', 64)));
+    $forged = $end->handle(bar_page('/en/about-us/', 'ebt=1.1.YmVuY2U.' . str_repeat('a', 64)));
     check($forged->body === $static, 'forged token: the static file');
-    contains(bar_cookies($forged)[0], 'ab=;', 'and the cookie is removed');
+    contains(bar_cookies($forged)[0], 'ebt=;', 'and the cookie is removed');
     // the home page, a page in the default language, and a missing page
-    contains($end->handle(bar_page('/', "ab=$token"))->body, 'page=home&amp;lang=hu');
-    check($end->handle(bar_page('/nincs-ilyen/', "ab=$token"))->status === 404, 'missing page: 404');
+    contains($end->handle(bar_page('/', "ebt=$token"))->body, 'page=home&amp;lang=hu');
+    check($end->handle(bar_page('/nincs-ilyen/', "ebt=$token"))->status === 404, 'missing page: 404');
 });
 
 test('admin bar: tokens die with logout, sign out everywhere, a changed name and old age', function () {
@@ -153,13 +160,17 @@ test('admin bar: tokens die with logout, sign out everywhere, a changed name and
     $bar = new AdminBar($app);
     check($bar->verify($token) === 'bence', 'valid');
     check($bar->verify($token . 'x') === null && $bar->verify('') === null, 'malformed');
-    check((new AdminBar($app, time() + AdminBar::TTL + 5))->verify($token) === null, 'expired after 12 hours');
+    check((int) explode('.', $token)[0] <= time() + 7200, 'it lives as long as the admin session would without more activity: 2 hours');
+    check((new AdminBar($app, time() + 7205))->verify($token) === null, 'so it is worthless after the idle sign-out');
+    $late = new AdminApp($app, $db, new Lou\Admin\ArraySession(['user' => 'bence', 'role' => 'admin', 'sv' => (new Users($app->varDir . '/users.json'))->sessionVersion('bence'),
+        'started' => time() - 43200 + 600, 'seen' => time(), 'csrf' => 'tok']));
+    check((int) explode('.', bar_token($late->handle(bar_get('dashboard'))))[0] <= time() + 600, 'and never after the session\'s 12 hours');
     $parts = explode('.', $token);
     check($bar->verify(implode('.', [$parts[0], $parts[1], rtrim(base64_encode('kliens'), '='), $parts[3]])) === null, 'another user name breaks the signature');
 
-    $out = bar_admin($app, $db)->handle(bar_post('logout', [], 'www.acme.test', "ab=$token"));
+    $out = bar_admin($app, $db)->handle(bar_post('logout', [], 'www.acme.test', "ebt=$token"));
     check($out->status === 303, 'logged out');
-    contains(bar_cookies($out)[0] ?? '', 'ab=;', 'logout removes the cookie');
+    contains(bar_cookies($out)[0] ?? '', 'ebt=;', 'logout removes the cookie');
     check($bar->verify($token) === null, 'logging out ends tokens issued before it');
 
     sleep(1);
@@ -175,9 +186,9 @@ test('admin bar: hidden on the Profile, the admin removes the cookie and bar.php
     contains(bar_admin($app, $db)->handle(bar_get('profile'))->body, 'name="admin_bar"', 'the Profile has the choice while the bar is on');
     bar_admin($app, $db)->handle(bar_post('profile', ['admin_bar_field' => '1']));
     check((new Users($app->varDir . '/users.json'))->prefs('bence')->adminBar === 'off', 'unticked: hidden');
-    $r = bar_admin($app, $db)->handle(bar_get('dashboard', 'www.acme.test', "ab=$token"));
-    contains(bar_cookies($r)[0] ?? '', 'ab=;', 'the admin removes the cookie');
-    check(!str_contains((new BarEndpoint($app))->handle(bar_page('/en/', "ab=$token"))->body, 'louab'), 'no bar for this user');
+    $r = bar_admin($app, $db)->handle(bar_get('dashboard', 'www.acme.test', "ebt=$token"));
+    contains(bar_cookies($r)[0] ?? '', 'ebt=;', 'the admin removes the cookie');
+    check(!str_contains((new BarEndpoint($app))->handle(bar_page('/en/', "ebt=$token"))->body, 'louab'), 'no bar for this user');
     // saving the Profile without the checkbox (the bar off for the site) keeps the choice
     bar_admin($app, $db)->handle(bar_post('admin-bar', ['admin_bar' => 'off']));
     check(!str_contains(bar_admin($app, $db)->handle(bar_get('profile'))->body, 'name="admin_bar"'), 'no choice while the bar is off for the site');
@@ -186,15 +197,39 @@ test('admin bar: hidden on the Profile, the admin removes the cookie and bar.php
     check(Prefs::fromArray(['admin_bar' => 'yes'])->adminBar === '' && Prefs::fromArray(['admin_bar' => 'off'])->toArray() === ['admin_bar' => 'off'], 'stored only when hidden');
 });
 
-test('admin bar: a subdomain admin address sets the cookie for the parent domain; an unrelated one hands it over via bar.php', function () {
-    [$app] = bar_setup(['admin_bar' => true, 'admin_host' => 'admin.acme.test']);
-    check((new AdminBar($app))->cookieDomain() === 'acme.test', 'www.acme.test + admin.acme.test → acme.test');
-    contains(AdminBar::cookie('1.2.x.y', time() + 60, true, 'acme.test'), '; Domain=acme.test;');
+test('admin bar: any separate admin address hands the cookie over via bar.php, never for a whole domain; old parent-domain cookies go', function () {
+    [$app, $db] = bar_setup(['admin_bar' => true, 'admin_host' => 'admin.acme.test']);
+    $bar = new AdminBar($app);
+    check($bar->cookieDomain() === null, 'a subdomain admin address hands it over too');
+    check($bar->legacyDomain() === 'acme.test', 'www.acme.test + admin.acme.test: the domain Lou 0.9.0 used');
+    $admin = bar_admin($app, $db);
+    $admin->useAccess(new Lou\Admin\AdminAccess($app));
+    $r = $admin->handle(bar_get('dashboard', 'admin.acme.test'));
+    check($r->status === 200 && bar_cookies($r) === [], 'no cookie from the admin, so other subdomains never receive one');
+    check((bool) preg_match('#href="https://www\.acme\.test/_lou/bar\.php\?pass=([^"&]+)"#', $r->body, $m), 'the site link goes through bar.php');
+    $token = rawurldecode(html_entity_decode($m[1]));
+    $hop = (new BarEndpoint($app))->handle(bar_page('/_lou/bar.php', '', ['pass' => $token]));
+    $cookies = bar_cookies($hop);
+    contains($cookies[0], "ebt=$token;", 'set on the site address');
+    check(!str_contains($cookies[0], 'Domain='), 'for this host only');
+    check(count($cookies) === 1, 'nothing else without an old cookie');
+    // a Lou 0.9.0 cookie ("ab", for the parent domain) is removed wherever it shows up, but only when it holds our token
+    $hop = (new BarEndpoint($app))->handle(bar_page('/_lou/bar.php', "ab=$token", ['pass' => $token]));
+    $cookies = bar_cookies($hop);
+    check(count($cookies) === 3 && str_starts_with($cookies[1], 'ab=;') && str_contains($cookies[2], 'ab=;') && str_contains($cookies[2], 'Domain=acme.test'), 'the hand-over removes it');
+    $r = $admin->handle(bar_get('dashboard', 'admin.acme.test', "ab=$token"));
+    check(count(bar_cookies($r)) === 2 && str_contains(bar_cookies($r)[1], 'Domain=acme.test'), 'the admin removes an old parent-domain cookie it is sent');
+    check(bar_cookies($admin->handle(bar_get('dashboard', 'admin.acme.test', 'ab=1')))  === [], 'an A/B tool\'s "ab" cookie stays');
+    $stale = (new BarEndpoint($app))->handle(bar_page('/en/', "ebt=1.2.YmVuY2U." . str_repeat('0', 64) . "; ab=$token"));
+    check(count(bar_cookies($stale)) === 3, 'an invalid cookie goes, and an old one with it');
+    $out = $admin->handle(bar_post('logout', [], 'admin.acme.test', "ab=$token"));
+    check(str_contains(implode("\n", bar_cookies($out)), 'Domain=acme.test'), 'logging out removes it too');
+
     Fs::writeJson($app->varDir . '/settings.json', ['base_url' => 'https://acme.test', 'admin_bar' => true, 'admin_host' => 'cms.acme.test']);
-    check((new AdminBar(new App($app->root)))->cookieDomain() === 'acme.test', 'a subdomain of the site address itself');
+    check((new AdminBar(new App($app->root)))->legacyDomain() === 'acme.test', 'a subdomain of the site address itself');
     Fs::writeJson($app->varDir . '/settings.json', ['base_url' => 'https://www.acme.test', 'admin_bar' => true, 'admin_host' => 'admin.example.org']);
     $app = new App($app->root);
-    check((new AdminBar($app))->cookieDomain() === null, 'unrelated domain');
+    check((new AdminBar($app))->cookieDomain() === null && (new AdminBar($app))->legacyDomain() === null, 'unrelated domain');
     Fs::writeJson($app->varDir . '/settings.json', ['base_url' => 'https://www.acme.test', 'admin_bar' => true]);
     check((new AdminBar(new App($app->root)))->cookieDomain() === '', 'no admin address: this host');
 });
@@ -210,7 +245,7 @@ test('admin bar: with an unrelated admin domain the site link goes through bar.p
     $end = new BarEndpoint($app);
     $hop = $end->handle(bar_page('/_lou/bar.php', '', ['pass' => $token]));
     check($hop->status === 303 && $hop->headers['Location'] === '/', 'goes home');
-    contains(bar_cookies($hop)[0], "ab=$token;", 'sets the cookie on the site address');
+    contains(bar_cookies($hop)[0], "ebt=$token;", 'sets the cookie on the site address');
     check(!str_contains(bar_cookies($hop)[0], 'Domain='), 'for this host');
     $bad = $end->handle(bar_page('/_lou/bar.php', '', ['pass' => 'nope']));
     check($bad->status === 303 && bar_cookies($bad) === [], 'a bad pass sets nothing');
@@ -230,9 +265,9 @@ test('admin bar: bar.php serves only pages of the live site, and Hide removes th
         check($end->file($bad) === null, "refused: $bad");
     }
     check($end->pageAt('/en/about-us/index.html') === ['id' => 'about', 'lang' => 'en'], 'index.html maps to its page');
-    $hide = $end->handle(bar_page('/_lou/bar.php', 'ab=1', ['hide' => '1', 'back' => '/en/about-us/']));
+    $hide = $end->handle(bar_page('/_lou/bar.php', 'ebt=1', ['hide' => '1', 'back' => '/en/about-us/']));
     check($hide->status === 303 && $hide->headers['Location'] === '/en/about-us/', 'back to the page');
-    contains(bar_cookies($hide)[0], 'ab=;');
+    contains(bar_cookies($hide)[0], 'ebt=;');
     foreach (['//evil.example/', 'https://evil.example/', '/\\evil.example', "/x\r\nSet-Cookie: a=b"] as $back) {
         check($end->handle(bar_page('/_lou/bar.php', '', ['hide' => '1', 'back' => $back]))->headers['Location'] === '/', "no open redirect: $back");
     }
@@ -243,16 +278,16 @@ test('admin bar: shows contributors no MCP badge, shows maintenance and MCP to a
     $end = new BarEndpoint($app);
     $kliens = bar_token(bar_admin($app, $db, 'kliens', 'contributor')->handle(bar_get('dashboard')));
     (new Lou\Bridge\McpSwitch($app, $db))->enable(0, 'bence');
-    $body = $end->handle(bar_page('/en/', "ab=$kliens"))->body;
+    $body = $end->handle(bar_page('/en/', "ebt=$kliens"))->body;
     contains($body, 'kliens');
     check(!str_contains($body, 'MCP on'), 'contributors don\'t see the MCP state');
     $bence = bar_token(bar_admin($app, $db)->handle(bar_get('dashboard')));
     (new Maintenance($app))->turnOn('bence', null);
-    $body = $end->handle(bar_page('/en/', "ab=$bence"))->body;
+    $body = $end->handle(bar_page('/en/', "ebt=$bence"))->body;
     contains($body, 'MCP on');
     contains($body, 'Maintenance on');
     contains($body, '?r=maintenance');
-    $hu = $end->handle(new Request('GET', [], [], ['host' => 'www.acme.test', 'accept-language' => 'hu', 'cookie' => "ab=$bence"], '', 0, [], '', true, '/'))->body;
+    $hu = $end->handle(new Request('GET', [], [], ['host' => 'www.acme.test', 'accept-language' => 'hu', 'cookie' => "ebt=$bence"], '', 0, [], '', true, '/'))->body;
     contains($hu, 'Lap szerkesztése', 'in the admin language');
     check(str_contains(AdminBar::inject('<p>no head or body</p>', '<div id="louab"></div>', '/x.css'), '<div id="louab"></div>'), 'works on a page without <head> and <body>');
     $two = (new Response(200))->withCookie('a=1')->withCookie('b=2');
@@ -262,9 +297,9 @@ test('admin bar: shows contributors no MCP badge, shows maintenance and MCP to a
 test('admin bar: nginx and Caddy snippets send cookie-carrying page requests to bar.php', function () {
     [$app] = bar_setup();
     $bar = new AdminBar($app);
-    contains($bar->nginx(), 'if ($cookie_ab ~ "^[0-9]") { set $adminbar "1"; }');
+    contains($bar->nginx(), 'if ($cookie_ebt ~ "^' . AdminBar::TOKEN_RE . '$") { set $adminbar "1"; }');
     contains($bar->nginx(), 'rewrite ^ /_lou/bar.php last;');
-    contains($bar->caddy(), 'header_regexp Cookie (^|;\s*)ab=[0-9]');
+    contains($bar->caddy(), 'header_regexp Cookie (^|;\s*)ebt=' . AdminBar::TOKEN_RE . '(;|$)');
     contains($bar->caddy(), 'rewrite @adminbar /_lou/bar.php');
     contains($bar->caddy(), 'not path /_lou/* /assets/*');
 });
