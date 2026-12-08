@@ -57,7 +57,7 @@ test('presence: the editor, entry lists and Pages show who else is on a page or 
     $kliens = presence_admin($app, $db, 'kliens', $t + 5);
     $page = $kliens->handle(admin_req('GET', 'edit', [], $html + ['query' => ['page' => 'about', 'lang' => 'en']]))->body;
     contains($page, 'bence is editing the HU version of this page now.');
-    contains($page, 'whoever submits second chooses');
+    contains($page, 'If you both change the same text, whoever submits second chooses');
     save_title($kliens, 'Client title', 'about', 'en');
 
     // bence's ping answers with the client's presence and changes

@@ -9,6 +9,7 @@ use Lou\Bridge\PathPolicy;
 use Lou\LouException;
 use Lou\Support\Diff;
 use Lou\Support\Fs;
+use Lou\Support\JsonMerge;
 
 /**
  * A working copy of site/ with a snapshot ("base") of what it was copied from ("upstream").
@@ -17,7 +18,9 @@ use Lou\Support\Fs;
  *
  * A draft's upstream is staging when staging is open, otherwise site/. Staging's upstream is site/.
  * Applying copies only the files changed in the workspace (base → copy), so other people's work
- * upstream is kept; a file changed on both sides is a conflict. redirects.json is merged by 'from'.
+ * upstream is kept. A JSON file changed on both sides is merged key by key (Support\JsonMerge) when a draft rebases, so
+ * only a value both sides changed differently is a conflict; other files changed on both sides are conflicts as a whole.
+ * redirects.json is merged by 'from'.
  */
 final class Workspace
 {
@@ -258,7 +261,8 @@ final class Workspace
 
     /**
      * Bring in upstream changes for every file this workspace did not change (so a draft sees what
-     * others submitted or published). Files changed on both sides are left alone: they are conflicts.
+     * others submitted or published). A draft's JSON files changed on both sides are merged key by key when
+     * the two sides changed different keys; what's left (the same value changed on both sides, other files) are conflicts.
      */
     public function rebase(): void
     {
@@ -272,10 +276,120 @@ final class Workspace
             if (!isset($mine[$path])) {
                 $this->sync($path);
                 $synced = true;
+            } elseif ($this->mergeable($path) && $this->merge($path) === []) {
+                $synced = true;
             }
         }
         if ($synced && !$this->hasChanges() && $this->kind === 'draft') {
             $this->discard(); // nothing of our own left: fall back to viewing upstream
+        }
+    }
+
+    /**
+     * The conflicts in detail: per file, the values both sides changed (JsonMerge conflicts: path, base, theirs, mine),
+     * or null when the file conflicts as a whole (not JSON, or added or deleted on a side).
+     * @return list<array{path: string, fields: ?list<array{path: string, base: mixed, theirs: mixed, mine: mixed}>}>
+     */
+    public function conflictDetails(): array
+    {
+        $out = [];
+        foreach ($this->conflicts() as $path) {
+            $fields = null;
+            if ($this->mergeable($path)) {
+                $r = JsonMerge::merge(...$this->sides($path));
+                $fields = $r['conflicts'] !== [] && $r['conflicts'][0]['path'] !== '' ? $r['conflicts'] : null;
+            }
+            $out[] = ['path' => $path, 'fields' => $fields];
+        }
+        return $out;
+    }
+
+    /**
+     * Settle conflicts. $choices: file => JsonMerge::MINE | THEIRS for the whole file, or file => [value path => MINE | THEIRS]
+     * for single values of a JSON file (the rest of both sides' changes are kept). Files not named stay conflicts.
+     * @return list<string> files still in conflict
+     */
+    public function resolve(array $choices): array
+    {
+        if (!$this->exists()) {
+            return [];
+        }
+        foreach ($this->conflicts() as $path) {
+            $choice = $choices[$path] ?? null;
+            if (is_array($choice) && $this->mergeable($path)) {
+                $this->merge($path, array_filter($choice, static fn ($side) => in_array($side, [JsonMerge::MINE, JsonMerge::THEIRS], true)));
+            } elseif ($choice === JsonMerge::THEIRS) {
+                $this->sync($path);
+            } elseif ($choice === JsonMerge::MINE) {
+                $this->takeUpstreamAsBase($path); // my version stands on top of theirs
+            }
+        }
+        $left = $this->conflicts();
+        $this->touch();
+        if ($this->kind === 'draft' && !$this->hasChanges()) {
+            $this->discard();
+        }
+        return $left;
+    }
+
+    /** Settle every conflict with my version: single values of JSON files where possible, so their other changes stay. */
+    public function resolveAllMine(): void
+    {
+        $choices = [];
+        foreach ($this->conflictDetails() as $c) {
+            $choices[$c['path']] = $c['fields'] === null ? JsonMerge::MINE
+                : array_fill_keys(array_column($c['fields'], 'path'), JsonMerge::MINE);
+        }
+        if ($choices !== []) {
+            $this->resolve($choices);
+        }
+    }
+
+    /** A draft's JSON file (not redirects.json, which has its own merge) that exists in base, upstream and the draft. */
+    private function mergeable(string $path): bool
+    {
+        return $this->kind === 'draft' && str_ends_with($path, '.json') && $path !== 'redirects.json'
+            && is_file($this->baseDir() . "/$path") && is_file($this->upstreamDir() . "/$path") && is_file($this->siteDir() . "/$path");
+    }
+
+    /** @return array{0: string, 1: string, 2: string} base, theirs (upstream) and mine */
+    private function sides(string $path): array
+    {
+        return [(string) file_get_contents($this->baseDir() . "/$path"), (string) file_get_contents($this->upstreamDir() . "/$path"),
+            (string) file_get_contents($this->siteDir() . "/$path")];
+    }
+
+    /**
+     * Merge upstream's changes to one JSON file into mine. When nothing is left in conflict, my file becomes the merge and
+     * the base becomes upstream's version, so only my own changes remain mine.
+     * @return list<array> the conflicts left (nothing is written then)
+     */
+    private function merge(string $path, array $choices = []): array
+    {
+        $r = JsonMerge::merge(...$this->sides($path), choices: $choices);
+        if ($r['json'] === null) {
+            return $r['conflicts'];
+        }
+        $up = $this->upstreamDir() . "/$path";
+        if ($r['json'] === (string) file_get_contents($up)) {
+            $this->sync($path); // the merge is exactly theirs: nothing of mine left in this file
+        } else {
+            Fs::write($this->siteDir() . "/$path", $r['json']);
+            Fs::copyFile($up, $this->baseDir() . "/$path", true);
+        }
+        return [];
+    }
+
+    /** Make upstream's version of a file the base, so my version counts as my change on top of it. */
+    private function takeUpstreamAsBase(string $path): void
+    {
+        $src = $this->upstreamDir() . "/$path";
+        $base = $this->baseDir() . "/$path";
+        if (is_file($src)) {
+            Fs::copyFile($src, $base, true);
+        } elseif (is_file($base)) {
+            unlink($base);
+            self::pruneDirs(dirname($base), $this->baseDir());
         }
     }
 
@@ -316,6 +430,9 @@ final class Workspace
         $problems = $this->validate();
         if ($problems) {
             throw new LouException('The changes cannot be applied:', $problems);
+        }
+        if ($force && $this->kind === 'draft') {
+            $this->resolveAllMine(); // "replace with mine" replaces only what both changed, not their other changes
         }
         $conflicts = $this->conflicts();
         if ($conflicts && !$force) {

@@ -19,6 +19,7 @@ use Lou\LouException;
 use Lou\Setup\DesignImport;
 use Lou\Support\Fs;
 use Lou\Support\Git;
+use Lou\Support\JsonMerge;
 
 /**
  * Drafts, Review, publishing, share links, History and undoing a publish (SPEC 8.1).
@@ -36,13 +37,39 @@ trait ReviewRoutes
         if (!$d->hasChanges()) {
             throw new LouException($this->tr('Your draft has no changes to submit.'));
         }
+        // the conflict screen's answers: one side for everything, or a side per value / file
+        $all = $this->req->input('all');
+        $choice = $this->req->post['choice'] ?? null;
+        if (in_array($all, [JsonMerge::MINE, JsonMerge::THEIRS], true) || is_array($choice)) {
+            $d->resolve(is_array($choice) ? $choice : $this->allChoices($d, $all));
+            $this->rebuildDraftPreviews();
+            if (!$d->exists()) {
+                return $this->done('review', $this->tr('Nothing of yours was left to submit: their version is kept.'));
+            }
+        }
         $conflicts = $d->conflicts();
         if ($conflicts && $this->req->input('force') !== '1') {
-            return $this->page($this->tr('Conflict'), 'conflict', ['conflicts' => $conflicts, 'summary' => $this->req->input('summary')], 409);
+            $details = $d->conflictDetails();
+            foreach ($details as &$c) {
+                $file = $d->siteDir() . '/' . $c['path'];
+                $c['label'] = ChangeList::label($c['path'], is_file($file) ? (string) file_get_contents($file) : null, $this->i18n()->plain(...));
+            }
+            unset($c);
+            return $this->page($this->tr('Conflict'), 'conflict', ['conflicts' => $details, 'summary' => $this->req->input('summary')], 409);
         }
         $files = $this->submitDraft($d, $this->req->input('summary'), $this->req->input('force') === '1', $ready);
         return $this->done('review', $this->tr('Submitted {n} change to staging.|Submitted {n} changes to staging.', ['n' => count($files)])
             . ($ready ? ' ' . $this->tr('The preview is ready.') : ''));
+    }
+
+    /** @return array<string, string|array<string, string>> every conflict of the draft settled with $side (JsonMerge::resolve() choices) */
+    private function allChoices(Workspace $d, string $side): array
+    {
+        $out = [];
+        foreach ($d->conflictDetails() as $c) {
+            $out[$c['path']] = $c['fields'] === null ? $side : array_fill_keys(array_column($c['fields'], 'path'), $side);
+        }
+        return $out;
     }
 
     /** Throw away (some of) my draft: the given files, or all of it. */
