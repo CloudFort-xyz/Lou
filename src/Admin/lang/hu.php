@@ -2060,6 +2060,7 @@ return [
     '{name} is editing the {lang} version of this page now.' => '{name} most szerkeszti ennek az oldalnak a(z) {lang} változatát.',
     '{name} is editing this page now.' => '{name} most szerkeszti ezt az oldalt.',
     '{name} has changes on this page that aren’t submitted yet.' => '{name} módosította ezt az oldalt, de még nem küldte be.',
+    'Someone else is working on this page' => 'Valaki más is dolgozik ezen az oldalon',
     'Also on it: {names}' => 'Rajta dolgozik még: {names}',
     'You can still edit: your changes stay in your own draft. If you both change this page, whoever submits second chooses which version to keep.' => 'Nyugodtan szerkesztheted: a módosításaid a saját piszkozatodban maradnak. Ha mindketten módosítjátok az oldalt, aki másodikként küldi be, az választja ki, melyik változat maradjon.',
     'Reload the page' => 'Töltsd újra az oldalt',

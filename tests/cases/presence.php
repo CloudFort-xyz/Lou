@@ -49,7 +49,7 @@ test('presence: the editor, entry lists and Pages show who else is on a page or 
     $bence = presence_admin($app, $db, 'bence', $t);
     $mine = $bence->handle(admin_req('GET', 'edit', [], $html + ['query' => ['page' => 'about', 'lang' => 'hu']]))->body;
     contains($mine, 'data-presence');
-    check(str_contains($mine, 'class="notice notice-info presence" data-presence') && str_contains($mine, ' hidden>'), 'nobody else: the notice is there but hidden');
+    check(str_contains($mine, 'class="presence" data-presence') && str_contains($mine, ' hidden>'), 'nobody else: the notice is there but hidden');
     preg_match('/data-tab="([a-f0-9]{16})"/', $mine, $tab);
     check(isset($tab[1]), 'the editor gets a tab id');
 

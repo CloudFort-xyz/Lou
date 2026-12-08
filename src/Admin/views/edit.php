@@ -11,6 +11,7 @@
         <?php endif ?>
       <?php endforeach ?>
     </div>
+    <?php require __DIR__ . '/_presence.php' ?>
     <div class="draft-bar">
       <div class="row undo-row">
         <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>" aria-label="<?= $t('Undo') ?>" title="<?= $t('Undo') ?>">↶</button>
@@ -19,7 +20,6 @@
       </div>
       <p id="status" class="muted" role="status" aria-live="polite"><?= $drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.') ?></p>
     </div>
-    <?php require __DIR__ . '/_presence.php' ?>
     <?php if (!in_array($page->baseId(), ['home', 'not-found'], true) && $page->kind !== 'term'):
         $vis = $page->visibility; $own = Lou\Content\Visibility::of($page->data); $vid = $page->baseId(); ?>
     <details class="fold fold-panel" id="visibility-box"<?= $vis !== 'live' ? ' open' : '' ?>><summary><h2><?= $t('On the site') ?></h2>
