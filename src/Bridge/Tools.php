@@ -20,6 +20,7 @@ use Lou\Content\Workspace;
 use Lou\Db\Database;
 use Lou\LouException;
 use Lou\Support\Fs;
+use Lou\Support\JsonMerge;
 
 /**
  * The operations an assistant can perform, shared by the MCP endpoint and the REST fallback.
@@ -49,7 +50,11 @@ final class Tools
             self::def('upload_site_image', 'Add an image to your draft (it is re-encoded to WebP and resized). Returns the src to use in content JSON.', ['filename' => ['type' => 'string'], 'data_base64' => ['type' => 'string', 'description' => 'JPEG, PNG, GIF or WebP, base64-encoded']], ['filename', 'data_base64']),
             self::def('build_preview', 'Build your draft into a private preview. Returns the preview URL, build warnings, search engine suggestions (seo), and the URLs that will redirect once published. Fix any errors it reports.', []),
             self::def('get_changes', 'Show the changes in your draft: changed files with diffs, validation problems and conflicts with staging.', []),
-            self::def('submit_for_review', 'Move the changes in your draft to staging, where a person reviews and publishes them. Include a short summary for the reviewer.', ['summary' => ['type' => 'string']], ['summary']),
+            self::def('submit_for_review', 'Move the changes in your draft to staging, where a person reviews and publishes them. Include a short summary for the reviewer. '
+                . 'If someone else changed the same values meanwhile, it lists them (theirs and yours) and submits nothing: ask the user which to keep, then call it again with keep.', [
+                'summary' => ['type' => 'string'],
+                'keep'    => ['type' => 'string', 'enum' => ['mine', 'theirs'], 'description' => 'Only after a conflict, as the user decided: keep your version or theirs of every value you both changed. Everything else of both sides is kept.'],
+            ], ['summary']),
             self::def('discard_changes', 'Throw away your whole draft.', []),
             self::def('list_site_updates', 'Read-only. The site\'s publish history, newest first: when each update went live, who submitted it (person or assistant) with their summary, who published it, and which files changed. Also lists other live-site events (rollbacks, rebuilds, Lou updates) and what is waiting for review.', [
                 'limit' => ['type' => 'integer', 'description' => 'How many updates to return (1-' . SiteUpdates::MAX_LIMIT . ', default 20)'],
@@ -272,7 +277,7 @@ final class Tools
             'upload_site_file'       => $this->uploadFile($staging, $str('filename'), $str('data_base64')),
             'build_preview'     => $this->preview($staging),
             'get_changes'       => $this->changes($staging),
-            'submit_for_review' => $this->submit($staging, $str('summary')),
+            'submit_for_review' => $this->submit($staging, $str('summary'), self::optional($args, 'keep')),
             'discard_changes'   => $this->discard($staging),
             'list_site_updates' => (new SiteUpdates($this->app, $this->db))->list(SiteUpdates::limit($args['limit'] ?? null),
                 SiteUpdates::since(is_string($args['since'] ?? null) ? $args['since'] : null), self::optional($args, 'path')),
@@ -311,8 +316,8 @@ final class Tools
             default => null,
         };
         if ($page !== null && ($others = $this->othersOn($page)) !== []) {
-            $note = 'Heads-up: ' . implode(' ', $others) . ' Nothing is locked and you can go on. If you both change the same file, '
-                . 'whoever submits second has to redo or overwrite theirs, so tell the user.';
+            $note = 'Heads-up: ' . implode(' ', $others) . ' Nothing is locked and you can go on: changes to different values are combined. '
+                . 'If you both change the same value, whoever submits second has to choose which to keep, so tell the user.';
             $result = is_array($result) ? $result + ['others_working_here' => $note] : $result . "\n" . $note;
         }
         if (!in_array($name, self::READ_ONLY, true)) {
@@ -352,6 +357,13 @@ final class Tools
 
     private const READ_ONLY = ['describe_site', 'list_site_files', 'read_site_file', 'get_changes', 'list_site_updates', 'get_site_update',
         'list_entries', 'get_entry', 'list_page_types'];
+
+    /** A value for a conflict message: JSON, cut to 200 characters. */
+    private static function short(mixed $v): string
+    {
+        $s = $v === null ? '(removed)' : (string) json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        return mb_strlen($s) > 200 ? mb_substr($s, 0, 199) . '…' : $s;
+    }
 
     private static function optional(array $args, string $key): ?string
     {
@@ -451,7 +463,7 @@ final class Tools
             'problems' => $s->validate(), 'conflicts' => $s->conflicts()];
     }
 
-    private function submit(Workspace $s, string $summary): array
+    private function submit(Workspace $s, string $summary, ?string $keep = null): array
     {
         if (!$s->hasChanges()) {
             throw new LouException('There are no changes to submit');
@@ -467,10 +479,31 @@ final class Tools
                 throw new LouException('Your draft only changed files assistants may not change (' . implode(', ', $blocked) . '). Those changes were undone; there is nothing to submit.');
             }
         }
-        $conflicts = $s->conflicts();
+        if (in_array($keep, [JsonMerge::MINE, JsonMerge::THEIRS], true)) {
+            $choices = [];
+            foreach ($s->conflictDetails() as $c) {
+                $choices[$c['path']] = $c['fields'] === null ? $keep : array_fill_keys(array_column($c['fields'], 'path'), $keep);
+            }
+            $s->resolve($choices);
+            if (!$s->exists()) {
+                return ['ok' => true, 'submitted' => [], 'note' => 'Nothing of yours was left after keeping their version, so nothing was submitted.'];
+            }
+        }
+        $conflicts = $s->conflictDetails();
         if ($conflicts) {
-            throw new LouException('Someone else changed these files on staging since you started. Read them again (read_site_file), '
-                . 'redo your change on top of their version with write_site_file, then submit again:', $conflicts);
+            $lines = [];
+            foreach ($conflicts as $c) {
+                if ($c['fields'] === null) {
+                    $lines[] = $c['path'] . ' (the whole file)';
+                    continue;
+                }
+                foreach ($c['fields'] as $f) {
+                    $lines[] = $c['path'] . ' ' . $f['path'] . ': theirs ' . self::short($f['theirs']) . ', yours ' . self::short($f['mine']);
+                }
+            }
+            throw new LouException('Someone else submitted a different version of the same values since you started (their other changes '
+                . 'are already combined with yours). Nothing was submitted. Show these to the user, ask which to keep, then call '
+                . 'submit_for_review again with keep "mine" or "theirs":', $lines);
         }
         $files = $s->apply();
         $previews = new Previews($this->app);
@@ -601,7 +634,7 @@ final class Tools
 
         Everything you change goes to your own draft (a private copy of the site). Others' drafts are separate.
         others_working_on (describe_site) lists pages that people or other assistants have open or have unsubmitted changes to.
-        Nothing is locked, but tell the user before changing those pages: if you both change the same file, whoever submits second has to resolve it.
+        Nothing is locked, but tell the user before changing those pages: if you both change the same value, whoever submits second has to choose which to keep.
         Workflow: describe_site → read_site_file → write_site_file (repeat) → build_preview (fix problems) → share the preview URL
         with the user → submit_for_review with a short summary. That puts your changes on staging, where a person
         reviews everything and publishes it. Nothing goes live before that.

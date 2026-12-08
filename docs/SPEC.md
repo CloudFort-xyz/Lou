@@ -1515,10 +1515,20 @@ your draft ──submit──▶ staging (shared) ──publish──▶ site/ �
   (`var/cache/file-hashes.json`, keyed by inode, size and modification time).
 - **Submit** copies only the files the draft changed into staging
   (`var/staging/`, opened from `site/` on first use) and records who
-  submitted what, with an optional summary. If someone else submitted a
-  change to the same file meanwhile, that's a **conflict**: the person can
-  take their version (revert those files in the draft) or submit theirs
-  anyway. Assistants get an error telling them to re-read and redo.
+  submitted what, with an optional summary.
+- **Merging field by field** (`Support\JsonMerge`, decided 2026-12-08). When a draft rebases and a
+  JSON file changed both in the draft and upstream, the two are merged key by key against the base:
+  objects per key, lists of the same length on all three sides per item, anything else (a list that
+  grew or was reordered, a changed type) as a whole. If nothing clashes, the draft takes the merge and
+  its base takes upstream's version, so two people changing different texts of one page, or of one
+  strings file, never see a conflict. Only a value both changed differently is a **conflict**; other
+  files (templates, CSS, images, a file added or deleted on one side) conflict as a whole. The conflict
+  screen lists each value with "Theirs" and "Yours" (plain text, labelled like Review), one choice per
+  value, plus "Keep all of theirs" and "Use all of mine"; either way the rest of both sides' changes
+  stays (`Workspace::resolve()`). The old "overwrite" (`force`) now also only replaces the values that
+  clash. Assistants get the clashing values (theirs and yours) in the `submit_for_review` error and
+  call it again with `keep: "mine"|"theirs"` after asking the user. Staging against live (a restore
+  meanwhile) still compares whole files.
 - **Who else is on a page** (`Content\Presence`, decided 2026-12-08): a heads-up, never a lock, because
   drafts already keep people apart and clashes are settled at submit. The editor, the entry form and the
   page fields form show "Anna is editing this page now" and "Anna has changes on this page that aren't
