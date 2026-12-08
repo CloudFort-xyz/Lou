@@ -252,6 +252,25 @@ final class ChangeList
         return $out;
     }
 
+    /**
+     * A value path of a JSON file in plain words, as Review names changed fields: "fields.hero.title" of a page → "Hero › title".
+     * Used by the conflict screen (Support\JsonMerge paths).
+     */
+    public static function fieldLabel(string $file, string $key, ?\Closure $tr = null): string
+    {
+        return self::fieldName($key, str_starts_with($file, 'content/pages/') || str_starts_with($file, 'content/entries/'), $tr);
+    }
+
+    /** A value as plain text for showing (tags stripped); null when there is no value (the key was removed). */
+    public static function valueText(mixed $v, ?\Closure $tr = null): ?string
+    {
+        if (is_array($v) && $v !== []) {
+            $parts = array_filter(array_map(fn ($x) => self::valueText($x, $tr), self::flatten($v)), fn ($x) => $x !== null && $x !== '');
+            return implode(' · ', $parts);
+        }
+        return self::text($v, $tr);
+    }
+
     /** @return array<string, mixed> "fields.hero.title" => value; empty arrays are kept as values */
     private static function flatten(array $data, string $prefix = ''): array
     {
