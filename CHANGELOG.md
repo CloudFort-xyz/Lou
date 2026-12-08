@@ -3,12 +3,22 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.9.2
 
 ### Changed
 
+- **Faster builds on big sites.** Rendering no longer slows down as a site grows: a 20,000-page test site
+  builds in 28 seconds instead of 80.
+- **Publishing doesn't wait for previews.** A publish, a submit to Review or a Rebuild answers without first
+  rebuilding every open preview; previews are rebuilt right after, or when they are opened in the editor.
+
 - **Releases page linked from Updates.** Dashboard → Updates → Upload a release now links the GitHub releases
   page (of the configured update repository) where the zip is downloaded, opening in a new tab.
+
+### Fixed
+
+- **One build at a time.** Two publishes or rebuilds could run at once; builds now wait for each other
+  (`var/build.lock`).
 
 ## 0.9.1
 
