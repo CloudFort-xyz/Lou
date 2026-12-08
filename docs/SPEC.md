@@ -1606,8 +1606,28 @@ your draft ──submit──▶ staging (shared) ──publish──▶ site/ �
   `fastcgi_finish_request()` or `litespeed_finish_request()` the person
   doesn't wait; without either, each later request rebuilds one), and the
   editor rebuilds its own preview first when it is opened out of date.
-  Until then a preview link shows its last build. Saving in the editor
-  still rebuilds that person's previews straight away.
+  Until then a preview link shows its last build.
+- **Saving updates only what the edit touched** (`Previews::refresh`,
+  `Builder::partial`). Saving in the editor or a form, and opening the
+  editor after a rebase, bring that person's previews up to date straight
+  away, but without a full build when they don't need one. A preview build
+  records what each page read of other content (`Site::startReads`):
+  `page:<id>` (a page, fields included), `meta:<id>` (title, menu label,
+  visibility and the like, as menus, breadcrumbs and language links read
+  them through `Site::pageMeta`), `collection:<id>|<lang>` (any entry of a
+  collection) and `all` (the page list, e.g. `children()`). That, a hash of
+  each page's address/template, display data and fields, and the size,
+  time and inode of every source file are kept in
+  `var/preview-state/<token>.json`. The next refresh compares the files:
+  when only page or entry content (`content/pages/`, `content/entries/`)
+  and assets changed, it re-renders the changed pages and every page that
+  read them, and links the changed assets; anything else (templates,
+  settings, menu, shared texts, definitions, a new or deleted page, a
+  changed slug, template, parent or visibility, a Lou update) builds the
+  preview whole. On a 5,000-page test site an edited text re-renders 1 page
+  in 0.35 s instead of a 12 s build; a title shown in the menu still
+  re-renders every page. The preview's search index waits for its next full
+  build. Theme previews are always built whole.
 - **History** (like WordPress revisions, but for every file, templates
   included): each publish stores the old and new version of every file it
   changed in `var/history/<id>/{before,after}/` with who submitted which

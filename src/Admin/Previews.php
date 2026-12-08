@@ -47,14 +47,16 @@ final class Previews
         return is_file($f) ? Fs::readJson($f) : [];
     }
 
-    /** A person's inline-editing preview of their own draft (rebuilt with $rebuild). $owner: "user:bence". */
+    /** A person's inline-editing preview of their own draft (brought up to date with $rebuild). $owner: "user:bence". */
     public function editor(string $owner, bool $rebuild = false): string
     {
         $this->cleanup();
         foreach ($this->all() as $token => $p) {
             if ($p['kind'] === 'editor' && ($p['source'] ?? '') === "draft:$owner") {
-                if ($rebuild || !empty($p['stale']) || !is_dir($this->baseDir() . '/' . $token)) {
+                if (!is_dir($this->baseDir() . '/' . $token)) {
                     $this->build($token, $p);
+                } elseif ($rebuild || !empty($p['stale'])) {
+                    $this->refresh($token, $p);   // only what changed since its last build (a rebase, an edit elsewhere)
                 }
                 return $token;
             }
@@ -149,7 +151,7 @@ final class Previews
                 continue;
             }
             try {
-                $this->build($token, $p);
+                $this->refresh($token, $p);
             } catch (LouException) {
                 // a broken draft must not break everyone else's previews; its owner sees the error when saving
             }
@@ -251,6 +253,7 @@ final class Previews
         Fs::writeJson($this->registry(), $all);
         if (preg_match('/^[a-f0-9]{32}$/', $token)) {
             Fs::removeDir($this->baseDir() . '/' . $token);
+            @unlink($this->stateFile($token));
         }
     }
 
@@ -286,20 +289,95 @@ final class Previews
     private function build(string $token, array $entry): array
     {
         $editor = $entry['kind'] === 'editor';
-        $inject = match ($entry['kind']) {
-            'editor' => '<link rel="stylesheet" href="' . $this->app->endpoint('editor.css') . '"><script src="' . $this->app->endpoint('rich.js') . '" defer></script><script src="' . $this->app->endpoint('editor.js') . '" defer data-page="{page}" data-lang="{lang}"></script>',
-            // live viewer: polls version.json (a static file rewritten on every rebuild) and reloads on change
-            'live'   => '<script src="' . $this->app->endpoint('viewer.js') . '" defer data-version="' . self::urlPrefix($this->app, $token) . '/version.json"></script>',
-            default  => '',
-        };
+        $inject = $this->inject($token, $entry);
         $source = $this->sourceApp((string) ($entry['source'] ?? 'site'));
         $result = (new Builder($source))->build($editor ? View::MODE_EDIT : View::MODE_PREVIEW, $this->baseDir() . '/' . $token, self::urlPrefix($this->app, $token), $inject);
         if (!is_file($this->baseDir() . '/.htaccess')) {
             Fs::write($this->baseDir() . '/.htaccess', "Options -Indexes\n<IfModule mod_headers.c>\n    Header always set X-Robots-Tag \"noindex, nofollow\"\n</IfModule>\n");
         }
         Fs::write($this->baseDir() . "/$token/version.json", (string) json_encode(['v' => $result['id'] . '-' . bin2hex(random_bytes(4))]));
+        if (str_starts_with((string) ($entry['source'] ?? ''), 'theme:')) {
+            @unlink($this->stateFile($token));   // a theme preview is put together in a temp folder each time: always built whole
+        } else {
+            Fs::writeJson($this->stateFile($token), ['lou' => App::VERSION, 'files' => self::fileState($source->siteDir), 'deps' => $result['deps'] ?? [], 'hashes' => $result['hashes'] ?? [], 'search' => $result['search'] ?? []]);
+        }
         $this->clearStale($token);
         return $this->lastResult = $result;
+    }
+
+    /**
+     * Bring a preview up to date after its source changed: re-render only the pages the change touched
+     * (Builder::partial()) when every changed file is page or entry content or an asset, else build it whole.
+     * Returns the pages re-rendered ("<id>|<lang>") after a partial update, or null after a full build.
+     * @return ?list<string>
+     */
+    public function refresh(string $token, array $entry): ?array
+    {
+        $stateFile = $this->stateFile($token);
+        $dir = $this->baseDir() . '/' . $token;
+        if (!empty($entry['stale']) || !is_file($stateFile) || !is_dir($dir) || str_starts_with((string) ($entry['source'] ?? ''), 'theme:')) {
+            $this->build($token, $entry);
+            return null;
+        }
+        $state = Fs::readJson($stateFile);
+        if (($state['lou'] ?? '') !== App::VERSION) {
+            $this->build($token, $entry);   // Lou was updated: its template helpers may render differently now
+            return null;
+        }
+        $source = $this->sourceApp((string) ($entry['source'] ?? 'site'));
+        $files = self::fileState($source->siteDir);
+        $changed = [];
+        $assets = [];
+        foreach (array_keys(array_diff_assoc($files, $state['files'] ?? []) + array_diff_key($state['files'] ?? [], $files)) as $rel) {
+            $rel = (string) $rel;
+            if (preg_match('#^content/(?:pages/([^/]+)|entries/([^/]+/[^/]+))/([^/]+)\.json$#', $rel, $m)) {
+                $changed[$m[1] !== '' ? $m[1] : $m[2]][] = $m[3] === 'shared' ? '*' : $m[3];
+            } elseif (str_starts_with($rel, 'assets/')) {
+                $assets[] = $rel;
+            } else {
+                $this->build($token, $entry);   // templates, settings, menu, shared texts, definitions: everything
+                return null;
+            }
+        }
+        if ($changed === [] && $assets === []) {
+            return [];   // nothing to do
+        }
+        $result = (new Builder($source))->partial($entry['kind'] === 'editor' ? View::MODE_EDIT : View::MODE_PREVIEW, $dir,
+            self::urlPrefix($this->app, $token), $this->inject($token, $entry), $state, $changed, $assets);
+        if ($result === null) {
+            $this->build($token, $entry);
+            return null;
+        }
+        Fs::writeJson($stateFile, ['lou' => App::VERSION, 'files' => $files, 'deps' => $result['deps'], 'hashes' => $result['hashes'], 'search' => $result['search']]);
+        Fs::write("$dir/version.json", (string) json_encode(['v' => $result['id'] . '-' . bin2hex(random_bytes(4))]));
+        return $result['rendered'];
+    }
+
+    /** @return array<string, string> every file under $dir => "size:mtime:inode", to see what changed since a build */
+    private static function fileState(string $dir): array
+    {
+        $out = [];
+        foreach (Fs::files($dir) as $rel) {
+            $st = @stat("$dir/$rel");
+            $out[$rel] = $st === false ? '' : $st['size'] . ':' . $st['mtime'] . ':' . $st['ino'];
+        }
+        return $out;
+    }
+
+    /** What a preview adds before </body>: the editor's scripts, or the live viewer's. */
+    private function inject(string $token, array $entry): string
+    {
+        return match ($entry['kind']) {
+            'editor' => '<link rel="stylesheet" href="' . $this->app->endpoint('editor.css') . '"><script src="' . $this->app->endpoint('rich.js') . '" defer></script><script src="' . $this->app->endpoint('editor.js') . '" defer data-page="{page}" data-lang="{lang}"></script>',
+            // live viewer: polls version.json (a static file rewritten on every rebuild) and reloads on change
+            'live'   => '<script src="' . $this->app->endpoint('viewer.js') . '" defer data-version="' . self::urlPrefix($this->app, $token) . '/version.json"></script>',
+            default  => '',
+        };
+    }
+
+    private function stateFile(string $token): string
+    {
+        return $this->app->varDir . "/preview-state/$token.json";
     }
 
     private function registry(): string

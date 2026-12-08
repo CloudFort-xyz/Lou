@@ -25,7 +25,7 @@ final class Feeds
     /** The address of a collection's feed in a language (/news/feed.xml), or null without a feed or base page. */
     public static function path(Site $site, Collection $col, string $lang): ?string
     {
-        if ($col->feed === 0 || $col->base === null || $site->page($col->base, $lang) === null) {
+        if ($col->feed === 0 || $col->base === null || $site->pageMeta($col->base, $lang) === null) {
             return null;
         }
         $base = $site->path($col->base, $lang);
