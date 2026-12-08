@@ -11,6 +11,7 @@ use Lou\Content\Page;
 use Lou\Content\Site;
 use Lou\Http\Response;
 use Lou\LouException;
+use Lou\Support\Html;
 
 /**
  * Site details: shared header, footer, contact details, shared images and the menu.
@@ -149,7 +150,7 @@ trait SiteDetailsRoutes
             }
             foreach ($labels as $id => $label) {
                 $id = (string) $id;
-                $label = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $label)) ?? '');
+                $label = trim(preg_replace('/\s+/u', ' ', Html::stripTags((string) $label)) ?? '');
                 $current = $c->read($id, $lang);
                 if ($label !== (string) ($current['menu_label'] ?? '')) {
                     $c->setMeta($id, $lang, ['menu_label' => $label], false);

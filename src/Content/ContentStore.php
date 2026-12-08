@@ -60,7 +60,7 @@ final class ContentStore
     public function setField(string $id, string $lang, string $path, string $type, string $value): void
     {
         $value = match ($type) {
-            'text'  => trim(preg_replace('/\s+/u', ' ', strip_tags($value)) ?? ''),
+            'text'  => trim(preg_replace('/\s+/u', ' ', Html::stripTags($value)) ?? ''),
             'html'  => Html::sanitise($value),
             default => throw new LouException("Unknown field type '$type'"),
         };
@@ -133,7 +133,7 @@ final class ContentStore
             $merged = (is_array($current) ? $current : []) + [];
             foreach (['src', 'alt', 'width', 'height'] as $k) {
                 if (array_key_exists($k, $image)) {
-                    $merged[$k] = $k === 'width' || $k === 'height' ? (int) $image[$k] : trim(strip_tags((string) $image[$k]));
+                    $merged[$k] = $k === 'width' || $k === 'height' ? (int) $image[$k] : trim(Html::stripTags((string) $image[$k]));
                 }
             }
             $data['fields'] = self::put($data['fields'] ?? [], $path, $merged, true);
@@ -165,7 +165,7 @@ final class ContentStore
             }
             foreach (['title' => 200, 'description' => 500, 'menu_label' => 80, 'seo_title' => 200] as $k => $max) {
                 if (array_key_exists($k, $meta)) {
-                    $v = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $meta[$k])) ?? '');
+                    $v = trim(preg_replace('/\s+/u', ' ', Html::stripTags((string) $meta[$k])) ?? '');
                     if (mb_strlen($v) > $max) {
                         throw new LouException("$k is too long (max $max)");
                     }
@@ -381,7 +381,7 @@ final class ContentStore
             if (!array_key_exists($path, $current)) {
                 throw new LouException("Unknown text '$path'");
             }
-            $value = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $value)) ?? '');
+            $value = trim(preg_replace('/\s+/u', ' ', Html::stripTags((string) $value)) ?? '');
             if (mb_strlen($value) > 5000) {
                 throw new LouException('Value too long');
             }
@@ -465,7 +465,7 @@ final class ContentStore
                     }
                 }
                 if ($l === $lang && array_key_exists('alt', $image)) {
-                    $img['alt'] = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $image['alt'])) ?? '');
+                    $img['alt'] = trim(preg_replace('/\s+/u', ' ', Html::stripTags((string) $image['alt'])) ?? '');
                 }
                 if (count($parts) === 1) {
                     $data[$parts[0]] = $img;

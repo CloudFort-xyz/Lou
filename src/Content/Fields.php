@@ -201,14 +201,14 @@ final class Fields
                 continue;
             }
             $values[$name] = match ($def['type']) {
-                'text', 'url', 'email' => is_string($v) ? trim(preg_replace('/\s+/u', ' ', strip_tags($v)) ?? '') : $v,
-                'textarea'  => is_string($v) ? trim(strip_tags($v)) : $v,
+                'text', 'url', 'email' => is_string($v) ? trim(preg_replace('/\s+/u', ' ', Html::stripTags($v)) ?? '') : $v,
+                'textarea'  => is_string($v) ? trim(Html::stripTags($v)) : $v,
                 'rich'      => is_string($v) ? Html::sanitise($v) : $v,
                 'html'      => is_string($v) ? Html::markup($v) : $v,
                 'oembed'    => is_string($v) ? ['url' => trim($v)] : (is_array($v) && isset($v['title']) && is_string($v['title'])
-                    ? ['title' => trim(preg_replace('/\s+/u', ' ', strip_tags($v['title'])) ?? '')] + $v : $v),
+                    ? ['title' => trim(preg_replace('/\s+/u', ' ', Html::stripTags($v['title'])) ?? '')] + $v : $v),
                 'file'      => is_array($v) && isset($v['label']) && is_string($v['label'])
-                    ? ['label' => trim(preg_replace('/\s+/u', ' ', strip_tags($v['label'])) ?? '')] + $v : $v,
+                    ? ['label' => trim(preg_replace('/\s+/u', ' ', Html::stripTags($v['label'])) ?? '')] + $v : $v,
                 'number'    => is_string($v) && is_numeric($v) ? $v + 0 : $v,
                 'boolean'   => is_string($v) && in_array($v, ['true', 'false', '1', '0'], true) ? in_array($v, ['true', '1'], true) : $v,
                 'list'      => is_array($v) && array_is_list($v)
@@ -225,7 +225,7 @@ final class Fields
     private static function cleanImage(array $img): array
     {
         if (isset($img['alt']) && is_string($img['alt'])) {
-            $img['alt'] = trim(preg_replace('/\s+/u', ' ', strip_tags($img['alt'])) ?? '');
+            $img['alt'] = trim(preg_replace('/\s+/u', ' ', Html::stripTags($img['alt'])) ?? '');
         }
         return $img;
     }

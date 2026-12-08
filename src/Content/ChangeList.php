@@ -6,6 +6,7 @@ namespace Lou\Content;
 
 use Lou\Bridge\PathPolicy;
 use Lou\Support\Diff;
+use Lou\Support\Html;
 
 /**
  * Describes a workspace's changed files in words a client understands, for the Review screen:
@@ -262,7 +263,7 @@ final class ChangeList
             $v === null => null,
             is_bool($v) => self::say($tr, $v ? 'yes' : 'no'),
             $v === []   => self::say($tr, '(empty)'),
-            default     => trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags(
+            default     => trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(Html::stripTags(
                 (string) preg_replace('#<(br|/p|/li|/h[1-6]|/div)\b[^>]*>#i', '$0 ', (string) $v)), ENT_QUOTES | ENT_HTML5, 'UTF-8'))),
         };
     }

@@ -55,6 +55,20 @@ final class Html
         return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML5, 'UTF-8');
     }
 
+    /**
+     * Plain text from a value that may carry pasted markup: removes HTML tags and comments, keeps everything else.
+     * Unlike strip_tags(), a "<" that doesn't open a tag stays as text, so "<1%", "a < b" and "<3" survive.
+     * A tag is "<" + letter (or "/" + letter, "!" or "?") up to the next ">". Plain text is escaped on output anyway.
+     */
+    public static function stripTags(string $s): string
+    {
+        if (!str_contains($s, '<')) {
+            return $s;
+        }
+        $s = (string) preg_replace('/<!--.*?(?:-->|$)/s', '', $s);
+        return (string) preg_replace('#<(?:/?[a-z][^<>]*|[!?][^<>]*)>#i', '', $s);
+    }
+
     public static function sanitise(string $html): string
     {
         return self::run($html, false);

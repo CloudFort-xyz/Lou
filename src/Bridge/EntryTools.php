@@ -11,6 +11,7 @@ use Lou\Content\Taxonomy;
 use Lou\Content\Workspace;
 use Lou\LouException;
 use Lou\Support\Fs;
+use Lou\Support\Html;
 use Lou\Support\Str;
 
 /**
@@ -305,7 +306,7 @@ final class EntryTools
                 if (is_array($mine)) {
                     $cur = array_replace($cur, array_intersect_key($mine, array_flip(['name', 'slug', 'description'])));
                     if (isset($cur['name'])) {
-                        $cur['name'] = trim(strip_tags((string) $cur['name']));
+                        $cur['name'] = trim(Html::stripTags((string) $cur['name']));
                     }
                 }
                 if (array_key_exists('parent', $t)) {
