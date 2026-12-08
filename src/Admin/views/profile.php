@@ -78,6 +78,10 @@ $sampleAt = (new DateTimeImmutable('@' . $sample))->setTimezone(new DateTimeZone
       </div>
       <small class="muted"><?= $t('Changes the colour of buttons, links and the side menu, in both light and dark. Only you see it.') ?></small>
     </fieldset>
+    <?php if ($adminBarOn): ?>
+      <input type="hidden" name="admin_bar_field" value="1">
+      <label class="check"><input type="checkbox" name="admin_bar" value="1"<?= $prefs->adminBar !== 'off' ? ' checked' : '' ?>> <?= $t('Show the admin bar at the top of the live site while I am signed in') ?></label>
+    <?php endif ?>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save preferences') ?></button></p>
   </form>
 </section>

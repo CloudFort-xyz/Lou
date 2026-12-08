@@ -20,6 +20,7 @@ AddDefaultCharset utf-8
     RewriteRule ^\.well-known/(oauth-authorization-server|oauth-protected-resource|openid-configuration)(/.*)?$ __ENDPOINT_DIR__/oauth.php?well-known=$1 [L,QSA]
     # LOU:ADMIN_HOST
     # LOU:MAINTENANCE
+    # LOU:ADMIN_BAR
 </IfModule>
 
 # --- Security headers -------------------------------------------------------

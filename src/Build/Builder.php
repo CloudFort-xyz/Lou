@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lou\Build;
 
 use Lou\Admin\AdminAccess;
+use Lou\Admin\AdminBar;
 use Lou\App;
 use Lou\Content\Embeds;
 use Lou\Content\Page;
@@ -131,8 +132,8 @@ final class Builder
             if ($live) {
                 // stubs/.htaccess goes to the web root, stubs/_lou/ to the endpoint folder (setting endpoint_dir)
                 $endpoints = $tmp . $this->app->endpoint();
-                Fs::write($tmp . '/.htaccess', str_replace(['# LOU:ADMIN_HOST', '# LOU:MAINTENANCE', '__ENDPOINT_DIR__'],
-                    [$this->adminHostRule(), (new Maintenance($this->app))->region(), (string) $this->app->config['endpoint_dir']],
+                Fs::write($tmp . '/.htaccess', str_replace(['# LOU:ADMIN_HOST', '# LOU:MAINTENANCE', '# LOU:ADMIN_BAR', '__ENDPOINT_DIR__'],
+                    [$this->adminHostRule(), (new Maintenance($this->app))->region(), (new AdminBar($this->app))->region(), (string) $this->app->config['endpoint_dir']],
                     (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
                 Fs::copyDir($this->app->stubsDir . '/_lou', $endpoints);
                 foreach (glob($endpoints . '/*.php') ?: [] as $stub) {

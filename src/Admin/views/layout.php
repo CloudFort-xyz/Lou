@@ -26,8 +26,8 @@ $icons = [
 $menu = Lou\Admin\Menu::build(require __DIR__ . '/_menu.php', (string) ($role ?? ''), $requestQuery ?? ['r' => $route]);
 $svg = static fn (string $name): string => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . $icons[$name] . '</svg>';
 $siteUrl = rtrim((string) ($baseUrl ?? ''), '/') . '/';
-// in maintenance mode the site link hands out a pass, so signed-in people still see the live site
-$siteLink = !empty($maintenance) ? $maintenance['siteUrl'] : $siteUrl;
+// in maintenance mode the site link hands out a pass, so signed-in people still see the live site (AdminApp::siteLink())
+$siteLink = !empty($siteLink) ? $siteLink : (!empty($maintenance) ? $maintenance['siteUrl'] : $siteUrl);
 // the admin's frame (menu, notices) for signed-in people; oauth.php's sign-in screens show none of it
 $shell = !empty($user) && empty($flow);
 ?>

@@ -39,7 +39,24 @@ trait SettingsRoutes
             'configured' => $this->app->baseUrlConfigured(),
             'suggested'  => $this->access()->origin() === '' ? $this->req->origin() : '',   // on the admin's own address, the request's address is not the site's
             'saved'      => isset($this->req->query['saved']),
+            'adminBar'   => [
+                'on'     => $this->adminBar()->enabled(),
+                'saved'  => isset($this->req->query['bar-saved']),
+                'domain' => $this->adminBar()->cookieDomain(),
+                'hidden' => $this->prefs()->adminBar === 'off',
+                'nginx'  => $this->adminBar()->nginx(),
+                'caddy'  => $this->adminBar()->caddy(),
+            ],
         ]);
+    }
+
+    /** Settings → Admin bar: the bar on the live site for signed-in people, on or off for everyone (AdminBar). */
+    private function rPostAdminBar(): Response
+    {
+        $on = $this->req->input('admin_bar') === 'on';
+        $this->adminBar()->setEnabled($on);
+        $this->db->audit('admin', 'settings', 'admin_bar ' . ($on ? 'on' : 'off'), $this->user());
+        return Response::redirect($this->self() . '?r=settings&bar-saved=1#admin-bar');
     }
 
     /** Settings → Email: sender, SMTP server and the test email. */
