@@ -772,3 +772,8 @@ fieldset.form-protection p{margin:0}
 /* conflict screen: a choice per value (views/conflict.php) */
 .conflict-file{border-top:1px solid var(--line);padding-top:.5rem}.conflict-file h2{font-size:1.05rem;margin:.25rem 0 .5rem}
 .conflict-all{margin-top:1rem}.conflict-choice{border:1px solid var(--line);border-radius:6px;padding:.5rem .75rem;margin:0 0 .6rem}.conflict-choice legend{font-weight:600;padding:0 .25rem}
+/* a publish or rebuild in progress (views/job.php) */
+.job-bar{display:flex;align-items:center;gap:.75rem;margin:.25rem 0 .5rem}
+.job-bar progress{flex:1;height:1.1rem;accent-color:var(--accent)}
+.job-percent{min-width:3.5ch;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.job-step{font-weight:600}

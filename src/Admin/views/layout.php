@@ -42,6 +42,7 @@ $shell = !empty($user) && empty($flow);
 <?php // the live site's own icon when it has one (Lou\Build\SiteIcon), Lou's otherwise ?>
 <link rel="icon" href="<?= $e($tabIcon['href'] ?? $endpoint . '/icon.svg') ?>" type="<?= $e($tabIcon['type'] ?? 'image/svg+xml') ?>">
 <link rel="stylesheet" href="<?= $e($endpoint) ?>/admin.css">
+<?php if (!empty($refreshUrl)): ?><noscript><meta http-equiv="refresh" content="1;url=<?= $e($refreshUrl) ?>"></noscript><?php endif ?>
 </head>
 <body class="<?= $shell ? 'shell' : 'guest' ?>" data-csrf="<?= $e($csrf) ?>" data-self="<?= $e($self) ?>" data-date="<?= $e($datePatterns[0]) ?>" data-time="<?= $e($datePatterns[1]) ?>" data-image-max="<?= (int) ($imageMax ?? 1920) ?>"<?= !empty($updateCheckDue) ? ' data-update-check' : '' ?><?php if ($t->js()): ?> data-i18n="<?= $e(json_encode($t->js(), JSON_UNESCAPED_UNICODE)) ?>"<?php endif ?>>
 <?php if ($shell): ?>
@@ -115,6 +116,18 @@ $shell = !empty($user) && empty($flow);
   <div class="notice notice-warn"><strong><?= $t('Lou was updated to {version}.', ['version' => $louVersion]) ?></strong> <?= $t('Rebuild the site once so it uses the new version.') ?>
     <?php if ($role === 'admin'): ?><form method="post" action="<?= $self ?>?r=rebuild" class="inline"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><button class="btn" type="submit"><?= $t('Rebuild now') ?></button></form>
     <?php else: ?><?= $t('Ask an admin to rebuild it under Updates.') ?><?php endif ?></div>
+<?php endif ?>
+<?php if ($shell && !empty($activeJob) && $route !== 'job'): /** @var Lou\Build\Job $activeJob */ ?>
+  <?php $jobVars = ['user' => $activeJob->by(), 'percent' => $activeJob->percent()]; $rebuild = $activeJob->kind() === Lou\Build\Job::REBUILD ?>
+  <?php if ($activeJob->paused()): ?>
+  <div class="notice notice-warn"><strong><?= $rebuild ? $t('A rebuild started by {user} isn\'t finished ({percent}%).', $jobVars) : $t('A publish started by {user} isn\'t finished ({percent}%).', $jobVars) ?></strong>
+    <?= $t('The live site is unchanged until it is done.') ?>
+    <a class="btn" href="<?= $self ?>?r=job&amp;job=<?= $e($activeJob->id) ?>"><?= $t('Continue') ?></a>
+    <form method="post" action="<?= $self ?>?r=job-cancel" class="inline" data-confirm="<?= $t('Stop and throw away this unfinished build? The live site stays as it is.') ?>"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="job" value="<?= $e($activeJob->id) ?>"><button class="btn" type="submit"><?= $t('Cancel') ?></button></form></div>
+  <?php else: ?>
+  <div class="notice"><strong><?= $rebuild ? $t('The site is being rebuilt ({percent}%).', $jobVars) : $t('Changes are being published ({percent}%).', $jobVars) ?></strong>
+    <a href="<?= $self ?>?r=job&amp;job=<?= $e($activeJob->id) ?>"><?= $t('Show progress') ?></a></div>
+  <?php endif ?>
 <?php endif ?>
 <?php if (!empty($flash)): ?><div class="notice notice-ok" role="status"><?= $e($flash) ?></div><?php endif ?>
 <?= $content ?>

@@ -52,6 +52,25 @@ final class SeoAudit
         }
     }
 
+    /** What the checks found so far, for a build in parts (Builder::export()). @return array<string, mixed> */
+    public function exportState(): array
+    {
+        return ['issues' => $this->issues, 'titles' => $this->titles, 'descriptions' => $this->descriptions, 'patternMissed' => $this->patternMissed,
+            'withoutShareImage' => $this->withoutShareImage, 'siteImageChecked' => $this->siteImageChecked, 'bigImages' => $this->bigImages];
+    }
+
+    /** @param array<string, mixed> $state from exportState() */
+    public function importState(array $state): void
+    {
+        $this->issues = $state['issues'] ?? [];
+        $this->titles = $state['titles'] ?? [];
+        $this->descriptions = $state['descriptions'] ?? [];
+        $this->patternMissed = $state['patternMissed'] ?? [];
+        $this->withoutShareImage = (int) ($state['withoutShareImage'] ?? 0);
+        $this->siteImageChecked = (bool) ($state['siteImageChecked'] ?? false);
+        $this->bigImages = $state['bigImages'] ?? [];
+    }
+
     public function page(Page $page, string $html): void
     {
         if ($page->isSpecial()) {

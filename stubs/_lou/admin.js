@@ -40,6 +40,37 @@
       }, 0);
     });
   });
+  // A publish or rebuild in progress (Lou\Build\Job): ask for the next part until it is done, moving the bar.
+  // One request at a time; when the connection drops, wait 2, 4, 8, then every 10 seconds and try again
+  // (the work is saved on the server between parts). Without JavaScript the page reloads itself instead.
+  var job = document.querySelector('[data-job]');
+  if (job) {
+    var jobBar = job.querySelector('progress'), jobPercent = job.querySelector('.job-percent'), jobStep = job.querySelector('.job-step');
+    var jobWait = 0;
+    var jobNext = function () {
+      var fd = new FormData();
+      fd.append('job', job.dataset.job);
+      fetch(self + '?r=job-step', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Lou-CSRF': csrf } })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d.ok) { jobStep.textContent = d.message || t('Failed'); return; }
+          jobWait = 0;
+          jobBar.value = d.percent;
+          jobBar.textContent = d.percent + '%';
+          jobPercent.textContent = d.percent + '%';
+          jobStep.textContent = d.label;
+          if (d.finished) { window.location.href = d.url; return; }
+          jobNext();
+        })
+        .catch(function () {
+          jobWait = Math.min(jobWait ? jobWait * 2 : 2000, 10000);
+          jobStep.textContent = t('The connection was lost. Trying again…');
+          setTimeout(jobNext, jobWait);
+        });
+    };
+    jobNext();
+  }
+
   // Code boxes (Custom CSS): Tab indents and Shift+Tab outdents the line or the selected lines by two spaces.
   // Escape gives Tab back to the page for one press, so keyboard users can still leave the box.
   document.querySelectorAll('textarea[data-tab-indent]').forEach(function (area) {

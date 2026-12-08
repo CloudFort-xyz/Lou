@@ -33,7 +33,7 @@ final class I18n
         'Add the link', 'Save the link', 'Remove the link', 'Choose a page or type an address.',
         'This address would not work as a link. Start it with https://, / or mailto:.', 'Fill in this field.',
         'Move up', 'Move down', 'Add row',
-        'Working…', 'Copied', 'Press Ctrl+C', 'Saved to your draft.', 'Saved.', 'Saving failed', 'Saving…',
+        'Working…', 'The connection was lost. Trying again…', 'Copied', 'Press Ctrl+C', 'Saved to your draft.', 'Saved.', 'Saving failed', 'Saving…',
         'Server error ({status})', 'Uploading…', 'Edit: {title}', 'Creating the link…',
         'Live viewer link, valid for a day', 'Preview link, valid for {days} days', '{text}, copied to the clipboard.', 'Failed',
         'Expand all', 'Collapse all', 'Undo: {label}', 'Redo: {label}', 'Nothing to undo', 'Nothing to redo',

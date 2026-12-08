@@ -93,6 +93,19 @@ final class SearchIndex
         $this->seo = new Seo($site);
     }
 
+    /** The pages added so far, for a build in parts (Builder::export()). @return array<string, mixed> */
+    public function exportState(): array
+    {
+        return ['docs' => $this->docs, 'used' => $this->used];
+    }
+
+    /** @param array<string, mixed> $state from exportState() */
+    public function importState(array $state): void
+    {
+        $this->docs = $state['docs'] ?? [];
+        $this->used = (bool) ($state['used'] ?? false);
+    }
+
     public static function marker(string $lang): string
     {
         return self::MARKER . $lang . '__';

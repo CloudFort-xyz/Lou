@@ -263,13 +263,4 @@ trait SettingsRoutes
         $this->db->audit('admin', 'maintenance', $was['on'] ? 'changed' : 'on' . ($until !== null ? ' until ' . gmdate('c', $until) : ''), $this->user());
         return $this->done('maintenance', $was['on'] ? $this->tr('Saved.') : $this->tr('Maintenance mode is on. Visitors now see the maintenance page.'));
     }
-
-    /** Rebuild the live site and previews with the code on disk (after an update). */
-    private function rPostRebuild(): Response
-    {
-        $r = (new Builder(new App($this->app->root)))->build();
-        (new Previews($this->app))->rebuildAll();
-        $this->db->audit('admin', 'rebuild', $r['id'], $this->user());
-        return $this->page($this->tr('Rebuilt'), 'message', ['message' => $this->tr('The site was rebuilt with Lou {version} ({n} pages).', ['version' => App::VERSION, 'n' => $r['pages']])]);
-    }
 }

@@ -6,9 +6,7 @@ namespace Lou\Admin\Routes;
 
 use Lou\Admin\Previews;
 use Lou\Admin\Users;
-use Lou\Backup\Backup;
 use Lou\Build\BuildLock;
-use Lou\Build\Builder;
 use Lou\Build\CustomCode;
 use Lou\Build\Output;
 use Lou\Content\ChangeList;
@@ -17,9 +15,7 @@ use Lou\Content\Site;
 use Lou\Content\Workspace;
 use Lou\Http\Response;
 use Lou\LouException;
-use Lou\Setup\DesignImport;
 use Lou\Support\Fs;
-use Lou\Support\Git;
 use Lou\Support\JsonMerge;
 
 /**
@@ -141,62 +137,6 @@ trait ReviewRoutes
         return $this->done('review', $this->tr('The preview is up to date.'));
     }
 
-    /** Staging → site/ → live build. Without staging, just builds site/ (e.g. after redirect changes). */
-    private function rPostPublish(): Response
-    {
-        // held from the staging check to the swap, so a second publish waits and then sees staging already applied
-        return BuildLock::run($this->app, fn (): Response => $this->publish());
-    }
-
-    private function publish(): Response
-    {
-        $s = Workspace::staging($this->app);
-        $applied = null;
-        $safety = null;
-        $meta = null;
-        $entry = null;
-        $history = new History($this->app);
-        if ($s->exists()) {
-            $meta = $s->meta();
-            if ($this->req->input('rev') !== (string) $meta['rev']) {
-                throw new LouException($this->tr('Staging changed while you were reviewing it. Review it again.'));
-            }
-            $safety = basename((new Backup($this->app))->create(null, null, 30));
-            $entry = $history->record($s->changes(), $s->siteDir(), (string) $this->user(), $meta['submissions']);
-            try {
-                $applied = $s->apply($this->req->input('force') === '1');
-                DesignImport::confirm($this->app);
-            } catch (LouException $e) {
-                if ($entry) {
-                    Fs::removeDir($this->app->varDir . "/history/$entry");
-                }
-                throw $e;
-            }
-        }
-        $result = (new Builder($this->app))->build();
-        if ($entry !== null) {
-            $history->annotate($entry, ['build' => $result['id']]);
-        }
-        $previews = new Previews($this->app);
-        $previews->revokeSource('staging');
-        $previews->rebuild();
-        $this->db->audit('editor', 'publish', $result['id'] . ($applied ? ': ' . implode(', ', $applied) : ''), $this->user());
-
-        $git = null;
-        if ($applied && !empty($this->app->config['git']['commit']) && Git::available($this->app->root)) {
-            $lines = array_map(fn ($sub) => '- ' . ($sub['summary'] !== '' ? $sub['summary'] : count($sub['files']) . ' files') . ' (' . preg_replace('/^(user|llm):/', '', $sub['by']) . ')', $meta['submissions']);
-            $subject = count($meta['submissions']) === 1 && $meta['submissions'][0]['summary'] !== ''
-                ? strtok($meta['submissions'][0]['summary'], "\n") : 'Publish ' . count($applied) . ' changed files';
-            try {
-                $hash = (new Git($this->app->root))->commit($subject . "\n\n" . implode("\n", $lines) . "\n\nPublished by {$this->user()} in Lou.", (string) $this->user());
-                $git = $hash ? $this->tr('Committed to Git as {hash}.', ['hash' => $hash]) : null;
-            } catch (LouException $e) {
-                $result['warnings'][] = $this->tr('The Git commit failed: {error}', ['error' => $e->getMessage()]);
-            }
-        }
-        return $this->page($this->tr('Published'), 'published', ['result' => $result, 'applied' => $applied, 'git' => $git, 'safety' => $safety]);
-    }
-
     private function rPostShare(): Response
     {
         $live = $this->req->input('live') === '1';
@@ -234,6 +174,9 @@ trait ReviewRoutes
         $name = $this->req->input('build');
         if (!preg_match('/^before-[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$/', $name) || !is_dir($this->app->varDir . "/builds/$name")) {
             throw new LouException($this->tr('Unknown build'));
+        }
+        if (($job = \Lou\Build\Job::active($this->app)) !== null) {
+            throw \Lou\Build\Job::busy($job);   // its swap would put the newer content back over this
         }
         BuildLock::run($this->app, fn () => $this->rollbackTo($name));   // not while a build moves the same folders
         @unlink($this->app->varDir . '/live.json');
