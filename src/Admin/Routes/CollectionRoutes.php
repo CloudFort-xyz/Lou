@@ -17,6 +17,7 @@ use Lou\Content\Fields;
 use Lou\Content\Page;
 use Lou\Content\Site;
 use Lou\Content\Taxonomy;
+use Lou\Content\Visibility;
 use Lou\Content\Workspace;
 use Lou\Http\Response;
 use Lou\LouException;
@@ -91,6 +92,9 @@ trait CollectionRoutes
         }
         $states = $this->entryStates();
         $sortField = ltrim($col->sort, '-');
+        $tab = (string) ($this->req->query['tab'] ?? '');
+        $tab = in_array($tab, Visibility::ALL, true) ? $tab : '';
+        $counts = array_fill_keys(Visibility::ALL, 0);
         $rows = [];
         foreach (array_keys($ids) as $id) {
             $id = (string) $id; // PHP turns digit-only keys ("10") into ints
@@ -108,7 +112,14 @@ trait CollectionRoutes
                 continue;
             }
             $key = "{$col->id}/$id";
-            $rows[] = ['id' => $id, 'main' => $main, 'translations' => $tr,
+            // its own setting (shared.json or the language file) and what applies (a hidden base page hides its entries)
+            $own = Visibility::of($main->data);
+            $vis = $site?->page($key, $main->lang)?->visibility ?? ($site !== null ? $site->collections()->visibility($main) : $own);
+            $counts[$vis]++;
+            if ($tab !== '' && $vis !== $tab) {
+                continue;
+            }
+            $rows[] = ['id' => $id, 'main' => $main, 'translations' => $tr, 'visibility' => $vis, 'own' => $own,
                 'sort' => in_array($sortField, ['title', 'order'], true) ? null : ($main->fields[$sortField] ?? null),
                 'state' => isset($states['draft'][$key]) ? 'draft' : (isset($states['staging'][$key]) ? 'staging' : 'live'),
                 'new' => !is_dir($this->app->siteDir . "/content/entries/$key"),
@@ -139,6 +150,7 @@ trait CollectionRoutes
             'sortField' => in_array($sortField, ['title', 'order'], true) ? null : $sortField,
             'sortLabel' => isset($col->fields->defs[$sortField]) ? Fields::label($col->fields->defs[$sortField], $sortField, $this->i18n()->lang) : '',
             'siteError' => $siteError ?? null, 'uiLang' => $this->i18n()->lang, 'reorder' => $reorder,
+            'tab' => $tab, 'counts' => $counts,
         ]);
     }
 
@@ -210,6 +222,9 @@ trait CollectionRoutes
             'url' => $id !== '' && $site?->page("{$col->id}/$id", $lang) !== null ? $site->path("{$col->id}/$id", $lang) : null,
             'assets' => Previews::urlPrefix($this->app, (new Previews($this->app))->editor($this->owner())),
             'history' => $id !== '' ? $this->historyState("{$col->id}/$id") : null,
+            'ownVisibility' => (string) ($shared['visibility'] ?? ($data ?? [])['visibility'] ?? Visibility::LIVE),
+            'visibility' => $id !== '' ? ($site?->page("{$col->id}/$id", $lang)?->visibility
+                ?? (string) ($shared['visibility'] ?? ($data ?? [])['visibility'] ?? Visibility::LIVE)) : Visibility::LIVE,
         ]);
     }
 
@@ -407,14 +422,17 @@ trait CollectionRoutes
             foreach ($src['languages'] as $l => $d) {
                 $d['title'] = trim((string) ($d['title'] ?? '')) . " ($n)";
                 $d['slug'] = (preg_replace('/-\d+$/', '', (string) ($d['slug'] ?? $base)) ?? $base) . "-$n";
+                unset($d['visibility']);
                 $languages[$l] = $d;
             }
-            $new = $tools->save(['collection' => $col->id, 'id' => "$base-$n", 'languages' => $languages, 'shared' => $src['shared'] ?? []])['id'];
+            // a copy starts hidden, so it can't go live half-changed with someone else's publish
+            $shared = ['visibility' => Visibility::HIDDEN] + (is_array($src['shared'] ?? null) ? $src['shared'] : []);
+            $new = $tools->save(['collection' => $col->id, 'id' => "$base-$n", 'languages' => $languages, 'shared' => $shared])['id'];
         });
         $this->db->audit('editor', 'entry-duplicate', "{$col->id}/$id → $new", $this->user());
         $this->rebuildDraftPreviews();
         return $this->doneAt('r=entry&collection=' . rawurlencode($col->id) . '&id=' . rawurlencode((string) $new),
-            $this->tr('Copied in your draft. Change the copy and publish it on the Review page.'));
+            $this->tr('Copied in your draft. The copy is hidden: change it, then choose “Show on the site” and publish it on the Review page.'));
     }
 
     private function taxonomyParam(Collections $c): Taxonomy
@@ -451,7 +469,7 @@ trait CollectionRoutes
                     $row['names'][$l] = $t->name;
                     $row['slugs'][$l] = $t->slug;
                     $row['parent'] ??= $t->parent;
-                    $row['count'] = max($row['count'], count($c->withTerm($tax->id, $id, $l)));
+                    $row['count'] = max($row['count'], count($c->withTerm($tax->id, $id, $l, all: true)));
                 }
             }
             $rows[] = $row;

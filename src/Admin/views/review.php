@@ -227,6 +227,12 @@ $diffList = static function (array $list, array $diffs) use ($e, $t, $diffPre): 
               : $t('<code>{from}</code> is removed and sends visitors to the list it was on', ['from' => $g['from']]) ?></li><?php endforeach ?>
         </ul></div>
     <?php endif ?>
+    <?php if ($preview && !empty($preview['hidden_links'])): $hl = $preview['hidden_links']; ?>
+      <details class="fold hidden-links"><summary><?= $t('{n} page links to a hidden page|{n} pages link to a hidden page', ['n' => count(array_unique(array_column($hl, 'from')))]) ?></summary>
+        <p class="muted"><?= $t('The links still work: they send visitors to the page above the hidden one. Change them if that isn’t what you want.') ?></p>
+        <ul><?php foreach ($hl as $l): ?><li><?= $t('{from} ({lang}) links to {to}', ['from' => $l['from_title'], 'lang' => strtoupper($l['from_lang']), 'to' => $l['to_title']]) ?></li><?php endforeach ?></ul>
+      </details>
+    <?php endif ?>
     <?php if ($preview && !empty($preview['seo'])): ?>
       <details class="fold seo-checks"><summary><?= $t('Search engine suggestions ({n})', ['n' => count($preview['seo'])]) ?></summary>
         <p class="muted"><?= $t('Things that help search engines and social networks show the site well. They don’t stop publishing.') ?></p>

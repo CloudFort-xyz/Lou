@@ -8,6 +8,7 @@ use Lou\Content\Collection;
 use Lou\Content\Collections;
 use Lou\Content\Site;
 use Lou\Content\Taxonomy;
+use Lou\Content\Visibility;
 use Lou\Content\Workspace;
 use Lou\LouException;
 use Lou\Support\Fs;
@@ -79,6 +80,10 @@ final class EntryTools
                 $row['titles'][$l] = $e->title;
                 $terms = $e->terms;
                 $page = $site?->entryPage($e);
+                $vis = $page?->visibility ?? $site?->collections()->visibility($e) ?? Visibility::of($e->data);
+                if ($vis !== Visibility::LIVE) {
+                    $row['visibility'][$l] = $vis;
+                }
                 if ($page !== null) {
                     $row['urls'][$l] = $site->path($page->id, $l);
                 }
@@ -138,7 +143,8 @@ final class EntryTools
 
     /**
      * Creates or updates an entry. languages: {"en": {"title": …, "slug"?: …, "description"?: …, "fields"?: {…}}, …};
-     * shared: {"fields"?: {…}, "terms"?: {…}, "order"?: n}; terms: {"topic": ["a"]} (a shortcut for shared.terms).
+     * shared: {"fields"?: {…}, "terms"?: {…}, "order"?: n, "visibility"?: …}; terms: {"topic": ["a"]} (a shortcut for
+     * shared.terms); visibility: "live", "unlisted" or "hidden" in every language (a shortcut for shared.visibility).
      * Only what is sent changes: other fields and languages stay; a field set to null is removed. Fields marked
      * "translate": false go to shared.json even when sent inside a language. Rich text is sanitised.
      */
@@ -149,6 +155,9 @@ final class EntryTools
         $sharedIn = self::obj($args, 'shared');
         if (isset($args['terms'])) {
             $sharedIn['terms'] = self::objValue($args['terms'], 'terms');
+        }
+        if (array_key_exists('visibility', $args)) {
+            $sharedIn['visibility'] = $args['visibility'];
         }
         $langs = $this->languages();
         if ($unknown = array_diff(array_keys($languages), $langs)) {
@@ -221,6 +230,22 @@ final class EntryTools
                 unset($shared['terms']);
                 if ($terms !== []) {
                     $shared['terms'] = array_map(fn ($v) => array_values((array) $v), $terms);
+                }
+            }
+            if (array_key_exists('visibility', $sharedIn)) {
+                $v = $sharedIn['visibility'] === null ? Visibility::LIVE : Visibility::parse($sharedIn['visibility'])
+                    ?? throw new LouException('visibility must be "live", "unlisted" or "hidden"');
+                unset($shared['visibility']);
+                if ($v !== Visibility::LIVE) {
+                    $shared['visibility'] = $v;
+                }
+                foreach ($langs as $l) { // one setting for every language: the language files' own ones go
+                    $f = "$root/$dir/$l.json";
+                    if (isset($files["$dir/$l.json"]['visibility']) || (!isset($files["$dir/$l.json"]) && is_file($f) && isset(Fs::readJson($f)['visibility']))) {
+                        $cur = $files["$dir/$l.json"] ?? Fs::readJson($f);
+                        unset($cur['visibility']);
+                        $files["$dir/$l.json"] = $cur;
+                    }
                 }
             }
             if (array_key_exists('order', $sharedIn)) {

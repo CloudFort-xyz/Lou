@@ -87,9 +87,10 @@ final class Seo
         return trim((string) ($page->data['seo_title'] ?? ''));
     }
 
+    /** Kept away from search engines: "noindex", or not live (unlisted or hidden, see Visibility). */
     public function noindex(Page $page): bool
     {
-        return !empty($page->data['noindex']);
+        return !empty($page->data['noindex']) || !$page->isListed();
     }
 
     /** Listed in sitemap.xml: not the 404 page, not hidden from search engines, not "sitemap": false. */

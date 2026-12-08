@@ -19,6 +19,14 @@ $title = (string) ($data['title'] ?? '');
   <?php endif ?>
 </div>
 
+<?php if ($id !== ''): $vis = $visibility; $own = in_array($ownVisibility, ['live', 'unlisted', 'hidden'], true) ? $ownVisibility : 'live'; ?>
+<div class="visibility-line">
+  <?php if ($vis === 'live'): ?><span class="badge"><?= $t('Live') ?></span><?php else: require __DIR__ . '/_visibility-badge.php'; endif ?>
+  <?php $vid = "$cid/$id"; $back = ['back' => 'entry', 'collection' => $cid, 'page' => $id, 'lang' => $lang]; require __DIR__ . '/_visibility.php' ?>
+  <span class="muted small"><?= $t('Hiding takes it off the live site but keeps it here, so it can come back with one click.') ?></span>
+</div>
+<?php endif ?>
+
 <?php if (count($languages) > 1 && $id !== ''): ?>
 <nav class="lang-switch" aria-label="<?= $t('Language') ?>">
   <?php foreach ($languages as $l): ?>
