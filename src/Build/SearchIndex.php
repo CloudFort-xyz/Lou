@@ -105,19 +105,28 @@ final class SearchIndex
      */
     public static function fill(string $dir, array $manifests): void
     {
-        $map = [];
-        foreach ($manifests as $lang => $url) {
-            $map[self::marker($lang)] = htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-        }
         foreach (Fs::files($dir) as $rel) {
             if (!str_ends_with($rel, '.html')) {
                 continue;
             }
             $html = (string) file_get_contents("$dir/$rel");
             if (str_contains($html, self::MARKER)) {
-                Fs::write("$dir/$rel", strtr($html, $map));
+                Fs::write("$dir/$rel", self::fillHtml($html, $manifests));
             }
         }
+    }
+
+    /** fill() for one page's HTML (a preview's partial update re-renders single pages). @param array<string, string> $manifests */
+    public static function fillHtml(string $html, array $manifests): string
+    {
+        if (!str_contains($html, self::MARKER)) {
+            return $html;
+        }
+        $map = [];
+        foreach ($manifests as $lang => $url) {
+            $map[self::marker($lang)] = htmlspecialchars($url, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        }
+        return strtr($html, $map);
     }
 
     /** Whether a page goes in: not a special page, not hidden from search engines, not "search": false, not the results page. */

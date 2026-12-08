@@ -226,13 +226,13 @@ final class Seo
         }
 
         $trail = [];
-        for ($p = $page; $p !== null; $p = $p->parent !== null ? $this->site->page($p->parent, $lang) : null) {
+        for ($p = $page; $p !== null; $p = $p->parent !== null ? $this->site->pageMeta($p->parent, $lang) : null) {
             array_unshift($trail, $p);
             if (count($trail) > 20) {
                 break;
             }
         }
-        $home = $this->site->page(Page::HOME, $lang);
+        $home = $this->site->pageMeta(Page::HOME, $lang);
         if ($home !== null) {
             array_unshift($trail, $home);
         }

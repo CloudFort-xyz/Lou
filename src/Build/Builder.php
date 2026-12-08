@@ -123,8 +123,13 @@ final class Builder
         $search = new SearchIndex($site, self::shardOverKb($this->app));
         try {
             $count = 0;
+            $deps = [];   // previews: what each page read, so an edit re-renders only what it touches (partial())
             foreach ([...$site->allPages(), ...$site->pagedPages()] as $page) {
+                $live || $site->startReads();
                 $html = (new View($site, $page, $mode))->render();
+                if (!$live) {
+                    $deps[self::key($page)] = $site->stopReads();
+                }
                 if ($page->pageNo === 1) {
                     $audit->page($page, $html);
                     $search->add($page, $html, $site->url($page->id, $page->lang));
@@ -133,13 +138,7 @@ final class Builder
                 if ($page->id === Page::HOME && $page->pageNo === 1 && $page->lang === $site->defaultLanguage()) {
                     $homeHtml = $html;   // its icon links give the admin's tab icon (SiteIcon)
                 }
-                if ($inject !== '') {
-                    $snippet = strtr($inject, ['{page}' => Html::escape($page->id), '{lang}' => Html::escape($page->lang)]);
-                    $html = str_contains($html, '</body>') ? str_replace('</body>', $snippet . "\n</body>", $html) : $html . $snippet;
-                }
-                $url = $site->path($page->id, $page->lang);
-                $file = str_ends_with($url, '.html') ? $tmp . $url : $tmp . $url . 'index.html';
-                Fs::write($file, $html);
+                $this->writePage($site, $page, $tmp, self::injected($html, $inject, $page));
                 $count++;
             }
             array_push($warnings, ...$site->warnings()); // and what rendering found (array_unique below drops the repeats)
@@ -192,7 +191,8 @@ final class Builder
             }
             // the search index (the endpoint folder's search/, also inside previews), then its address in the pages
             $searchDir = $this->app->endpoint('search');
-            SearchIndex::fill($tmp, $search->write($tmp . $searchDir, $urlPrefix . $searchDir));
+            $manifests = $search->write($tmp . $searchDir, $urlPrefix . $searchDir);
+            SearchIndex::fill($tmp, $manifests);
         } catch (\Throwable $e) {
             Fs::removeDir($tmp);
             throw $e;
@@ -227,7 +227,137 @@ final class Builder
         }
 
         return ['id' => $id, 'output' => $out, 'pages' => $count, 'warnings' => array_values(array_unique($warnings)), 'redirects' => $report, 'seo' => $audit->finish(),
-            'indexnow' => $pinged ?? null, 'hidden_links' => $site->hiddenLinks()];
+            'indexnow' => $pinged ?? null, 'hidden_links' => $site->hiddenLinks()]
+            + ($live ? [] : ['deps' => $deps, 'hashes' => self::hashes($site), 'search' => $manifests]);
+    }
+
+    /**
+     * Re-render only what an edit touched, into an existing preview build (no temp folder, no swap: previews are
+     * private and each file is written atomically). $state is what the last build of $outDir returned or what this
+     * returned last time (deps, hashes, search); $changed the page ids whose content files changed (entries as
+     * "<collection>/<id>") => the languages of those files ("*" for an entry's shared.json), $assets the files under
+     * assets/ that changed or went away.
+     *
+     * Returns null when the edit needs a full build: a page was added or removed, or a changed page's address,
+     * template, parent, kind, visibility or list changed. Pages re-rendered: the changed ones, and every page whose
+     * last render read them (Site::startReads()). The preview's search index is not updated until its next full build.
+     *
+     * @param array{deps: array<string, list<string>>, hashes: array<string, array{0: string, 1: string, 2: string}>, search?: array<string, string>} $state
+     * @param array<string, list<string>> $changed
+     * @param list<string> $assets
+     * @return ?array{id: string, pages: int, rendered: list<string>, warnings: list<string>, deps: array, hashes: array}
+     */
+    public function partial(string $mode, string $outDir, string $urlPrefix, string $inject, array $state, array $changed, array $assets): ?array
+    {
+        if ($mode === View::MODE_LIVE) {
+            throw new LouException('Partial builds are for previews only');
+        }
+        return BuildLock::run($this->app, function () use ($mode, $outDir, $urlPrefix, $inject, $state, $changed, $assets): ?array {
+            $out = rtrim($outDir, '/');
+            if (!is_dir($out)) {
+                return null;
+            }
+            $site = Site::load($this->app, $urlPrefix, false);
+            $embeds = new Embeds($this->app, $this->http ?? new CurlHttpClient(8));
+            $site->useEmbeds($embeds);
+            $hashes = self::hashes($site);
+            if (array_keys($hashes) != array_keys($state['hashes'] ?? []) || array_keys($state['deps'] ?? []) != array_keys($hashes)) {
+                return null;   // pages came or went
+            }
+            $touched = [];   // reads that now give something else
+            $redo = [];      // pages whose own content changed
+            foreach ($hashes as $key => [$structure, $meta, $fields]) {
+                $pageId = explode('|', $key, 2)[0];
+                if (!isset($changed[Page::stripPageNo($pageId)])) {
+                    continue;
+                }
+                [$oldStructure, $oldMeta, $oldFields] = $state['hashes'][$key];
+                if ($structure !== $oldStructure) {
+                    return null;
+                }
+                if ($meta !== $oldMeta) {
+                    $touched["meta:$pageId"] = $touched["page:$pageId"] = true;
+                    $touched['all'] = true;   // children() and other page lists show titles and descriptions
+                }
+                if ($fields !== $oldFields) {
+                    $touched["page:$pageId"] = true;
+                }
+                if ($meta !== $oldMeta || $fields !== $oldFields) {
+                    $redo[$key] = true;
+                }
+            }
+            foreach ($changed as $pageId => $langs) {
+                if (str_contains((string) $pageId, '/')) {
+                    // an entry (with or without a page of its own): its collection's lists in those languages show it
+                    foreach (in_array('*', $langs, true) ? $site->languages() : $langs as $lang) {
+                        $touched['collection:' . explode('/', (string) $pageId, 2)[0] . "|$lang"] = true;
+                    }
+                }
+            }
+            $deps = $state['deps'];
+            $rendered = [];
+            foreach ([...$site->allPages(), ...$site->pagedPages()] as $page) {
+                $key = self::key($page);
+                if (!isset($redo[$key]) && !array_intersect_key($touched, array_flip($deps[$key]))) {
+                    continue;
+                }
+                $site->startReads();
+                $html = (new View($site, $page, $mode))->render();
+                $deps[$key] = $site->stopReads();
+                $html = SearchIndex::fillHtml($html, $state['search'] ?? []);
+                $this->writePage($site, $page, $out, self::injected($html, $inject, $page));
+                $rendered[] = $key;
+            }
+            foreach ($assets as $rel) {
+                $from = $this->app->siteDir . '/' . $rel;
+                is_file($from) ? Fs::copyFile($from, "$out/$rel", true) : @unlink("$out/$rel");
+            }
+            $embeds->writeThumbs($out);
+            return ['id' => gmdate('Ymd-His') . '-' . bin2hex(random_bytes(3)), 'pages' => count($rendered), 'rendered' => $rendered,
+                'warnings' => array_values(array_unique([...$site->warnings(), ...$embeds->warnings()])), 'deps' => $deps, 'hashes' => $hashes,
+                'search' => $state['search'] ?? []];
+        });
+    }
+
+    /** "<page id>|<lang>", the key of a rendered page in deps and hashes. */
+    private static function key(Page $page): string
+    {
+        return $page->id . '|' . $page->lang;
+    }
+
+    /**
+     * Per rendered page: [what decides its address and template (a change needs a full build), what other pages
+     * show of it (title, menu label, description, settings), its fields].
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    private static function hashes(Site $site): array
+    {
+        $out = [];
+        foreach ([...$site->allPages(), ...$site->pagedPages()] as $p) {
+            $data = $p->data;
+            unset($data['fields']);
+            $out[self::key($p)] = [
+                md5(serialize([$p->slug, $p->template, $p->parent, $p->kind, $p->visibility, $p->pageNo, $data['list'] ?? null, $data['slug'] ?? null])),
+                md5(serialize([$p->title, $p->menuLabel, $p->description, $data])),
+                md5(serialize($p->fields)),
+            ];
+        }
+        return $out;
+    }
+
+    private static function injected(string $html, string $inject, Page $page): string
+    {
+        if ($inject === '') {
+            return $html;
+        }
+        $snippet = strtr($inject, ['{page}' => Html::escape($page->id), '{lang}' => Html::escape($page->lang)]);
+        return str_contains($html, '</body>') ? str_replace('</body>', $snippet . "\n</body>", $html) : $html . $snippet;
+    }
+
+    private function writePage(Site $site, Page $page, string $dir, string $html): void
+    {
+        $url = $site->path($page->id, $page->lang);
+        Fs::write(str_ends_with($url, '.html') ? $dir . $url : $dir . $url . 'index.html', $html);
     }
 
     /**

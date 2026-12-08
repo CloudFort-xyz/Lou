@@ -44,6 +44,7 @@ final class Collections
     private array $notes = [];
     /** @var (\Closure(Entry): string)|null an entry's effective visibility (Site adds its base page's); default: its own */
     private ?\Closure $visibilityOf = null;
+    private ?\Closure $onRead = null;
 
     private function __construct(private readonly string $siteDir, private readonly array $languages)
     {
@@ -169,6 +170,12 @@ final class Collections
 
     // ---------------------------------------------------------------- entries and terms
 
+    /** Site records which collections a page reads (Site::startReads()). */
+    public function onRead(\Closure $fn): void
+    {
+        $this->onRead = $fn;
+    }
+
     /** How lists tell an entry's effective visibility: Site passes one that also looks at the base page. */
     public function useVisibility(\Closure $fn): void
     {
@@ -193,11 +200,13 @@ final class Collections
     /** @return list<Entry> entries of a collection in a language, in the collection's order */
     public function entries(string $collection, string $lang): array
     {
+        $this->onRead !== null && ($this->onRead)("collection:$collection|$lang");
         return array_values($this->entries[$collection][$lang] ?? []);
     }
 
     public function entry(string $collection, string $id, string $lang): ?Entry
     {
+        $this->onRead !== null && ($this->onRead)("collection:$collection|$lang");
         return $this->entries[$collection][$lang][$id] ?? null;
     }
 

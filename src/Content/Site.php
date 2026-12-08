@@ -42,6 +42,16 @@ final class Site
     /** @var array<string, ?Page> memoised firstWithTemplate(), "template|lang" => page */
     private array $byTemplate = [];
     private bool $loaded = false;
+    /**
+     * What the page being rendered reads of other content, while a preview build records it (startReads()):
+     * "page:<id>" (a page or entry page, fields included), "meta:<id>" (only its title, menu label, visibility and
+     * the like), "collection:<id>|<lang>" (any entry of a collection in a language) and "all" (the page list). A later edit then
+     * re-renders only the pages that read what it changed (Builder::partial()).
+     * @var ?array<string, true>
+     */
+    private ?array $reads = null;
+    /** @var array<string, list<string>> what each memoised list read, replayed on a memo hit */
+    private array $listReads = [];
 
     /** The word in the address of a list's further pages (/news/page/2/), and their title, when strings lack pagination.*. */
     private const PAGING = [
@@ -104,13 +114,50 @@ final class Site
 
     public function page(string $id, string $lang): ?Page
     {
+        $this->noteRead("page:$id");
         return $this->pages[$id][$lang] ?? $this->paged[$id][$lang] ?? null;
+    }
+
+    /**
+     * page() for callers that read only what isn't in its fields (title, menu label, description, parent,
+     * visibility, SEO settings): menus, breadcrumbs, language links. Editing the page's fields then leaves the
+     * pages that only show it in a menu alone (see startReads()).
+     */
+    public function pageMeta(string $id, string $lang): ?Page
+    {
+        $this->noteRead("meta:$id");
+        return $this->pages[$id][$lang] ?? $this->paged[$id][$lang] ?? null;
+    }
+
+    /** Start recording what is read (one page's render in a preview build). */
+    public function startReads(): void
+    {
+        $this->reads = [];
+    }
+
+    /** @return list<string> what was read since startReads(); stops recording */
+    public function stopReads(): array
+    {
+        $keys = array_keys($this->reads ?? []);
+        $this->reads = null;
+        return $keys;
+    }
+
+    public function noteRead(string $key): void
+    {
+        if ($this->reads !== null) {
+            $this->reads[$key] = true;
+        }
     }
 
     /** Collections, taxonomies, terms and entries (SPEC 4.1). */
     public function collections(): Collections
     {
-        return $this->collections ??= Collections::load($this->app->siteDir, $this->languages());
+        if ($this->collections === null) {
+            $this->collections = Collections::load($this->app->siteDir, $this->languages());
+            $this->collections->onRead(fn (string $key) => $this->noteRead($key));
+        }
+        return $this->collections;
     }
 
     /**
@@ -120,6 +167,7 @@ final class Site
      */
     public function pagedPages(): array
     {
+        $this->noteRead('all');
         $out = [];
         foreach ($this->paged as $byLang) {
             foreach ($byLang as $p) {
@@ -156,11 +204,19 @@ final class Site
     {
         $key = $page->baseId() . '|' . $page->lang;
         if (isset($this->lists[$key])) {
+            foreach ($this->listReads[$key] as $read) {
+                $this->noteRead($read);
+            }
             return $this->lists[$key];
         }
+        $outer = $this->reads;
+        $this->reads = [];
         $spec = $this->listSpec($page);
-        return $this->lists[$key] = $spec === null ? []
+        $this->lists[$key] = $spec === null ? []
             : $this->collections()->query($spec['collection'], $page->lang, $spec['term'], $spec['where'], $spec['sort']);
+        $this->listReads[$key] = array_keys($this->reads);
+        $this->reads = $outer === null ? null : $outer + $this->reads;
+        return $this->lists[$key];
     }
 
     /** How many pages a paged list has (1 when it lists nothing or everything fits). */
@@ -176,12 +232,14 @@ final class Site
     /** The page of an entry, or null when its collection has no base page. */
     public function entryPage(Entry $e): ?Page
     {
+        $this->noteRead('meta:' . $e->key());
         return $this->pages[$e->key()][$e->lang] ?? null;
     }
 
     /** The archive page of a term, or null when the taxonomy has none (or the term has no entries in that language). */
     public function termPage(Term $t): ?Page
     {
+        $this->noteRead('meta:' . $t->pageId());
         return $this->pages[$t->pageId()][$t->lang] ?? null;
     }
 
@@ -208,6 +266,13 @@ final class Site
     /** @return list<Page> every page in every language (for the live build: without hidden ones) */
     public function allPages(): array
     {
+        $this->noteRead('all');
+        return $this->listAll();
+    }
+
+    /** allPages() without noting the read (the search page lookup: which page has a template only changes with a full build). */
+    private function listAll(): array
+    {
         if ($this->allPages !== null) {
             return $this->allPages;
         }
@@ -231,7 +296,7 @@ final class Site
         $key = "$template|$lang";
         if (!$this->loaded || !array_key_exists($key, $this->byTemplate)) {
             $found = null;
-            foreach ($this->allPages() as $p) {
+            foreach ($this->listAll() as $p) {
                 if ($p->lang === $lang && $p->template === $template) {
                     $found = $p;
                     break;
@@ -252,6 +317,7 @@ final class Site
      */
     public function hiddenPages(): array
     {
+        $this->noteRead('all');
         $out = [];
         foreach ([$this->pages, $this->paged] as $map) {
             foreach ($map as $byLang) {
@@ -297,6 +363,7 @@ final class Site
     /** @return array<string, Page> the page in each language it exists in */
     public function translations(string $id): array
     {
+        $this->noteRead("page:$id");
         return $this->pages[$id] ?? [];
     }
 
@@ -351,7 +418,8 @@ final class Site
         if (isset($this->urls[$key])) {
             return $this->urls[$key];
         }
-        $page = $this->page($id, $lang)
+        // an address depends only on slugs and parents, and changing those rebuilds every page: no noteRead()
+        $page = $this->pages[$id][$lang] ?? $this->paged[$id][$lang]
             ?? throw new LouException("Link to unknown page '$id' in language '$lang'");
 
         if ($page->pageNo > 1) {

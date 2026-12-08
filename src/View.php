@@ -153,7 +153,7 @@ final class View
             }
             $lang = $this->page->lang;
             $edit = $this->mode === self::MODE_EDIT ? ' data-lou-page="' . Html::escape($p[1] . ($p[2] ?? '')) . '"' : '';
-            if ($this->site->page($p[1], $lang) === null) {
+            if ($this->site->pageMeta($p[1], $lang) === null) {
                 $this->site->warn("Page '{$this->page->id}' ($lang): the text in '$path' links to page '{$p[1]}', which doesn't exist in this language, so the link was left out");
                 return $edit !== '' ? ' href="#"' . $edit : '';
             }
@@ -664,7 +664,7 @@ final class View
         $build = function (array $items) use (&$build): array {
             $out = [];
             foreach ($items as $item) {
-                $page = $this->site->page($item['page'], $this->page->lang);
+                $page = $this->site->pageMeta($item['page'], $this->page->lang);
                 if ($page === null || !$page->isListed()) {
                     continue;
                 }
@@ -924,7 +924,7 @@ final class View
         $base = rtrim((string) $this->site->app->config['base_url'], '/');
         $out = [];
         foreach ($this->site->languages() as $lang) {
-            $p = $this->site->page($this->page->id, $lang);
+            $p = $this->site->pageMeta($this->page->id, $lang);
             if ($p === null || ($p->isHidden() && $lang !== $this->page->lang)) {
                 continue; // (a hidden page shows itself in previews, but no switcher links to it)
             }
@@ -955,7 +955,7 @@ final class View
         $out .= '<link rel="canonical" href="' . $canonical . '">' . "\n";
         // hidden pages don't take part in hreflang, and are never named as another page's alternate
         $alts = $noindex ? [] : array_values(array_filter($this->alternates(),
-            fn (array $a) => !$seo->noindex($this->site->page($this->page->id, $a['lang']))));
+            fn (array $a) => !$seo->noindex($this->site->pageMeta($this->page->id, $a['lang']))));
         if (count($alts) > 1) {
             foreach ($alts as $a) {
                 $out .= '<link rel="alternate" hreflang="' . $a['lang'] . '" href="' . $a['absolute'] . '">' . "\n";
@@ -968,7 +968,7 @@ final class View
         if ($this->page->pageNo === 1) {
             foreach (Feeds::forPage($this->site, $this->page) as $col) {
                 if (($feed = Feeds::path($this->site, $col, $this->page->lang)) !== null) {
-                    $list = $this->site->page((string) $col->base, $this->page->lang);
+                    $list = $this->site->pageMeta((string) $col->base, $this->page->lang);
                     $out .= '<link rel="alternate" type="application/atom+xml" title="' . Html::escape($list->title ?? $col->id)
                         . '" href="' . Html::escape($base . $feed) . '">' . "\n";
                 }
