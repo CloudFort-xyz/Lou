@@ -139,6 +139,39 @@ trait PageRoutes
     }
 
     /**
+     * The pages a link in rich text can point to (the link dialog of the text editors), from the user's draft: pages first,
+     * then each collection's entries that have pages. A link saves the id ("page:contact"), so it follows slug changes.
+     */
+    private function rGetLinkPages(): Response
+    {
+        $lang = (string) ($this->req->query['lang'] ?? '');
+        $site = Site::load($this->draft()->app());
+        $lang = in_array($lang, $site->languages(), true) ? $lang : $site->defaultLanguage();
+        $groups = ['' => []];
+        foreach ($site->allPages() as $p) {
+            if ($p->lang !== $lang || $p->isSpecial() || $p->pageNo > 1 || $p->kind === Page::KIND_TERM) {
+                continue;
+            }
+            $group = '';
+            if ($p->kind === Page::KIND_ENTRY) {
+                $col = $site->collections()->collection(explode('/', $p->id, 2)[0]);
+                if ($col === null || $col->base === null) {
+                    continue;
+                }
+                $group = Collection::in($col->label, $this->i18n()->lang);
+            }
+            $groups[$group][] = ['id' => $p->id, 'title' => $p->title !== '' ? $p->title : $p->id, 'path' => $site->path($p->id, $lang)];
+        }
+        $out = [];
+        foreach ($groups as $group => $pages) {
+            foreach ($pages as $page) {
+                $out[] = $page + ['group' => $group];
+            }
+        }
+        return Response::json(200, ['ok' => true, 'lang' => $lang, 'pages' => $out]);
+    }
+
+    /**
      * What the page settings' "Search engines" box shows: the result and share card previews and the technical details.
      * @return array{title: string, seo_title: string, noindex: bool, nosearch: bool, site_search: bool, site_name: string,
      *               pattern: string, url: string, image: string, image_from: string, social: bool, structured: string}

@@ -524,10 +524,35 @@ fieldset.form-protection p{margin:0}
 .entry-filters label{display:flex;flex-direction:column;gap:.2rem;font-weight:600}
 .entry-form .req{color:var(--err);font-weight:400}
 .entry-form .shared-note{color:var(--muted);font-weight:400;font-size:.875em}
-.rich-box{border:1px solid var(--field-line);border-radius:var(--radius);background:var(--field);margin:.25rem 0 .8rem}
+/* rich text (rich.js): the box holds the toolbar and the editable area */
+.rich-box{border:1px solid var(--field-line);border-radius:var(--radius);background:var(--field);margin:.25rem 0 .8rem;font-weight:400}
 .rich-bar{display:flex;flex-wrap:wrap;gap:.3rem;padding:.35rem;border-bottom:1px solid var(--line);background:var(--stripe);border-radius:var(--radius) var(--radius) 0 0}
-.rich-box [contenteditable]{min-height:8rem;padding:.6rem .75rem;color:var(--ink);outline-offset:-2px}
-.rich-box [contenteditable] > :first-child{margin-top:0}
+.rich-bar .btn{min-width:2.1rem}
+.rich-bar .lou-rich-bold{font-weight:700}.rich-bar .lou-rich-italic{font-style:italic;font-family:Georgia,serif}
+.rich-bar .lou-rich-clear{margin-left:auto}
+.rich-bar [aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.rich-edit{min-height:8rem;padding:.6rem .75rem;color:var(--ink);outline-offset:-2px;border-radius:0 0 var(--radius) var(--radius)}
+.rich-edit > :first-child{margin-top:0}.rich-edit > :last-child{margin-bottom:0}
+.rich-edit a{color:var(--accent);text-decoration:underline}
+.rich-edit h2,.panel .rich-edit h2{margin:.9em 0 .4em;padding:0;border:0;font-size:1.25rem}.rich-edit h3{margin:.8em 0 .35em;font-size:1.1rem}
+.rich-box .field-error{margin:0;padding:.4rem .75rem;color:var(--err);background:var(--err-bg);border-top:1px solid var(--line)}
+/* the page editor's rich text box in the sidebar (views/edit.php, admin-editor.js) */
+.text-box{margin:.8rem 0;padding:.7rem .75rem;border:2px solid #f79009;border-radius:var(--radius);background:var(--card)}
+.text-box[hidden]{display:none}
+@media (min-width:60rem){.editor:has(#text-box:not([hidden])){grid-template-columns:26rem 1fr}} /* more room while a text is open */
+.panel .text-box h2#text-box-title{margin:0 0 .5rem;padding:0;border:0;font-size:1rem}
+.text-box .rich-bar{gap:.25rem}.text-box .rich-bar .btn{min-width:1.85rem;padding-inline:.3rem}
+.text-box .rich-box{margin:0 0 .5rem}
+.text-box .rich-edit{min-height:6rem;max-height:55vh;overflow:auto}
+.text-box p{margin:.3rem 0 .6rem}
+/* the link dialog (rich.js), in the admin */
+.lou-linkbox{position:fixed;z-index:1000;left:50%;top:20%;transform:translateX(-50%);width:min(28rem,calc(100vw - 2rem));display:flex;flex-direction:column;gap:.6rem;
+  padding:1rem 1.1rem;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 10px 30px rgba(0,0,0,.25);font-weight:400}
+.lou-linkbox label{display:flex;flex-direction:column;gap:.25rem;font-weight:600}
+.lou-linkbox small{color:var(--muted)}
+.lou-linkbox-error{margin:0;color:var(--err)}
+.lou-linkbox-actions{display:flex;flex-wrap:wrap;gap:.4rem}
+.lou-linkbox-actions .lou-linkbox-ok{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn-small{padding:.15rem .5rem;font-size:.875em}
 .list-field,.group-field{border:1px solid var(--line);border-radius:var(--radius);padding:.6rem .75rem;margin:.25rem 0 .8rem}
 .list-row{border:1px solid var(--line-soft);border-radius:var(--radius);padding:.6rem .75rem;margin:0 0 .6rem;background:var(--stripe)}
