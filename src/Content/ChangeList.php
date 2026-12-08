@@ -139,7 +139,7 @@ final class ChangeList
         return match (true) {
             str_starts_with($path, 'content/pages/')                            => 'pages',
             str_starts_with($path, 'content/entries/'), str_starts_with($path, 'content/terms/') => 'entries',
-            str_starts_with($path, 'collections/'), str_starts_with($path, 'taxonomies/'), str_starts_with($path, 'fields/') => 'menu',
+            str_starts_with($path, 'collections/'), str_starts_with($path, 'taxonomies/'), str_starts_with($path, 'fields/'), str_starts_with($path, 'page-types/') => 'menu',
             str_starts_with($path, 'content/')                                  => 'text',
             in_array($path, ['menu.json', 'config.php', 'redirects.json', 'code.json'], true) => 'menu',
             str_starts_with($path, 'templates/'), $path === 'custom.css', (bool) preg_match('#^assets/(css|js|fonts?)/#', $path) => 'design',
@@ -173,6 +173,9 @@ final class ChangeList
         }
         if (preg_match('#^fields/([^/]+)\.json$#', $path, $m)) {
             return self::say($tr, 'Fields of pages with the template {name}', ['name' => $m[1]]);
+        }
+        if (preg_match('#^page-types/([^/]+)\.json$#', $path, $m)) {
+            return self::say($tr, 'Page type: {name}', ['name' => $m[1]]);
         }
         if (preg_match('#^(collections|taxonomies)/([^/]+)\.json$#', $path, $m)) {
             return $m[1] === 'collections' ? self::say($tr, 'Collection settings and fields: {name}', ['name' => $m[2]])

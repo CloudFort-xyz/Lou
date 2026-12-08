@@ -62,6 +62,7 @@ lou/                      ← repository / install root (NOT web-accessible)
 │   │   ├── site/<lang>.json      ← global content per language: company info, footer
 │   │   ├── strings/<lang>.json   ← UI strings ("Read more", form labels, errors)
 │   │   └── pages/<page-id>/<lang>.json   ← one folder per page, one file per language
+│   ├── page-types/       ← what new pages can start from (label, template, starter fields), optional
 │   ├── templates/        ← plain PHP templates + partials
 │   └── assets/           ← css, js, images, fonts
 ├── var/                  ← runtime data (gitignored)
@@ -139,6 +140,61 @@ site/content/pages/about/hu.json
   plus `label`).
 - If a page lacks a language file, it isn't built in that language. The
   build lists it as a warning, and the language switcher hides it.
+
+### Adding, copying and deleting pages
+
+People add pages in the admin (Pages → **Add a page**) and assistants with
+`create_page`; both go through `Lou\Content\PageMaker`, in the person's
+draft, so a new page goes live through Review and publish like any edit.
+
+- **New pages and copies start hidden** in every language
+  (`"visibility": "hidden"`), so a half-finished page can't go live with
+  someone else's publish. "Show on the site" (see *Visibility*) puts it out.
+- A new page starts from a **page type** or as a **copy of any page** (its
+  template, fields and other keys in each language; not its title, slug,
+  menu label, description, search engine title, order or parent). Page
+  types live in `site/page-types/<type>.json`:
+
+  ```json
+  {
+    "label": { "en": "Job ad", "hu": "Álláshirdetés" },
+    "help": { "en": "A position with a description and how to apply." },
+    "template": "job",
+    "parent": "careers",
+    "menu": false,
+    "fields": { "hero": { "title": "New position" } }
+  }
+  ```
+
+  `fields` are the starter fields of every language; `"copy": "<page id>"`
+  starts from that page's content instead. A site without page types
+  offers one **Blank page** (template `page`) when it has
+  `templates/page.php`.
+- The form asks for a title per language (the others start with the default
+  language's), where it goes (the type's parent, the copied page's parent,
+  the top level or any page) and whether to **add it to the menu** (under
+  its parent's menu item when the parent is in the menu, else at the end;
+  a hidden page stays out of the built menu). The id and slugs are made from
+  the titles (`-2`, `-3`… when taken); slugs can be set in a fold.
+- **Duplicate** (any page but home and not-found) copies every language
+  next to the original as `<id>-N`, slug `<slug>-N`, title "… (N)", hidden.
+  Child pages aren't copied.
+- **Slugs can be changed by anyone until the page has been live**
+  (`PageMaker::wasLive()`: the page is in `var/lastmod.json`, which keeps
+  pages hidden after they were live, marked `"hidden": true`). After that
+  only admins change slugs, because the old address needs a redirect. The
+  same holds for entries.
+- **Delete** (editors and admins; contributors only pages of
+  `config['admin']['repeatable']` templates, e.g. job ads) opens a page that
+  asks where visitors of its addresses go: the page above it (default), any
+  other page, or "gone" (410). For each language that was live it writes an
+  entry in `site/redirects.json` (`"auto": "gone"`), retargets redirects that
+  pointed at the page, and takes the page out of `menu.json` (its sub-items
+  take its place). It lists pages whose rich text links to it (those links
+  are left out once it's gone). Home, not-found, pages with pages under them,
+  a collection's or taxonomy's page and pages that a template or
+  `config.php` names in quotes (`$v->url('contact')`, a form's thank-you
+  page) can't be deleted here; the page offers Hide instead.
 
 ### Visibility
 
@@ -1377,13 +1433,15 @@ keys that change touched are put back.
   `back`). Review describes the change as "On the site: Live → Hidden".
   Duplicating an entry makes a hidden copy, so a half-changed copy can't go
   live with someone else's publish.
-- **Repeatable pages:** templates listed in `config['admin']['repeatable']`
-  (e.g. `['job']` for job ads) get **Duplicate** and **Delete** in the page
-  list. Duplicate copies the page in every language as `<id>-N` with slug
-  `<slug>-N` and opens the copy in the editor; Delete refuses pages that have
-  children or are in the menu. Both happen in the person's draft, so nothing
-  goes live until it is published. Other page types can only be created or
-  removed in the repository or through an assistant.
+- **Adding, copying and deleting pages** (see 4, *Adding, copying and
+  deleting pages*): **Add a page** on the Pages list (`GET/POST ?r=page-new`:
+  `title[<lang>]`, `from` = a page type or `copy:` with `copy`, `parent`
+  (`-` = top level), `menu`, `slug[<lang>]`), **Duplicate** on every page
+  but home and not-found (`POST ?r=page-duplicate`), and **Delete**
+  (`GET ?r=page-delete&page=…` asks where visitors go, `POST` with `to` =
+  `parent`, `page` + `to_page`, or `gone`). Templates listed in
+  `config['admin']['repeatable']` (e.g. `['job']`) let contributors delete
+  those pages too. All of it happens in the person's draft.
 - **Profile and admin languages.** Every user has a Profile page (the user
   name in the top bar) with their own preferences, stored with the user in
   `var/users.json` under `prefs`: admin language (English or Hungarian),
@@ -1794,6 +1852,11 @@ without approval.
   `set_visibility` (`ids`: page ids and `<collection>/<id>`, `visibility`:
   live, unlisted or hidden, optional `languages`; `save_entry` also takes
   `visibility`; `describe_site` and `list_entries` show it),
+  `list_page_types` (read-only: page types and every page with its parent
+  and visibility), `create_page` (`titles`, `type` or `copy`, optional
+  `parent`, `slugs`, `menu`, `id`; hidden), `duplicate_page` (`id`; hidden
+  copy) and `delete_page` (`id`, optional `redirect_to`: a page id or
+  `gone`; same rules as the admin),
   `save_schema` (a collection or taxonomy definition, or a page template's
   field schema with `kind: page_fields`, checked; problems of existing
   entries or pages are returned, the draft keeps it).
@@ -1970,6 +2033,8 @@ Built (0.8):
   downloads (admin and MCP `upload_site_file`).
 - Visibility for pages and entries (live, unlisted, hidden) with one-click
   Hide / Show in the admin and `set_visibility` for assistants.
+- Adding pages (page types or a copy), duplicating and deleting them with
+  redirects, in the admin and over MCP.
 
 Planned or under consideration:
 

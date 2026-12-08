@@ -218,7 +218,7 @@ trait CollectionRoutes
             'collection' => $col, 'collectionLabel' => Collection::in($col->label, $this->i18n()->lang), 'singular' => $label,
             'id' => $id, 'lang' => $lang, 'languages' => $langs, 'data' => $data ?? [], 'fields' => $fields, 'shared' => $shared,
             'copiedFrom' => $copiedFrom ?? null, 'existing' => $existing ?? [], 'pages' => $pages, 'linked' => $linked, 'terms' => $terms,
-            'canSlug' => $this->role() === 'admin', 'uiLang' => $this->i18n()->lang,
+            'canSlug' => $this->canSlug($id === '' ? '' : "{$col->id}/$id"), 'uiLang' => $this->i18n()->lang,
             'url' => $id !== '' && $site?->page("{$col->id}/$id", $lang) !== null ? $site->path("{$col->id}/$id", $lang) : null,
             'assets' => Previews::urlPrefix($this->app, (new Previews($this->app))->editor($this->owner())),
             'history' => $id !== '' ? $this->historyState("{$col->id}/$id") : null,
@@ -368,7 +368,7 @@ trait CollectionRoutes
             $language[$k] = trim($this->req->input($k)) === '' ? null : trim($this->req->input($k));
         }
         $language['noindex'] = $this->req->input('noindex') === '1' ? true : null;
-        if ($this->role() === 'admin' && trim($this->req->input('slug')) !== '') {
+        if ($this->canSlug($id === '' ? '' : "{$col->id}/$id") && trim($this->req->input('slug')) !== '') {
             $language['slug'] = trim($this->req->input('slug'));
         }
         $shared = ['fields' => $sharedValues];

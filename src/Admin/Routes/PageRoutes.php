@@ -13,6 +13,7 @@ use Lou\Content\ContentStore;
 use Lou\Content\History;
 use Lou\Content\Page;
 use Lou\Content\Presence;
+use Lou\Content\PageMaker;
 use Lou\Content\Seo;
 use Lou\Content\Site;
 use Lou\Content\Visibility;
@@ -79,7 +80,7 @@ trait PageRoutes
         }
         $store = new ContentStore($this->draft()->app());
         foreach ($rows as &$row) {
-            $row['repeatable'] = $store->isRepeatable($row['id']);
+            $row['deletable'] = $this->canDeletePage($store, $row['id']);
             $main = reset($row['translations']);
             $row['schema'] = $main !== false && $site->collections()->pageFields($main->template) !== null;
         }
@@ -127,6 +128,7 @@ trait PageRoutes
             'seo'     => $this->seoInfo($site, $page),
             'history' => $this->historyState($id),
             'presence' => $this->presence($page->id, $lang),
+            'canSlug' => $this->canSlug($page->baseId()),
         ], 200, 'edit-layout');
     }
 
@@ -214,6 +216,7 @@ trait PageRoutes
         return Response::json(200, ['ok' => true, 'page' => $page->id, 'lang' => $page->lang, 'title' => $page->title,
             'description' => $page->description, 'menu_label' => $page->data['menu_label'] ?? '', 'slug' => $page->slug,
             'special' => in_array($page->id, [Page::HOME, Page::NOT_FOUND], true),
+            'can_slug' => $this->canSlug($page->baseId()),
             'seo' => $this->seoInfo($site, $page),
             'history' => $this->historyState($page->id),
             'presence' => $this->presence($page->id, $page->lang, preg_match('/^[a-f0-9]{16}$/', (string) ($this->req->query['tab'] ?? '')) ? (string) $this->req->query['tab'] : null)]);
@@ -353,7 +356,7 @@ trait PageRoutes
                 $meta[$k] = $this->req->input($k);
             }
         }
-        $this->inDraft(fn (ContentStore $c) => $c->setMeta($id, $lang, $meta, $this->role() === 'admin'), [$id, $lang, 'Page settings']);
+        $this->inDraft(fn (ContentStore $c) => $c->setMeta($id, $lang, $meta, $this->canSlug(Page::stripPageNo($id))), [$id, $lang, 'Page settings']);
         $this->db->audit('editor', 'meta', "$id/$lang " . implode(',', array_keys($meta)), $this->user());
         $site = Site::load($this->draft()->app());
         return $this->afterChange(['path' => $site->path($id, $lang)], $id);
@@ -396,27 +399,153 @@ trait PageRoutes
         return $this->afterChange(['done' => $done], $id);
     }
 
-    /** Copy a repeatable page (e.g. a job ad) in the draft and open the copy in the editor. */
+    /**
+     * Whether this person may change a page's or entry's slug: admins always, everyone else until the page has been on
+     * the live site (until then nothing links to its address, so no redirect is needed). '' = a new entry.
+     */
+    private function canSlug(string $id): bool
+    {
+        return $this->role() === 'admin' || $id === '' || !(new PageMaker($this->app))->wasLive($id);
+    }
+
+    /** Whether this person may delete the page: editors and admins, contributors only pages of admin.repeatable templates. */
+    private function canDeletePage(ContentStore $store, string $id): bool
+    {
+        return Users::atLeast($this->role(), 'editor') || $store->isRepeatable($id);
+    }
+
+    /** The "Add a page" form: a title per language, what to start from, where it goes, and the menu. */
+    private function rGetPageNew(): Response
+    {
+        $this->draft()->rebase();
+        $app = $this->draft()->app();
+        $site = Site::load($app);
+        $maker = new PageMaker($app);
+        $types = [];
+        foreach ($maker->types() as $id => $type) {
+            $types[$id] = ['label' => $this->typeText($type['label'], $id === PageMaker::BLANK),
+                'help' => $this->typeText($type['help'], $id === PageMaker::BLANK), 'parent' => $type['parent'], 'menu' => $type['menu']];
+        }
+        return $this->page($this->tr('Add a page'), 'page-new', [
+            'site' => $site, 'types' => $types, 'pages' => $this->pageChoices($site),
+            'copy' => $this->req->query['copy'] ?? '', 'parent' => $this->req->query['parent'] ?? null,
+        ]);
+    }
+
+    private function rPostPageNew(): Response
+    {
+        $titles = is_array($this->req->post['title'] ?? null) ? array_map('strval', $this->req->post['title']) : [];
+        $slugs = is_array($this->req->post['slug'] ?? null) ? array_map('strval', $this->req->post['slug']) : [];
+        $from = $this->req->input('from');
+        $copy = str_starts_with($from, 'copy:') ? substr($from, 5) : null;
+        $type = $copy === null ? $from : null;
+        if ($copy === '') {
+            $copy = $this->req->input('copy');
+        }
+        $parent = $this->req->input('parent');
+        $new = '';
+        $this->inDraft(function (ContentStore $c) use ($titles, $type, $copy, $parent, $slugs, &$new): void {
+            // "" keeps the type's or the copied page's place, "-" is the top level
+            $new = $c->pages()->create($titles, $type, $copy, match ($parent) { '' => null, '-' => '', default => $parent }, $slugs,
+                $this->req->input('menu') === '1');
+        });
+        $this->db->audit('editor', 'page-new', $new . ($copy !== null ? " (copy of $copy)" : " ($type)"), $this->user());
+        $this->rebuildDraftPreviews();
+        return $this->doneAt('r=edit&page=' . rawurlencode($new) . '&lang=' . rawurlencode($this->editLang(Site::load($this->draft()->app()))),
+            $this->tr('The page was added to your draft. It stays hidden: fill it in, then choose “Show on the site” and publish it on the Review page.'));
+    }
+
+    /** Copy a page in the draft (hidden) and open the copy in the editor. */
     private function rPostPageDuplicate(): Response
     {
         $id = $this->req->input('page');
         $new = '';
         $this->inDraft(function (ContentStore $c) use ($id, &$new): void {
-            $new = $c->duplicatePage($id);
+            $new = $c->pages()->duplicate($id);
         });
         $this->db->audit('editor', 'duplicate', "$id → $new", $this->user());
         $this->rebuildDraftPreviews();
-        return Response::redirect($this->self() . '?r=edit&page=' . rawurlencode($new) . '&lang=' . rawurlencode($this->editLang(Site::load($this->draft()->app()))));
+        return $this->doneAt('r=edit&page=' . rawurlencode($new) . '&lang=' . rawurlencode($this->editLang(Site::load($this->draft()->app()))),
+            $this->tr('Copied in your draft. The copy is hidden: change it, then choose “Show on the site” and publish it on the Review page.'));
     }
 
-    /** Delete a repeatable page in the draft; it goes live through review and publish like any edit. */
+    /** Asks where visitors of a deleted page should go, and says what else changes. */
+    private function rGetPageDelete(): Response
+    {
+        $this->draft()->rebase();
+        $app = $this->draft()->app();
+        $site = Site::load($app);
+        $id = (string) ($this->req->query['page'] ?? '');
+        $store = new ContentStore($app);
+        $maker = $store->pages();
+        $page = $site->page($id, $this->editLang($site));
+        if ($page === null || $page->kind !== Page::KIND_PAGE) {
+            throw new LouException($this->tr('Unknown page'));
+        }
+        if (!$this->canDeletePage($store, $id)) {
+            throw new LouException($this->tr('Only editors and admins can delete pages. You can hide it instead.'));
+        }
+        $parent = $page->parent !== null ? $site->page($page->parent, $page->lang) : null;
+        if ($parent?->isHidden()) {
+            $parent = $site->hiddenTarget($parent);
+        }
+        return $this->page($this->tr('Delete: {title}', ['title' => $page->title]), 'page-delete', [
+            'site' => $site, 'page' => $page, 'blocker' => ($b = $maker->blocker($id)) !== null ? $this->tr($b) : null,
+            'wasLive' => $maker->wasLive($id), 'parent' => $parent ?? $site->page(Page::HOME, $page->lang),
+            'linkedFrom' => $maker->linkedFrom($id), 'pages' => array_diff_key($this->pageChoices($site), [$id => 1, Page::NOT_FOUND => 1]),
+        ]);
+    }
+
+    /** Delete a page in the draft; it goes live through Review and publish like any edit. */
     private function rPostPageDelete(): Response
     {
         $id = $this->req->input('page');
-        $this->inDraft(fn (ContentStore $c) => $c->deletePage($id));
-        $this->db->audit('editor', 'delete', $id, $this->user());
+        $to = $this->req->input('to');
+        $to = $to === 'page' ? $this->req->input('to_page') : $to;
+        $this->inDraft(function (ContentStore $c) use ($id, $to): void {
+            if (!$this->canDeletePage($c, $id)) {
+                throw new LouException($this->tr('Only editors and admins can delete pages. You can hide it instead.'));
+            }
+            $c->pages()->delete($id, $to === 'parent' ? '' : $to);
+        });
+        $this->db->audit('editor', 'delete', $id . ($to !== '' && $to !== 'parent' ? " → $to" : ''), $this->user());
         $this->rebuildDraftPreviews();
         return $this->done('pages', $this->tr('The page was deleted in your draft. It disappears from the site when your changes are published.'));
+    }
+
+    /** @return array<string, string> page id => title (default language) with a dash per level, in tree order */
+    private function pageChoices(Site $site): array
+    {
+        $lang = $this->editLang($site);
+        $kids = [];
+        foreach ($site->allPages() as $p) {
+            if ($p->lang === $lang && $p->kind === Page::KIND_PAGE) {
+                $kids[$p->parent ?? ''][] = $p;
+            }
+        }
+        $out = [];
+        $walk = function (string $parent, int $depth) use (&$walk, &$kids, &$out): void {
+            $list = $kids[$parent] ?? [];
+            usort($list, fn (Page $a, Page $b) => [$a->id !== Page::HOME, (int) ($a->data['order'] ?? 0), $a->title]
+                <=> [$b->id !== Page::HOME, (int) ($b->data['order'] ?? 0), $b->title]);
+            foreach ($list as $p) {
+                $out[$p->id] = str_repeat('— ', $depth) . $p->title;
+                if ($depth < 10) {
+                    $walk($p->id, $depth + 1);
+                }
+            }
+        };
+        $walk('', 0);
+        return $out;
+    }
+
+    /** A page type's label or help in the admin language (a string, or {"en": …, "hu": …}); the built-in type is translated. */
+    private function typeText(string|array $v, bool $builtIn): string
+    {
+        if (is_array($v)) {
+            return Collection::in($v, $this->i18n()->lang);
+        }
+        return $builtIn ? $this->tr($v) : $v;
     }
 
     /**
