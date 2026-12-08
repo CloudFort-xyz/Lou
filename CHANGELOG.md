@@ -27,12 +27,18 @@ text of its GitHub release (`php lou release-notes --version=X`).
   duplicated, and deleting one asks where its address should go: the page above, another page, or "gone"
   (410). New pages and copies start hidden, and a page's address can be changed until it has been live.
   Assistants can do the same (`list_page_types`, `create_page`, `duplicate_page`, `delete_page`).
+- **See who else is working on a page.** The editor, entry forms and page field forms say who else has the
+  page open or has changes to it that aren't sent to Review yet, and Pages and the entry lists mark those
+  pages. Assistants get the same heads-up (and `describe_site` lists `others_working_on`). Nothing is locked.
 - **Links to pages by id in rich text.** The link dialog can point at a page (`page:<id>`), which is resolved
   to the right address in each language; the build warns when the page is missing.
 
 ### Changed
 
 - **Pasting from Google Docs or Word keeps the formatting that matters:** bold, italic, headings and lists.
+- **Pages list in site order.** Pages are listed as a tree (home first, sub-pages under their parent), each
+  with an "Add a subpage" action; entry lists switch between All, Live and Hidden. A page that can't be
+  deleted offers to hide it instead.
 - **Admin tabs show the site's own icon.** The browser tab of the admin uses the icon the live site links
   (`rel="icon"` on the home page), so several sites open side by side are easy to tell apart. Without one it
   stays Lou's icon, and the admin's top bar keeps the Lou logo.
