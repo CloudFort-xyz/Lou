@@ -3,6 +3,15 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## 0.8.4
+
+### Fixed
+
+- **Plain text keeps a "<" that doesn't start a tag.** Typing something like "<1%" into a plain text field
+  used to save an empty value, and Review then listed the change with no fields. Lou now removes only real
+  HTML tags from plain text and keeps everything else, in the editor, page details, shared texts, image alt
+  text, menu labels, term names, Review summaries and feeds. The text is still escaped on the page.
+
 ## 0.8.3
 
 ### Changed
