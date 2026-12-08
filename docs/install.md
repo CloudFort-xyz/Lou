@@ -75,7 +75,7 @@ Then fill in:
 
 You can also simply unpack the new zip over the install with FTP. The admin then shows "Lou was updated, rebuild now".
 
-On the command line: `php lou update` (latest release), `php lou update --check`, or `php lou update --zip=lou-0.8.4.zip`.
+On the command line: `php lou update` (latest release), `php lou update --check`, or `php lou update --zip=lou-0.9.0.zip`.
 
 An update only replaces Lou's code (`src/`, `stubs/`, `vendor-bundled/`, `starters/`, `lou`). Content, templates, images, the database, settings and secrets are never touched. The live site keeps working until the rebuild.
 

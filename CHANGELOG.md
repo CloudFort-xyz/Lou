@@ -3,6 +3,67 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## 0.9.0
+
+### New
+
+- **Admin bar on the live site.** People signed in to the admin can see a bar at the top of the live pages,
+  with links to the dashboard, Edit this page, Review (with the number of waiting changes) and their profile,
+  plus whether maintenance mode or assistants (MCP) are on. Turn it on under Settings → Admin bar (it is off
+  by default); each user can hide it under Profile. Visitors still get the same static pages with nothing
+  added: only requests that carry the signed-in person's cookie get the bar, and those answers are never
+  cached. Behind a CDN or full-page cache such as Cloudflare, add a rule that skips the cache for the `ab`
+  cookie; Settings → Admin bar explains how.
+- **One rich text editor everywhere.** The page editor and the entry and page field forms share the same
+  editor: the same toolbar, shortcuts, undo, paste clean-up and link dialog. In the page editor, rich text
+  opens in an Edit text box in the sidebar with a live preview.
+- **Hide a page or entry, or share it only by link.** Pages and collection entries can be Live, Only with the
+  link (left out of menus, lists, search, feeds and the sitemap, and not indexed) or Hidden. Hide and Show
+  are one click in the admin and go through Review like any other change; a hidden address sends visitors
+  to the page above it.
+  Assistants can do the same (`set_visibility`, and `visibility` in `save_entry`).
+- **Add, duplicate and delete pages.** Pages → Add a page starts a page from one of the design's page types
+  (`site/page-types/`) or as a copy of another page, optionally with a menu item. Every page can be
+  duplicated, and deleting one asks where its address should go: the page above, another page, or "gone"
+  (410). New pages and copies start hidden, and a page's address can be changed until it has been live.
+  Assistants can do the same (`list_page_types`, `create_page`, `duplicate_page`, `delete_page`).
+- **Arrange the menu by drag and drop.** Site details → Menu can be reordered and nested by dragging, and
+  marks hidden and link-only pages. The editor's Page settings has an "In the menu" box, and assistants can
+  read and change the menu (`get_menu`, `save_menu`).
+- **See who else is working on a page.** The editor, entry forms and page field forms say who else has the
+  page open or has changes to it that aren't sent to Review yet, and Pages and the entry lists mark those
+  pages. Assistants get the same heads-up (and `describe_site` lists `others_working_on`). Nothing is locked.
+- **Changes by two people merge field by field.** When two people (or an assistant) send changes to the same
+  page, only a value both of them changed counts as a conflict. The conflict screen asks about each such value
+  (theirs or yours, or all of one side), and assistants can choose with `keep=mine|theirs` in
+  `submit_for_review`.
+- **Links to pages by id in rich text.** The link dialog can point at a page (`page:<id>`), which is resolved
+  to the right address in each language; the build warns when the page is missing.
+
+### Changed
+
+- **Pasting from Google Docs or Word keeps the formatting that matters:** bold, italic, headings and lists.
+- **Pages list in site order.** Pages are listed as a tree (home first, sub-pages under their parent), each
+  with an "Add a subpage" action; entry lists switch between All, Live and Hidden. A page that can't be
+  deleted offers to hide it instead.
+- **Admin tabs show the site's own icon.** The browser tab of the admin uses the icon the live site links
+  (`rel="icon"` on the home page), so several sites open side by side are easy to tell apart. Without one it
+  stays Lou's icon, and the admin's top bar keeps the Lou logo.
+
+### Fixed
+
+- Pressing Enter in rich text no longer merges lines: each line becomes its own paragraph.
+- Required rich text fields now say when they are empty, and the entry form's text boxes look like the
+  other fields.
+- Ctrl+U no longer underlines text.
+- The admin side menu scrolls with the page, so its last items are always reachable in short windows, and
+  its submenus no longer run off the bottom of the screen.
+
+### Upgrading
+
+- On Apache and LiteSpeed nothing is needed. On nginx or Caddy, turning on the admin bar shows a one-time
+  snippet to add to the server config.
+
 ## 0.8.4
 
 ### Fixed
