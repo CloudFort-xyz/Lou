@@ -507,12 +507,8 @@ final class View
     /** URL of the first page in this language that uses the "search" template, or ''. */
     private function searchPageUrl(): string
     {
-        foreach ($this->site->allPages() as $p) {
-            if ($p->lang === $this->page->lang && $p->template === 'search') {
-                return $this->site->url($p->id, $p->lang);
-            }
-        }
-        return '';
+        $p = $this->site->firstWithTemplate('search', $this->page->lang);
+        return $p !== null ? $this->site->url($p->id, $p->lang) : '';
     }
 
     // ------------------------------------------------------------ site-wide

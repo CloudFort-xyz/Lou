@@ -26,11 +26,25 @@ final class Endpoint
             $session = new NativeSession($app->varDir . '/sessions', $https);
             $admin = new AdminApp($app, new Database($app->databaseFile()), $session, null, $oauthFlow);
             $admin->handle(Request::fromGlobals())->send();
+            self::after($app, $root);
         } catch (\Throwable $e) {
             @file_put_contents($root . '/var/error.log', gmdate('c') . ' admin.php: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
             // the site's 500 page (details stay in var/error.log)
             ($app !== null ? ErrorPages::response($app, 500)
                 : Response::html(500, '<!doctype html><title>Error</title><p>Something went wrong. Please try again in a few minutes.</p>'))->send();
+        }
+    }
+
+    /** After the response: previews a publish or a submit marked out of date (Previews::afterResponse). Errors only go to the log. */
+    public static function after(App $app, string $root): void
+    {
+        try {
+            if (session_status() === PHP_SESSION_ACTIVE) {
+                session_write_close();   // or the person's next click waits for these builds on the session lock
+            }
+            Previews::afterResponse(new App($root));   // read again: the request may have changed settings (endpoint_dir)
+        } catch (\Throwable $e) {
+            @file_put_contents($root . '/var/error.log', gmdate('c') . ' preview rebuild: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
         }
     }
 }
