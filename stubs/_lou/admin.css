@@ -110,7 +110,7 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .topbar-toggle{display:none;font:inherit;color:inherit;background:none;border:0;cursor:pointer;height:var(--top-h);padding:0 .6rem}
 
 /* side menu */
-.sidebar{position:fixed;top:var(--top-h);bottom:0;left:0;width:var(--side-w);z-index:10;overflow-y:auto;background:var(--side);padding:.6rem 0}
+.sidebar{position:fixed;top:var(--top-h);bottom:0;left:0;width:var(--side-w);z-index:10;overflow-y:auto;overscroll-behavior:contain;background:var(--side);padding:.6rem 0}
 .sidebar ul{list-style:none;margin:0;padding:0}
 .sidebar a{display:flex;align-items:center;gap:.6rem;padding:.5rem .9rem;color:var(--side-ink);text-decoration:none;border-left:3px solid transparent}
 .sidebar a:hover{background:var(--side-hover);color:#fff}
@@ -124,12 +124,12 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .sidebar .open>.sub{display:block;background:var(--side-sub);padding:.25rem 0 .4rem}
 .sidebar .sub a[aria-current]{background:none;color:#fff;font-weight:600;border-left-color:var(--side-mark)}
 .sidebar .sub a:hover{background:var(--side-hover)}
-@media(min-width:50.01rem) and (min-height:42rem){
-  .sidebar{overflow:visible}
-  .sidebar .has-sub{position:relative}
+/* the menu scrolls on its own when it is taller than the window, so the flyouts are position:fixed to get out of it;
+   admin.js sets --sub-top so a flyout starts level with its item but moves up to fit, and scrolls inside if it is taller than the window */
+@media(min-width:50.01rem){
   .sidebar .has-sub:not(.open)>a::after{content:"";margin-left:auto;width:.38rem;height:.38rem;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);opacity:.45}
   .sidebar .has-sub:not(.open):is(:hover,:focus-within)>a{background:var(--side-hover);color:#fff}
-  .sidebar .has-sub:not(.open):is(:hover,:focus-within)>.sub{display:block;position:absolute;left:100%;top:0;z-index:30;min-width:11rem;padding:.3rem 0;background:var(--side-hover);box-shadow:4px 4px 14px rgba(0,0,0,.25)}
+  .sidebar .has-sub:not(.open):is(:hover,:focus-within)>.sub{display:block;position:fixed;left:var(--side-w);top:var(--sub-top,auto);z-index:30;min-width:11rem;max-height:calc(100vh - var(--top-h) - 1rem);overflow-y:auto;overscroll-behavior:contain;padding:.3rem 0;background:var(--side-hover);box-shadow:4px 4px 14px rgba(0,0,0,.25)}
   .sidebar .has-sub:not(.open)>.sub a{padding-left:.9rem;white-space:nowrap}
   .sidebar .has-sub:not(.open)>.sub a:hover{background:var(--side-active)}
 }
