@@ -178,6 +178,20 @@ final class Embeds
         return $data;
     }
 
+    /** What this build gathered so far, for a build in parts (Builder::export()). @return array<string, mixed> */
+    public function exportState(): array
+    {
+        return ['origins' => $this->origins, 'thumbs' => $this->thumbs, 'warnings' => $this->warnings];
+    }
+
+    /** @param array<string, mixed> $state from exportState() */
+    public function importState(array $state): void
+    {
+        $this->origins = $state['origins'] ?? [];
+        $this->thumbs = $state['thumbs'] ?? [];
+        $this->warnings = $state['warnings'] ?? [];
+    }
+
     /** @return list<string> player origins this build used, for frame-src */
     public function origins(): array
     {

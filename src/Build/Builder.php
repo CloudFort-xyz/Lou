@@ -24,6 +24,9 @@ use Lou\View;
  */
 final class Builder
 {
+    /** @var ?array<string, mixed> the objects of the build part in progress (see ctx()) */
+    private ?array $ctx = null;
+
     /** @param HttpClient|null $http for the IndexNow ping (tests pass a fake) */
     public function __construct(private readonly App $app, private readonly ?HttpClient $http = null)
     {
@@ -43,6 +46,10 @@ final class Builder
      */
     public function build(string $mode = View::MODE_LIVE, ?string $outDir = null, string $urlPrefix = '', string $inject = ''): array
     {
+        // an unfinished publish (Job) goes first: its build would swap in over this one, or this over its plan
+        if ($mode === View::MODE_LIVE && $outDir === null && ($job = Job::active($this->app)) !== null) {
+            throw Job::busy($job);
+        }
         // one build at a time (BuildLock): previews live inside the output folder that a live build swaps
         return BuildLock::run($this->app, fn (): array => $this->run($mode, $outDir, $urlPrefix, $inject));
     }
@@ -50,18 +57,31 @@ final class Builder
     /** @return array{id: string, output: string, pages: int, warnings: list<string>, redirects: array, seo: list<string>, hidden_links: list<array>} */
     private function run(string $mode, ?string $outDir, string $urlPrefix, string $inject): array
     {
+        $state = $this->begin($mode, $outDir, $urlPrefix, $inject);
+        $this->step($state, INF);
+        return $this->end($state);
+    }
+
+    /**
+     * A build in parts (Lou\Build\Job runs one part per request, so a big site never meets a request time limit):
+     * begin() checks the content and plans the addresses, step() renders pages into the temp folder until a time,
+     * end() writes everything else and swaps the build in. Between parts the build is the array these return and
+     * take (export() makes it ready to save as JSON); the live site is untouched until end(). build() runs all three
+     * at once. The caller holds the BuildLock around each part.
+     * @return array<string, mixed>
+     */
+    public function begin(string $mode = View::MODE_LIVE, ?string $outDir = null, string $urlPrefix = '', string $inject = ''): array
+    {
         $live = $mode === View::MODE_LIVE;
         if ($live && ($urlPrefix !== '' || $inject !== '')) {
             throw new LouException('URL prefixes and injected HTML are for preview builds only');
         }
         $out = rtrim($outDir ?? $this->app->outputDir(), '/');
         $id = gmdate('Ymd-His') . '-' . bin2hex(random_bytes(3));
+        $state = ['id' => $id, 'mode' => $mode, 'live' => $live, 'out' => $out, 'urlPrefix' => $urlPrefix, 'inject' => $inject];
+        $this->ctx = null;
         $site = Site::load($this->app, $urlPrefix, $live);
-        $embeds = new Embeds($this->app, $this->http ?? new CurlHttpClient(8));
-        $site->useEmbeds($embeds);
         $warnings = $site->warnings();
-        // admin code (analytics and the like) is for the live site only: previews run inside the admin's folder
-        $code = $live ? CustomCode::load($this->app->siteDir) : new CustomCode();
 
         // 1. URL manifest + redirects (validated before anything is written)
         $manifest = [];
@@ -108,41 +128,96 @@ final class Builder
 
         // 2. render into a temp dir next to the output (same filesystem → atomic rename),
         //    or in var/ when the output is a document root Lou can't rename (see Output)
-        $output = new Output($this->app);
-        $swap = $outDir === null ? $output->mode() : Output::RENAME;
+        $swap = $outDir === null ? (new Output($this->app))->mode() : Output::RENAME;
         Fs::ensureDir(dirname($out));
-        $tmp = $output->tempDir($out, $id, $swap);
+        $tmp = (new Output($this->app))->tempDir($out, $id, $swap);
         Fs::ensureDir($tmp);
-        // feeds are written after the pages (and only by live builds), but links to them are fine in previews too
-        $audit = new SeoAudit($site, [...array_values($manifest), ...array_column(array_filter($rules, fn ($r) => $r['to'] !== null), 'from'),
-            ...Feeds::paths($site)], $urlPrefix);
         $lastmodFile = $this->app->varDir . '/lastmod.json';
         $prevLastmod = $live && is_file($lastmodFile) ? Fs::readJson($lastmodFile) : [];
-        $lastmod = $live ? LastMod::update($prevLastmod, $site, gmdate('Y-m-d')) : [];
-        $indexNow = new IndexNow($this->app, $this->http);
-        $search = new SearchIndex($site, self::shardOverKb($this->app));
+        $state += [
+            'swap' => $swap, 'tmp' => $tmp, 'warnings' => $warnings, 'manifest' => $manifest, 'hidden' => $hidden,
+            'entries' => $entries, 'report' => $report, 'rules' => $rules,
+            // feeds are written after the pages (and only by live builds), but links to them are fine in previews too
+            'auditPaths' => [...array_values($manifest), ...array_column(array_filter($rules, fn ($r) => $r['to'] !== null), 'from'), ...Feeds::paths($site)],
+            'prevLastmod' => $prevLastmod, 'lastmod' => $live ? LastMod::update($prevLastmod, $site, gmdate('Y-m-d')) : [],
+            'total' => count($site->allPages()) + count($site->pagedPages()), 'next' => 0, 'homeHtml' => null, 'deps' => [], 'hiddenLinks' => [],
+        ];
+        $this->ctx($state, $site);
+        return $state;
+    }
+
+    /**
+     * Render pages into the temp folder until $until (a microtime; at least one page) or the last one.
+     * @param array<string, mixed> $state from begin()
+     * @return bool whether every page is rendered
+     */
+    public function step(array &$state, float $until): bool
+    {
         try {
-            $count = 0;
-            $deps = [];   // previews: what each page read, so an edit re-renders only what it touches (partial())
-            foreach ([...$site->allPages(), ...$site->pagedPages()] as $page) {
+            $c = $this->ctx($state);
+            $site = $c['site'];
+            $pages = [...$site->allPages(), ...$site->pagedPages()];
+            if (count($pages) !== $state['total']) {
+                throw new LouException('The site changed while it was being built. Start again.');
+            }
+            $live = $state['live'];
+            $warnings = $state['warnings'];
+            for ($i = $state['next']; $i < $state['total']; $i++) {
+                if ($i > $state['next'] && microtime(true) >= $until) {
+                    break;
+                }
+                $page = $pages[$i];
                 $live || $site->startReads();
-                $html = (new View($site, $page, $mode))->render();
+                $html = (new View($site, $page, $state['mode']))->render();
                 if (!$live) {
-                    $deps[self::key($page)] = $site->stopReads();
+                    // previews: what each page read, so an edit re-renders only what it touches (partial())
+                    $state['deps'][self::key($page)] = $site->stopReads();
                 }
                 if ($page->pageNo === 1) {
-                    $audit->page($page, $html);
-                    $search->add($page, $html, $site->url($page->id, $page->lang));
+                    $c['audit']->page($page, $html);
+                    $c['search']->add($page, $html, $site->url($page->id, $page->lang));
                 }
-                $html = $code->inject($html, $warnings);
+                $html = $c['code']->inject($html, $warnings);
                 if ($page->id === Page::HOME && $page->pageNo === 1 && $page->lang === $site->defaultLanguage()) {
-                    $homeHtml = $html;   // its icon links give the admin's tab icon (SiteIcon)
+                    $state['homeHtml'] = $html;   // its icon links give the admin's tab icon (SiteIcon)
                 }
-                $this->writePage($site, $page, $tmp, self::injected($html, $inject, $page));
-                $count++;
+                $this->writePage($site, $page, $state['tmp'], self::injected($html, $state['inject'], $page));
             }
-            array_push($warnings, ...$site->warnings()); // and what rendering found (array_unique below drops the repeats)
+            $state['next'] = $i;
+            // and what rendering found (array_unique in end() drops the repeats)
+            $state['warnings'] = [...$warnings, ...$site->warnings()];
+            foreach ($site->hiddenLinks() as $link) {
+                $state['hiddenLinks'][md5(serialize($link))] = $link;
+            }
+            return $state['next'] >= $state['total'];
+        } catch (\Throwable $e) {
+            $this->abandon($state);
+            throw $e;
+        }
+    }
 
+    /**
+     * Everything after the pages, the swap and the bookkeeping. Returns what build() returns.
+     * @param array<string, mixed> $state from begin(), every page rendered
+     * @return array{id: string, output: string, pages: int, warnings: list<string>, redirects: array, seo: list<string>, hidden_links: list<array>}
+     */
+    public function end(array $state): array
+    {
+        if ($state['next'] < $state['total']) {
+            throw new LouException('Not every page is built yet');
+        }
+        $c = $this->ctx($state);
+        $site = $c['site'];
+        $embeds = $c['embeds'];
+        $live = $state['live'];
+        $tmp = $state['tmp'];
+        $out = $state['out'];
+        $id = $state['id'];
+        $rules = $state['rules'];
+        $lastmod = $state['lastmod'];
+        $warnings = $state['warnings'];
+        $indexNow = new IndexNow($this->app, $this->http);
+        try {
             if (is_dir($this->app->siteDir . '/assets')) {
                 Fs::copyDir($this->app->siteDir . '/assets', $tmp . '/assets', true);   // hard links where possible
             }
@@ -159,7 +234,7 @@ final class Builder
                     [$this->adminHostRule(), (new Maintenance($this->app))->region(), (new AdminBar($this->app))->region(), (string) $this->app->config['endpoint_dir']],
                     (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
                 Fs::copyDir($this->app->stubsDir . '/_lou', $endpoints);
-                SiteIcon::write($this->app, $homeHtml ?? '', $tmp);   // the site's own icon for the admin's tabs
+                SiteIcon::write($this->app, (string) ($state['homeHtml'] ?? ''), $tmp);   // the site's own icon for the admin's tabs
                 foreach (glob($endpoints . '/*.php') ?: [] as $stub) {
                     // endpoint stubs require Lou core from outside the web root
                     Fs::write($stub, str_replace('__LOU_ROOT__', var_export($this->app->root, true), (string) file_get_contents($stub)));
@@ -170,7 +245,7 @@ final class Builder
                 if ($maintenance->isOn()) {
                     $maintenance->writePages($site, $tmp);   // the maintenance page follows the published design
                 }
-                $this->writeHtaccess($tmp, $site, $rules, $out, $code, $warnings, $embeds->origins());
+                $this->writeHtaccess($tmp, $site, $rules, $out, $c['code'], $warnings, $embeds->origins());
                 foreach ($rules as $r) {
                     $target = $tmp . rtrim($r['from'], '/') . '/index.html';
                     if ($r['to'] !== null && !str_ends_with($r['from'], '.html') && !is_file($target)) {
@@ -191,10 +266,10 @@ final class Builder
             }
             // the search index (the endpoint folder's search/, also inside previews), then its address in the pages
             $searchDir = $this->app->endpoint('search');
-            $manifests = $search->write($tmp . $searchDir, $urlPrefix . $searchDir);
+            $manifests = $c['search']->write($tmp . $searchDir, $state['urlPrefix'] . $searchDir);
             SearchIndex::fill($tmp, $manifests);
         } catch (\Throwable $e) {
-            Fs::removeDir($tmp);
+            $this->abandon($state);
             throw $e;
         }
 
@@ -204,13 +279,14 @@ final class Builder
             Fs::ensureDir(dirname($tmp . $previews));
             rename($out . $previews, $tmp . $previews);
         }
-        $old = $output->swap($tmp, $out, $id, $swap, $warnings);
+        $old = (new Output($this->app))->swap($tmp, $out, $id, $state['swap'], $warnings);
+        $this->ctx = null;
 
         // 4. bookkeeping
         if ($live) {
-            Fs::writeJson($redirectsFile, $entries);
-            Fs::writeJson($manifestFile, $manifest);
-            Fs::writeJson($lastmodFile, $lastmod);
+            Fs::writeJson($this->app->siteDir . '/redirects.json', $state['entries']);
+            Fs::writeJson($this->app->varDir . '/manifest.json', $state['manifest']);
+            Fs::writeJson($this->app->varDir . '/lastmod.json', $lastmod);
             Fs::writeJson($this->app->varDir . '/live.json', ['build' => $id, 'site_hash' => self::siteHash($this->app), 'lou' => \Lou\App::VERSION, 'at' => gmdate('c')]);
             if ($old !== null) {
                 $this->archive($old, $id);
@@ -218,17 +294,63 @@ final class Builder
             if ($indexNow->enabled()) {
                 // a page hidden since the last build: its address once, so search engines notice it redirects now
                 $base = rtrim((string) $this->app->config['base_url'], '/');
-                $newlyHidden = array_map(fn (string $path) => $base . $path, array_values(array_intersect_key($hidden, array_filter($prevLastmod, fn ($e) => empty($e['hidden'])))));
-                $indexNow->queue([...IndexNow::changes($site, $prevLastmod, $lastmod, $report), ...$newlyHidden]);
+                $prevLastmod = $state['prevLastmod'];
+                $newlyHidden = array_map(fn (string $path) => $base . $path, array_values(array_intersect_key($state['hidden'], array_filter($prevLastmod, fn ($e) => empty($e['hidden'])))));
+                $indexNow->queue([...IndexNow::changes($site, $prevLastmod, $lastmod, $state['report']), ...$newlyHidden]);
                 $pinged = $indexNow->send();
             }
         } elseif ($old !== null) {
             Fs::removeDir($old);
         }
 
-        return ['id' => $id, 'output' => $out, 'pages' => $count, 'warnings' => array_values(array_unique($warnings)), 'redirects' => $report, 'seo' => $audit->finish(),
-            'indexnow' => $pinged ?? null, 'hidden_links' => $site->hiddenLinks()]
-            + ($live ? [] : ['deps' => $deps, 'hashes' => self::hashes($site), 'search' => $manifests]);
+        return ['id' => $id, 'output' => $out, 'pages' => $state['total'], 'warnings' => array_values(array_unique($warnings)), 'redirects' => $state['report'],
+            'seo' => $c['audit']->finish(), 'indexnow' => $pinged ?? null, 'hidden_links' => array_values($state['hiddenLinks'])]
+            + ($live ? [] : ['deps' => $state['deps'], 'hashes' => self::hashes($site), 'search' => $manifests]);
+    }
+
+    /** Throw away an unfinished build's temp folder (a failed part, a cancelled job). The live site was never touched. */
+    public function abandon(array $state): void
+    {
+        $this->ctx = null;
+        if (isset($state['tmp']) && is_string($state['tmp']) && str_contains(basename($state['tmp']), '.lou-tmp-')) {
+            Fs::removeDir($state['tmp']);
+        }
+    }
+
+    /**
+     * The build as JSON-ready data, with what the search index, the search engine checks and the embeds gathered
+     * so far, so another request can carry on (a Job saves it between parts).
+     * @param array<string, mixed> $state
+     * @return array<string, mixed>
+     */
+    public function export(array $state): array
+    {
+        $c = $this->ctx($state);
+        return ['embedsState' => $c['embeds']->exportState(), 'auditState' => $c['audit']->exportState(), 'searchState' => $c['search']->exportState()] + $state;
+    }
+
+    /**
+     * The objects a build part works with: kept between parts in the same request, made again (from what export()
+     * saved) in the next one.
+     * @param array<string, mixed> $state
+     * @return array{site: Site, embeds: Embeds, code: CustomCode, audit: SeoAudit, search: SearchIndex}
+     */
+    private function ctx(array $state, ?Site $site = null): array
+    {
+        if ($this->ctx !== null && $this->ctx['id'] === $state['id']) {
+            return $this->ctx;
+        }
+        $site ??= Site::load($this->app, $state['urlPrefix'], $state['live']);
+        $embeds = new Embeds($this->app, $this->http ?? new CurlHttpClient(8));
+        $embeds->importState($state['embedsState'] ?? []);
+        $site->useEmbeds($embeds);
+        $audit = new SeoAudit($site, $state['auditPaths'], $state['urlPrefix']);
+        $audit->importState($state['auditState'] ?? []);
+        $search = new SearchIndex($site, self::shardOverKb($this->app));
+        $search->importState($state['searchState'] ?? []);
+        return $this->ctx = ['id' => $state['id'], 'site' => $site, 'embeds' => $embeds, 'audit' => $audit, 'search' => $search,
+            // admin code (analytics and the like) is for the live site only: previews run inside the admin's folder
+            'code' => $state['live'] ? CustomCode::load($this->app->siteDir) : new CustomCode()];
     }
 
     /**

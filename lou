@@ -6,6 +6,7 @@ declare(strict_types=1);
 use Lou\App;
 use Lou\Backup\Backup;
 use Lou\Build\Builder;
+use Lou\Build\Job;
 use Lou\Db\Database;
 use Lou\Env;
 use Lou\Forms\FormProcessor;
@@ -238,6 +239,40 @@ try {
         case 'build':
             $mode = isset($opt['preview']) ? View::MODE_PREVIEW : View::MODE_LIVE;
             lou_report_build((new Builder($app))->build($mode, is_string($opt['out'] ?? null) ? $opt['out'] : null));
+            break;
+
+        case 'jobs':
+            // a publish or rebuild started in the admin runs in slices; this shows, finishes or cancels it
+            $job = Job::active($app);
+            $sub = $pos[1] ?? 'show';
+            if (!in_array($sub, ['show', 'run', 'cancel'], true)) {
+                throw new LouException('Usage: php lou jobs [show|run|cancel]');
+            }
+            if ($job === null) {
+                echo "No publish or rebuild is running\n";
+                break;
+            }
+            if ($sub === 'cancel') {
+                $job->cancel();
+                echo $job->applied()
+                    ? "Cancelled. site/ already holds the published changes, but the live site was not swapped: run php lou build to put them live\n"
+                    : "Cancelled. Nothing was changed\n";
+                break;
+            }
+            if ($sub === 'run') {
+                $job->run(INF, new Database($app->databaseFile()));
+                if (($e = $job->error()) !== null) {
+                    throw $e;
+                }
+                if ($job->unfinished()) {
+                    throw new LouException('Another request is running it right now. Try again in a moment');
+                }
+                ($r = $job->result()['result'] ?? null) ? lou_report_build($r) : print("Done\n");
+                break;
+            }
+            $p = $job->pages();
+            printf("%s by %s, started %s: %s, %d%% (%d of %d pages)%s\n", ucfirst($job->kind()), $job->by(), date('Y-m-d H:i T', $job->started()),
+                $job->step(), $job->percent(), $p['done'], $p['total'], $job->paused() ? ', paused (nobody is watching it): run php lou jobs run to finish it' : '');
             break;
 
         case 'serve':
@@ -535,6 +570,7 @@ try {
             Usage: php lou <command> [options]
 
               build [--preview] [--out=DIR]   Build the site (live by default) and swap it in atomically
+              jobs [show|run|cancel]          Show, finish or cancel a publish or rebuild started in the admin
               serve [--port=8000]             Build a preview and serve it with PHP's built-in server
               backup [--out=FILE] [--keep=N] [--password=PW] [--parts=LIST] [--exclude=LIST]
                                               Single-file backup of site/ + database. Parts: content,

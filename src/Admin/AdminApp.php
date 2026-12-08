@@ -55,6 +55,7 @@ final class AdminApp
     use Routes\SecurityRoutes;
     use Routes\MediaRoutes;
     use Routes\ReviewRoutes;
+    use Routes\JobRoutes;
     use Routes\SubmissionRoutes;
     use Routes\SettingsRoutes;
     use Routes\UpdateRoutes;
@@ -154,6 +155,9 @@ final class AdminApp
         'GET media-cleanup'   => 'contributor',
         'POST media-cleanup'  => 'contributor',
         'POST publish'        => 'editor',
+        'POST job-step'       => 'editor',
+        'GET job'             => 'editor',
+        'POST job-cancel'     => 'editor',
         'POST share'          => 'contributor',
         'GET submissions'     => 'editor',
         'GET submission'      => 'editor',
@@ -1004,6 +1008,8 @@ final class AdminApp
             'staged'      => $this->session->get('user') ? count(Workspace::staging($this->app)->changedFiles()) : 0,
             'drafted'     => $this->session->get('user') ? count($this->draft()->changedFiles()) : 0,
             'needsRebuild' => $this->session->get('user') ? Updater::needsRebuild($this->app) : false,
+            // an unfinished publish or rebuild (Lou\Build\Job): the notice to continue or cancel it, for those who publish
+            'activeJob'   => $this->session->get('user') && Users::atLeast($this->role(), 'editor') ? \Lou\Build\Job::active($this->app) : null,
             'louVersion'  => App::VERSION,
             // the widest image an upload is kept at: the image hints in admin.js recommend sizes up to it
             'imageMax'    => (int) ($this->app->config['admin']['image_max_width'] ?? 1920),
