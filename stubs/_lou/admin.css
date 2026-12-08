@@ -347,6 +347,7 @@ fieldset.plain>small{display:block}
 .cleanup-rule .choices li>input{display:block;margin:.35rem 0 0 1.9rem;width:auto;max-width:16rem}
 .choice>input{margin-top:.2rem;flex:none}
 .choice small{line-height:1.35}
+.choices .indent{display:block;margin:.35rem 0 0 1.9rem}.choices .indent select{width:auto;max-width:100%}
 /* review: draft → staging → live */
 .flow{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:0 0 1.2rem;padding:0;max-width:56rem}
 .flow li{position:relative;padding:.55rem .8rem;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--line)}

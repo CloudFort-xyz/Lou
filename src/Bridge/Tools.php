@@ -11,6 +11,8 @@ use Lou\App;
 use Lou\Build\CustomCss;
 use Lou\Content\ContentStore;
 use Lou\Content\Fields;
+use Lou\Content\Page;
+use Lou\Content\PageMaker;
 use Lou\Content\Site;
 use Lou\Content\Visibility;
 use Lou\Content\Workspace;
@@ -82,6 +84,23 @@ final class Tools
                 'visibility' => ['type' => 'string', 'enum' => ['live', 'unlisted', 'hidden']],
                 'languages'  => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional: only these languages (default: every language)'],
             ], ['ids', 'visibility']),
+            self::def('list_page_types', 'Read-only. The kinds of page create_page can start from (site/page-types/<type>.json: label, template, default parent), and every page id with its title, parent and visibility.', []),
+            self::def('create_page', 'Add a page (every language) to your draft. It starts hidden, so fill in its fields (write_site_file on content/pages/<id>/<lang>.json), then set_visibility live and submit_for_review. Start from a page type (list_page_types) or a copy of a page. Returns the new id and its files.', [
+                'titles' => ['type' => 'object', 'description' => 'Language => title, e.g. {"en": "Summer offer", "hu": "Nyári ajánlat"}. The default language is required; the others start with its title.'],
+                'type'   => ['type' => 'string', 'description' => 'A page type from list_page_types'],
+                'copy'   => ['type' => 'string', 'description' => 'Or: the id of a page whose content each language starts from'],
+                'parent' => ['type' => 'string', 'description' => 'Optional: the page it sits under ("" for the top level). Default: the type\'s parent, or the copied page\'s parent'],
+                'slugs'  => ['type' => 'object', 'description' => 'Optional language => slug (made from the title when left out)'],
+                'menu'   => ['type' => 'boolean', 'description' => 'Also add it to the menu (under its parent when the parent is in the menu). It shows there once it is live.'],
+                'id'     => ['type' => 'string', 'description' => 'Optional page id (made from the default language\'s title)'],
+            ], ['titles']),
+            self::def('duplicate_page', 'Copy a page (every language, not its child pages) in your draft as "<id>-N", hidden. Returns the copy\'s id.', [
+                'id' => ['type' => 'string'],
+            ], ['id']),
+            self::def('delete_page', 'Delete a page (every language) from your draft and take it out of the menu. Its live addresses redirect to the page above it, to another page (redirect_to) or answer 410 Gone (redirect_to "gone"). Pages with child pages, a collection\'s page and pages the templates link to can\'t be deleted. To take a page off the site for now, use set_visibility hidden instead.', [
+                'id'          => ['type' => 'string'],
+                'redirect_to' => ['type' => 'string', 'description' => 'Optional: a page id, or "gone" for 410. Default: the page above it (or home)'],
+            ], ['id']),
             self::def('reorder_entries', 'Set the manual order of a collection\'s entries in your draft: give every entry id, first to last. Lists sorted by "order" show them that way.', [
                 'collection' => ['type' => 'string'],
                 'ids'        => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Entry ids in the order to show them, e.g. ["packer", "machine-operator"]'],
@@ -265,6 +284,23 @@ final class Tools
             'save_terms'        => (new EntryTools($staging))->saveTerms($args),
             'save_schema'       => (new EntryTools($staging))->saveSchema($args),
             'set_visibility'    => $this->setVisibility($staging, $args),
+            'list_page_types'   => $this->pageTypes($staging),
+            'create_page'       => $this->pageChange($staging, function (PageMaker $m) use ($args): array {
+                $titles = is_array($args['titles'] ?? null) ? array_map('strval', $args['titles'])
+                    : throw new LouException('titles must be an object of language => title, e.g. {"titles": {"en": "Summer offer"}, "type": "blank"}');
+                $id = $m->create($titles, self::optional($args, 'type'), self::optional($args, 'copy'),
+                    is_string($args['parent'] ?? null) ? $args['parent'] : null,
+                    is_array($args['slugs'] ?? null) ? array_map('strval', $args['slugs']) : [], self::flag($args['menu'] ?? false), self::optional($args, 'id'));
+                return ['id' => $id, 'visibility' => 'hidden', 'files' => array_map(fn ($l) => "content/pages/$id/$l.json", $this->app->config['languages'])];
+            }),
+            'duplicate_page'    => $this->pageChange($staging, function (PageMaker $m) use ($str): array {
+                $id = $m->duplicate($str('id'));
+                return ['id' => $id, 'visibility' => 'hidden', 'files' => array_map(fn ($l) => "content/pages/$id/$l.json", $this->app->config['languages'])];
+            }),
+            'delete_page'       => $this->pageChange($staging, function (PageMaker $m) use ($str, $args): array {
+                $m->delete($str('id'), self::optional($args, 'redirect_to') ?? '');
+                return ['deleted' => $args['id']];
+            }),
             default             => throw new LouException("Unknown tool '$name'"),
         };
         if (!in_array($name, self::READ_ONLY, true)) {
@@ -275,7 +311,7 @@ final class Tools
     }
 
     private const READ_ONLY = ['describe_site', 'list_site_files', 'read_site_file', 'get_changes', 'list_site_updates', 'get_site_update',
-        'list_entries', 'get_entry'];
+        'list_entries', 'get_entry', 'list_page_types'];
 
     private static function optional(array $args, string $key): ?string
     {
@@ -432,6 +468,37 @@ final class Tools
             'next' => $changed === [] ? 'Nothing changed: they were already like that.' : 'Call build_preview to check it, then submit_for_review. It changes on the live site once a person publishes it.'];
     }
 
+    /** list_page_types: PageMaker::types() and the pages of the assistant's draft. */
+    private function pageTypes(Workspace $s): array
+    {
+        $app = $s->app();
+        $site = Site::load($app);
+        $lang = $app->config['default_language'];
+        $pages = [];
+        foreach ($site->allPages() as $p) {
+            if ($p->lang === $lang && $p->kind === Page::KIND_PAGE) {
+                $pages[] = ['id' => $p->id, 'title' => $p->title, 'parent' => $p->parent, 'template' => $p->template]
+                    + ($p->visibility !== Visibility::LIVE ? ['visibility' => $p->visibility] : []);
+            }
+        }
+        return ['types' => (new PageMaker($app))->types(), 'pages' => $pages];
+    }
+
+    /** create_page, duplicate_page, delete_page: a PageMaker change in the assistant's draft. */
+    private function pageChange(Workspace $s, \Closure $fn): array
+    {
+        $s->open();
+        try {
+            $result = $fn(new PageMaker($s->app()));
+            $s->touch();
+        } finally {
+            if (!$s->hasChanges()) {
+                $s->discard();
+            }
+        }
+        return ['ok' => true] + $result + ['next' => 'Call build_preview to check it, then submit_for_review. It changes on the live site once a person publishes it.'];
+    }
+
     private function discard(Workspace $s): string
     {
         $s->discard();
@@ -507,6 +574,11 @@ final class Tools
           Every page should exist in every language. visibility: "unlisted" (reachable by its address, but not in the menu,
           lists, search or sitemap) or "hidden" (not on the live site; its address redirects to the parent until it is shown
           again). Change it with set_visibility rather than by hand; child pages follow their parent.
+          Add pages with create_page (from a page type or a copy; they start hidden), copy one with duplicate_page and
+          remove one with delete_page (it writes the redirects); they also fix the menu and redirects for you.
+        - page-types/<type>.json : what people can start a new page from in the admin and create_page: {"label": "Job ad"
+          or {"en": …, "hu": …}, "help"?: …, "template": "job", "parent"?: "careers", "menu"?: false, "fields"?: {…starter
+          fields} or "copy"?: "<page id>"}. Without page types a site offers a blank page (template "page").
         - collections/<id>.json, taxonomies/<id>.json, content/entries/…, content/terms/… : collections (posts, jobs, products, team…),
           taxonomies (categories, tags) and custom fields. See "Collections" below; use the entry tools rather than writing these by hand.
         - content/site/<lang>.json   : global content (company name, address, footer…). Plain text values, nested one level

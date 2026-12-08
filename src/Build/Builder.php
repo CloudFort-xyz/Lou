@@ -207,7 +207,7 @@ final class Builder
             if ($indexNow->enabled()) {
                 // a page hidden since the last build: its address once, so search engines notice it redirects now
                 $base = rtrim((string) $this->app->config['base_url'], '/');
-                $newlyHidden = array_map(fn (string $path) => $base . $path, array_values(array_intersect_key($hidden, $prevLastmod)));
+                $newlyHidden = array_map(fn (string $path) => $base . $path, array_values(array_intersect_key($hidden, array_filter($prevLastmod, fn ($e) => empty($e['hidden'])))));
                 $indexNow->queue([...IndexNow::changes($site, $prevLastmod, $lastmod, $report), ...$newlyHidden]);
                 $pinged = $indexNow->send();
             }
