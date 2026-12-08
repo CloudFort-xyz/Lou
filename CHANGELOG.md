@@ -3,6 +3,13 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Changed
+
+- **Releases page linked from Updates.** Dashboard → Updates → Upload a release now links the GitHub releases
+  page (of the configured update repository) where the zip is downloaded, opening in a new tab.
+
 ## 0.9.1
 
 ### Fixed

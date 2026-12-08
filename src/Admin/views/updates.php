@@ -41,7 +41,7 @@
     </form>
 
     <details class="fold"><summary><h3><?= $t('Upload a release') ?></h3> <small class="muted"><?= $t('for servers that can\'t reach GitHub') ?></small></summary>
-    <p class="muted"><?= $t('For servers that can\'t reach GitHub: download <code>lou-&lt;version&gt;.zip</code> from the releases page and upload it here (up to {max}). Unpacking the zip over the install with FTP works too, then rebuild here.', ['max' => $maxUpload]) ?></p>
+    <p class="muted"><?= $t('For servers that can\'t reach GitHub: download <code>lou-&lt;version&gt;.zip</code> from the {!releases} and upload it here (up to {max}). Unpacking the zip over the install with FTP works too, then rebuild here.', ['max' => $maxUpload, 'releases' => '<a href="' . $e($releases) . '" target="_blank" rel="noopener">' . $t('releases page') . '</a>']) ?></p>
     <form method="post" action="<?= $self ?>?r=update-upload" enctype="multipart/form-data" class="stack">
       <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
       <label><?= $t('Release zip') ?> <input type="file" name="release" accept=".zip" required></label>
