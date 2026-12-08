@@ -33,6 +33,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
 ### Changed
 
 - **Pasting from Google Docs or Word keeps the formatting that matters:** bold, italic, headings and lists.
+- **Admin tabs show the site's own icon.** The browser tab of the admin uses the icon the live site links
+  (`rel="icon"` on the home page), so several sites open side by side are easy to tell apart. Without one it
+  stays Lou's icon, and the admin's top bar keeps the Lou logo.
 
 ### Fixed
 
