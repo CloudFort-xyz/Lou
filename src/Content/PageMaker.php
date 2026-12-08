@@ -366,6 +366,44 @@ final class PageMaker
         $store->setMenu($menu);
     }
 
+    /** Whether the page is in menu.json (at any level). */
+    public function inMenu(string $id): bool
+    {
+        $file = $this->app->siteDir . '/menu.json';
+        $found = false;
+        $walk = function (array $items) use (&$walk, $id, &$found): void {
+            foreach ($items as $item) {
+                $page = is_string($item) ? $item : (string) ($item['page'] ?? '');
+                $found = $found || $page === $id;
+                if (is_array($item) && is_array($item['children'] ?? null)) {
+                    $walk($item['children']);
+                }
+            }
+        };
+        $walk(is_file($file) ? Fs::readJson($file) : []);
+        return $found;
+    }
+
+    /** Puts a page in the menu (see addToMenu()) or takes it out (its sub-items take its place). Returns whether it changed. */
+    public function setInMenu(string $id, bool $in): bool
+    {
+        $site = Site::load($this->app);
+        $this->assertPage($site, $id);
+        if ($id === Page::NOT_FOUND) {
+            throw new LouException('The not-found page can\'t be in the menu');
+        }
+        if ($this->inMenu($id) === $in) {
+            return false;
+        }
+        if ($in) {
+            $this->addToMenu($id, $site->page($id, $this->app->config['default_language'])?->parent);
+        } else {
+            $file = $this->app->siteDir . '/menu.json';
+            Fs::writeJson($file, self::withoutPage(Fs::readJson($file), $id));
+        }
+        return true;
+    }
+
     /** menu.json items without a page; its sub-items take its place. */
     public static function withoutPage(array $items, string $id): array
     {

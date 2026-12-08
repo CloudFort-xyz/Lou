@@ -361,6 +361,7 @@ fieldset.plain>small{display:block}
 .cleanup-rule .choices li>input{display:block;margin:.35rem 0 0 1.9rem;width:auto;max-width:16rem}
 .choice>input{margin-top:.2rem;flex:none}
 .stack label.choice{display:flex;gap:.6rem;align-items:flex-start;font-weight:400;cursor:pointer}
+.stack label[hidden]{display:none}
 .choice small{line-height:1.35}
 .choices .indent{display:block;margin:.35rem 0 0 1.9rem}.choices .indent select{width:auto;max-width:100%}
 /* review: draft → staging → live */
@@ -467,6 +468,11 @@ fieldset.form-protection p{margin:0}
 .menu-acts .btn:disabled{opacity:.35;cursor:default}
 .menu-tree .menu-add,.menu-outside .menu-acts,.menu-outside .menu-label{display:none}
 .menu-outside .menu-row{background:var(--bg)}
+.menu-grip{cursor:grab;color:var(--muted);user-select:none;font-size:1.1rem;line-height:1;padding:.1rem .15rem}
+.menu-item.is-dragged>.menu-row{opacity:.45}
+.menu-row.drop-before{box-shadow:0 -3px 0 var(--accent)}.menu-row.drop-after{box-shadow:0 3px 0 var(--accent)}
+.menu-row.drop-into,.menu-tree.drop-into,.menu-outside.drop-into{outline:2px dashed var(--accent);outline-offset:2px}
+.menu-name .badge{margin-right:.3rem}
 .site-image{display:grid;grid-template-columns:minmax(6rem,12rem) 1fr;gap:1rem;align-items:start;padding:.8rem 0;border-top:1px solid var(--line)}
 .site-image .thumb{max-height:6rem}
 @media (max-width:40rem){.site-image{grid-template-columns:1fr}.menu-label,.menu-label input{width:100%}}

@@ -85,6 +85,10 @@
         <textarea name="description" maxlength="500" rows="3"><?= $e($page->description) ?></textarea></label>
       <label<?= $canSlug && !in_array($page->id, ['home', 'not-found'], true) ? '' : ' hidden' ?>><?= $t('URL slug') ?> <input name="slug" pattern="[a-z0-9]+(-[a-z0-9]+)*" value="<?= $e($page->slug) ?>">
         <small class="muted"><?= $role === 'admin' ? $t('Changing it creates a redirect from the old URL on publish.') : $t('The last part of the page’s address. It can be changed until the page has been on the live site.') ?></small></label>
+      <?php $menuable = $page->kind === 'page' && $page->baseId() !== 'not-found'; ?>
+      <label class="choice"<?= $menuable ? '' : ' hidden' ?>><input type="checkbox" name="in_menu" value="1"<?= !empty($inMenu) ? ' checked' : '' ?>>
+        <span><?= $t('In the menu') ?><br><small class="muted"><?= $t('In every language, at the end of the menu or under the page above it. The order is set on the {!menu} page.', ['menu' => '<a href="' . $self . '?r=site-menu&amp;lang=' . $e($page->lang) . '">' . $t('Menu') . '</a>']) ?></small></span></label>
+      <input type="hidden" name="in_menu_sent" value="<?= $menuable ? '1' : '' ?>">
       <button class="btn" type="submit"><?= $t('Save settings') ?></button>
     </form>
     </details>

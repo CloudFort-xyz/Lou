@@ -113,8 +113,11 @@ trait SiteDetailsRoutes
                 'title'   => $shown?->title ?? $p->title,
                 'label'   => $shown !== null ? (string) ($shown->data['menu_label'] ?? '') : '',
                 'missing' => $shown === null,
+                'visibility' => ($shown ?? $p)->visibility,
+                'own'     => \Lou\Content\Visibility::of(($shown ?? $p)->data),
             ];
         }
+        $tree = array_map('strval', array_keys(array_intersect_key($this->pageTree($site), $pages)));
         $depth = function (array $items) use (&$depth): int {
             $max = 0;
             foreach ($items as $i) {
@@ -127,7 +130,7 @@ trait SiteDetailsRoutes
             'lang'      => $lang,
             'menu'      => $menu,
             'pages'     => $pages,
-            'outside'   => array_values(array_diff(array_keys($pages), array_keys($inMenu))),
+            'outside'   => array_values(array_diff($tree, array_map('strval', array_keys($inMenu)))),
             'maxDepth'  => min(ContentStore::MENU_MAX_DEPTH, max(2, $depth($menu))),
         ]);
     }

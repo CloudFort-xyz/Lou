@@ -9,10 +9,18 @@
  * @var array<string, array{title: string, label: string, missing: bool}> $pages
  * @var list<string> $outside
  */
-$item = function (string $id, array $children = [], array $extra = []) use (&$item, $e, $t, $pages, $lang): string {
+$badge = static function (array $p) use ($t): string {
+    return match ($p['visibility'] ?? 'live') {
+        'hidden'   => '<span class="badge badge-warn">' . ($p['own'] === 'hidden' ? $t('Hidden') : $t('Hidden with its parent')) . '</span> ',
+        'unlisted' => '<span class="badge badge-muted">' . $t('Only with the link') . '</span> ',
+        default    => '',
+    };
+};
+$item = function (string $id, array $children = [], array $extra = []) use (&$item, $e, $t, $pages, $lang, $badge): string {
     $p = $pages[$id] ?? ['title' => $id, 'label' => '', 'missing' => true];
     $out = '<li class="menu-item" data-page="' . $e($id) . '" data-extra="' . $e(json_encode((object) $extra, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) . '">'
-        . '<div class="menu-row"><span class="menu-name"><strong>' . $e($p['title']) . '</strong> <small class="muted"><code>' . $e($id) . '</code></small></span>';
+        . '<div class="menu-row"><span class="menu-grip" draggable="true" title="' . $t('Drag to move') . '" aria-hidden="true">⠿</span>'
+        . '<span class="menu-name"><strong>' . $e($p['title']) . '</strong> ' . $badge($p) . '<small class="muted"><code>' . $e($id) . '</code></small></span>';
     if ($p['missing']) {
         $out .= '<span class="muted">' . $t('No {lang} translation, so it is left out of this language\'s menu.', ['lang' => strtoupper($lang)]) . '</span>';
     } else {
@@ -64,7 +72,8 @@ $json = static function (array $items) use (&$json): array {
   <ul class="menu-outside">
     <?php foreach ($outside as $id): ?><?= $item($id) ?><?php endforeach ?>
   </ul>
-  <p class="muted"><?= $t('Removing a page from the menu doesn\'t delete it: it stays on the site at its address.') ?></p>
+  <p class="muted"><?= $t('Removing a page from the menu doesn\'t delete it: it stays on the site at its address.') ?>
+  <?= $t('Drag items by their handle, or use the arrow buttons. Hidden and “Only with the link” pages keep their place but don’t show in the menu until they are live.') ?></p>
   <p class="sr" role="status" aria-live="polite" id="menu-status"></p>
   <p class="muted"><?= $t('Saving puts the changes in your draft. Nothing changes on the live site until they are published on the Review page.') ?></p>
   <p><button class="btn btn-primary" type="submit"><?= $t('Save menu') ?></button></p>

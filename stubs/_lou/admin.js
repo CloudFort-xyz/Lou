@@ -375,6 +375,65 @@
         li.querySelectorAll(':scope > .menu-row button'), function (b) { return !b.disabled && b.offsetParent !== null; })[0] : btn;
       if (target) target.focus();
     });
+    // drag by the handle: the top of a row drops before it, the bottom after it, the middle into its submenu;
+    // dropping on "Not in the menu" takes it out (its submenu stays, as with Remove)
+    var dragged = null, drop = null;
+    var unmark = function () {
+      menuForm.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(function (n) { n.classList.remove('drop-before', 'drop-after', 'drop-into'); });
+    };
+    menuForm.addEventListener('dragstart', function (e) {
+      var grip = e.target.closest && e.target.closest('.menu-grip');
+      if (!grip) return;
+      dragged = grip.closest('li');
+      dragged.classList.add('is-dragged');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', dragged.dataset.page);
+      e.dataTransfer.setDragImage(grip.parentElement, 12, 12);
+    });
+    menuForm.addEventListener('dragend', function () {
+      if (dragged) dragged.classList.remove('is-dragged');
+      dragged = null; drop = null; unmark();
+    });
+    menuForm.addEventListener('dragover', function (e) {
+      if (!dragged) return;
+      var row = e.target.closest('.menu-row');
+      var li = row ? row.parentElement : null;
+      var spot = null;
+      if (li && li !== dragged && !dragged.contains(li) && tree.contains(li)) {
+        var r = row.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+        var pos = y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'into';
+        if (pos === 'into' && depthOf(li) + height(dragged) > maxDepth) pos = 'after';
+        if (pos !== 'into' && depthOf(li) - 1 + height(dragged) > maxDepth) pos = null;
+        if (pos) spot = { el: row, li: li, pos: pos };
+      } else if (e.target.closest('.menu-outside') && tree.contains(dragged)) {
+        spot = { el: outside, pos: 'into', out: true };
+      } else if (!li && e.target.closest('.menu-tree, .menu-empty')) {
+        spot = { el: tree, pos: 'into', end: true };
+      }
+      unmark();
+      drop = spot;
+      if (!spot) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      spot.el.classList.add('drop-' + spot.pos);
+    });
+    menuForm.addEventListener('drop', function (e) {
+      if (!dragged || !drop) return;
+      e.preventDefault();
+      var li = dragged, wasOutside = !tree.contains(li);
+      if (drop.out) {
+        kids(sub(li)).forEach(function (c) { li.parentElement.insertBefore(c, li); });
+        outside.appendChild(li);
+      } else if (drop.end) tree.appendChild(li);
+      else if (drop.pos === 'before') drop.li.parentElement.insertBefore(li, drop.li);
+      else if (drop.pos === 'after') drop.li.parentElement.insertBefore(li, drop.li.nextElementSibling);
+      else sub(drop.li, true).appendChild(li);
+      var out = drop.out;
+      unmark(); drop = null;
+      dirty = true;
+      refresh();
+      announce(out ? t('Removed from the menu.') : wasOutside ? t('Added to the menu.') : t('Moved.'));
+    });
     menuForm.addEventListener('input', function () { dirty = true; });
     menuForm.addEventListener('submit', function () { dirty = false; });
     window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
