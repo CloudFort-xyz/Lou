@@ -529,6 +529,13 @@ Templates are plain PHP files that receive a `View` helper as `$v`.
    **swaps it in atomically** (rename). This prevents half-deployed states.
    The previous build is kept in `var/builds/` for one-click rollback.
 
+**One build at a time** (`Build\BuildLock`): every live and preview build,
+a whole publish (staging check to swap) and an undo hold an `flock()` on
+`var/build.lock`, because previews live inside the output folder that a live
+build swaps. The lock is re-entrant within one process and goes away with it,
+so a crash never leaves it behind. A web request waits up to 20 seconds for it,
+then says another publish or rebuild is running; the CLI waits up to 10 minutes.
+
 Image processing (resizing and WebP via GD) happens at upload time in the
 admin, not at build time, so builds stay fast.
 
@@ -1590,6 +1597,17 @@ your draft ──submit──▶ staging (shared) ──publish──▶ site/ �
   opened (a restore, a rollback edit) are conflicts that need "overwrite".
   `redirects.json` is always merged by `from`, because live builds add
   automatic redirects.
+- **Previews after a publish.** A publish, a submit, Rebuild now and the
+  settings that rebuild the site only mark the other previews out of date
+  (`stale` in `var/previews.json`, `Previews::markStale`), because each is a
+  full build and together they made a publish on a big site several times
+  slower than the live build. They are rebuilt after the response is sent
+  (`Previews::afterResponse`, from admin.php and mcp.php: with
+  `fastcgi_finish_request()` or `litespeed_finish_request()` the person
+  doesn't wait; without either, each later request rebuilds one), and the
+  editor rebuilds its own preview first when it is opened out of date.
+  Until then a preview link shows its last build. Saving in the editor
+  still rebuilds that person's previews straight away.
 - **History** (like WordPress revisions, but for every file, templates
   included): each publish stores the old and new version of every file it
   changed in `var/history/<id>/{before,after}/` with who submitted which

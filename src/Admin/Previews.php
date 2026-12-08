@@ -53,7 +53,7 @@ final class Previews
         $this->cleanup();
         foreach ($this->all() as $token => $p) {
             if ($p['kind'] === 'editor' && ($p['source'] ?? '') === "draft:$owner") {
-                if ($rebuild || !is_dir($this->baseDir() . '/' . $token)) {
+                if ($rebuild || !empty($p['stale']) || !is_dir($this->baseDir() . '/' . $token)) {
                     $this->build($token, $p);
                 }
                 return $token;
@@ -138,6 +138,12 @@ final class Previews
         // previews are static files, so an expired link is only really gone once its folder is deleted: do it
         // here (every save, submit and publish comes through) and not only when someone opens the editor
         $this->cleanup();
+        if ($source === null) {
+            // all of them (a publish, a submit, a setting): each is a full build, so they are only marked here and
+            // rebuilt after the response is sent (afterResponse), or when someone opens one in the editor
+            $this->markStale($skip);
+            return;
+        }
         foreach ($this->all() as $token => $p) {
             if (in_array($token, $skip, true) || ($source !== null && ($p['source'] ?? 'site') !== $source)) {
                 continue;
@@ -153,6 +159,80 @@ final class Previews
     public function rebuildAll(): void
     {
         $this->rebuild();
+    }
+
+    /**
+     * Mark every preview (but $skip) out of date. Its files still show the content of its last build.
+     * @param list<string> $skip tokens just built
+     */
+    public function markStale(array $skip = []): void
+    {
+        $all = $this->all();
+        $changed = false;
+        foreach ($all as $token => $p) {
+            if (!in_array($token, $skip, true) && empty($p['stale'])) {
+                $all[$token]['stale'] = true;
+                $changed = true;
+            }
+        }
+        if ($changed) {
+            Fs::writeJson($this->registry(), $all);
+        }
+    }
+
+    /** @return list<string> tokens of the previews waiting for a rebuild, oldest link first */
+    public function stale(): array
+    {
+        return array_keys(array_filter($this->all(), fn (array $p): bool => !empty($p['stale'])));
+    }
+
+    /**
+     * Rebuild out-of-date previews until $seconds have passed (at least one when there is any).
+     * Returns how many are still waiting.
+     */
+    public function rebuildStale(float $seconds): int
+    {
+        $until = microtime(true) + $seconds;
+        foreach ($this->stale() as $i => $token) {
+            if ($i > 0 && microtime(true) >= $until) {
+                break;
+            }
+            $p = $this->all()[$token] ?? null;   // read again: another request may have rebuilt or revoked it
+            if ($p === null || empty($p['stale'])) {
+                continue;
+            }
+            try {
+                $this->build($token, $p);
+            } catch (LouException) {
+                $this->clearStale($token);   // a broken draft must not be retried on every request; saving it shows the error
+            }
+        }
+        return count($this->stale());
+    }
+
+    /**
+     * After the admin or the assistant bridge has answered: rebuild out-of-date previews. Where PHP can end the
+     * response first (PHP-FPM, LiteSpeed), the person doesn't wait for them; elsewhere each request does one.
+     */
+    public static function afterResponse(App $app): void
+    {
+        $previews = new self($app);
+        if ($previews->stale() === []) {
+            return;
+        }
+        ignore_user_abort(true);
+        $flushed = function_exists('fastcgi_finish_request') ? fastcgi_finish_request()
+            : (function_exists('litespeed_finish_request') ? litespeed_finish_request() : false);
+        $previews->rebuildStale($flushed ? 60.0 : 0.0);
+    }
+
+    private function clearStale(string $token): void
+    {
+        $all = $this->all();
+        if (!empty($all[$token]['stale'])) {
+            unset($all[$token]['stale']);
+            Fs::writeJson($this->registry(), $all);
+        }
     }
 
     public function revokeSource(string $source): void
@@ -218,6 +298,7 @@ final class Previews
             Fs::write($this->baseDir() . '/.htaccess', "Options -Indexes\n<IfModule mod_headers.c>\n    Header always set X-Robots-Tag \"noindex, nofollow\"\n</IfModule>\n");
         }
         Fs::write($this->baseDir() . "/$token/version.json", (string) json_encode(['v' => $result['id'] . '-' . bin2hex(random_bytes(4))]));
+        $this->clearStale($token);
         return $this->lastResult = $result;
     }
 

@@ -43,6 +43,13 @@ final class Builder
      */
     public function build(string $mode = View::MODE_LIVE, ?string $outDir = null, string $urlPrefix = '', string $inject = ''): array
     {
+        // one build at a time (BuildLock): previews live inside the output folder that a live build swaps
+        return BuildLock::run($this->app, fn (): array => $this->run($mode, $outDir, $urlPrefix, $inject));
+    }
+
+    /** @return array{id: string, output: string, pages: int, warnings: list<string>, redirects: array, seo: list<string>, hidden_links: list<array>} */
+    private function run(string $mode, ?string $outDir, string $urlPrefix, string $inject): array
+    {
         $live = $mode === View::MODE_LIVE;
         if ($live && ($urlPrefix !== '' || $inject !== '')) {
             throw new LouException('URL prefixes and injected HTML are for preview builds only');

@@ -7,6 +7,7 @@ namespace Lou\Admin\Routes;
 use Lou\Admin\Previews;
 use Lou\Admin\Users;
 use Lou\Backup\Backup;
+use Lou\Build\BuildLock;
 use Lou\Build\Builder;
 use Lou\Build\CustomCode;
 use Lou\Build\Output;
@@ -143,6 +144,12 @@ trait ReviewRoutes
     /** Staging → site/ → live build. Without staging, just builds site/ (e.g. after redirect changes). */
     private function rPostPublish(): Response
     {
+        // held from the staging check to the swap, so a second publish waits and then sees staging already applied
+        return BuildLock::run($this->app, fn (): Response => $this->publish());
+    }
+
+    private function publish(): Response
+    {
         $s = Workspace::staging($this->app);
         $applied = null;
         $safety = null;
@@ -228,6 +235,14 @@ trait ReviewRoutes
         if (!preg_match('/^before-[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$/', $name) || !is_dir($this->app->varDir . "/builds/$name")) {
             throw new LouException($this->tr('Unknown build'));
         }
+        BuildLock::run($this->app, fn () => $this->rollbackTo($name));   // not while a build moves the same folders
+        @unlink($this->app->varDir . '/live.json');
+        $this->db->audit('admin', 'rollback', $name, $this->user());
+        return $this->page($this->tr('Rolled back'), 'message', ['message' => $this->tr('The live site was restored to the build {build}. Your current content is unchanged; publishing again will build from it.', ['build' => $name])]);
+    }
+
+    private function rollbackTo(string $name): void
+    {
         $out = $this->app->outputDir();
         $output = new Output($this->app);
         $id = 'rollback-' . bin2hex(random_bytes(3));
@@ -242,9 +257,6 @@ trait ReviewRoutes
         if ($old !== null) {
             Fs::removeDir($old);
         }
-        @unlink($this->app->varDir . '/live.json');
-        $this->db->audit('admin', 'rollback', $name, $this->user());
-        return $this->page($this->tr('Rolled back'), 'message', ['message' => $this->tr('The live site was restored to the build {build}. Your current content is unchanged; publishing again will build from it.', ['build' => $name])]);
     }
 
     private function rPostReject(): Response

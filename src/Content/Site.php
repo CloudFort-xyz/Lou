@@ -37,6 +37,11 @@ final class Site
     private bool $live = false;
     /** @var array<string, array<string, string>> links from built pages to hidden ones, see noteLink() */
     private array $hiddenLinks = [];
+    /** @var ?list<Page> allPages() once loading is done (pages never change after load()); every rendered page asks for it */
+    private ?array $allPages = null;
+    /** @var array<string, ?Page> memoised firstWithTemplate(), "template|lang" => page */
+    private array $byTemplate = [];
+    private bool $loaded = false;
 
     /** The word in the address of a list's further pages (/news/page/2/), and their title, when strings lack pagination.*. */
     private const PAGING = [
@@ -63,6 +68,7 @@ final class Site
         $site->loadCollections();
         $site->validate();
         $site->live = $live;
+        $site->loaded = true;
         return $site;
     }
 
@@ -202,6 +208,9 @@ final class Site
     /** @return list<Page> every page in every language (for the live build: without hidden ones) */
     public function allPages(): array
     {
+        if ($this->allPages !== null) {
+            return $this->allPages;
+        }
         $out = [];
         foreach ($this->pages as $byLang) {
             foreach ($this->languages() as $lang) {
@@ -210,7 +219,30 @@ final class Site
                 }
             }
         }
+        if ($this->loaded) {
+            $this->allPages = $out;
+        }
         return $out;
+    }
+
+    /** The first page in $lang (allPages() order) that uses $template, e.g. the search results page. */
+    public function firstWithTemplate(string $template, string $lang): ?Page
+    {
+        $key = "$template|$lang";
+        if (!$this->loaded || !array_key_exists($key, $this->byTemplate)) {
+            $found = null;
+            foreach ($this->allPages() as $p) {
+                if ($p->lang === $lang && $p->template === $template) {
+                    $found = $p;
+                    break;
+                }
+            }
+            if (!$this->loaded) {
+                return $found;
+            }
+            $this->byTemplate[$key] = $found;
+        }
+        return $this->byTemplate[$key];
     }
 
     /**
