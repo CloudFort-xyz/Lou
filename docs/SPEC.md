@@ -1486,9 +1486,15 @@ keys that change touched are put back.
   which the admin links. That works on a separate admin address (it serves
   only the endpoint folder) and within the admin's `img-src 'self'`. Only a
   file in the build counts: no other site, no `data:`, svg/png/ico/gif/webp/
-  jpg, at most 1 MB. The endpoint `.htaccess` sends the copy with a
-  sandboxing CSP, so an SVG opened directly runs nothing on the admin's
-  address. Without a usable icon the admin shows Lou's `icon.svg`.
+  jpg, at most 1 MB. An SVG is copied only when it holds nothing that could
+  run (`Html::svgIsSafe()`, the same check assistants' SVGs get: no script
+  or foreignObject element with or without a namespace prefix, no event
+  handlers, no `javascript:` even when written with character references,
+  no DTD). The endpoint `.htaccess` also sends the copy with a sandboxing
+  CSP, so an SVG opened directly runs nothing on the admin's address. On
+  nginx or Caddy, add the same header for `site-icon.*` in the endpoint
+  folder (`add_header Content-Security-Policy "default-src 'none';
+  style-src 'unsafe-inline'; sandbox" always;`). Without a usable icon the admin shows Lou's `icon.svg`.
 - **Admin scripts.** Plain files in the endpoint folder, no build step.
   `admin.js` (confirmations, busy buttons, copy buttons, local times,
   folding sections, the mobile menu, the menu editor) loads on every admin
@@ -1753,28 +1759,38 @@ script: the menu is a `<details>`.
   `stubs/.htaccess`, after maintenance mode). It sends GET/HEAD requests for
   existing `.html` files and folders with an `index.html`, outside the
   endpoint folder and `assets/`, to `<endpoint>/bar.php` only when they carry
-  the `ab` cookie. Everyone else is served the file by the web server.
+  the `ebt` cookie with a value of the token's exact shape
+  (`AdminBar::TOKEN_RE`). Everyone else, including a visitor with a stray
+  cookie of another tool, is served the file by the web server.
 - **bar.php** checks the cookie, reads the same static file (only real pages
   inside the web root: no dot segments, dot files or the endpoint folder),
   adds `bar.css` to `<head>` and the bar after `<body>`, and answers with
   `Cache-Control: private, no-store` and `Vary: Cookie`, so no CDN keeps it.
   An invalid cookie gets the plain page, and the cookie is removed. The page
   id comes from `var/manifest.json`.
-- **The cookie** holds `<expiry>.<issued>.<user>.<HMAC>`, signed with the app
-  key over the user's session version. HttpOnly, SameSite=Lax, Secure on
-  https, at most 12 hours (never longer than the admin session it came from).
+- **The cookie** (`ebt`, a name other tools are unlikely to use) holds
+  `<expiry>.<issued>.<user>.<HMAC>`, signed with the app key over the
+  user's session version. HttpOnly, SameSite=Lax, Secure on https. It
+  expires when the admin session would without more activity: 2 hours after
+  the admin page that set it (each one refreshes it), never after the
+  session's 12 hours.
   It shows the bar and nothing else: every link still needs the admin login.
   Logging out removes it and makes every token issued before it worthless
   (`bo` in `users.json`); "sign out everywhere" and password changes end it
   through the session version.
-- **Where it is set.** Every signed-in admin GET sets or refreshes it, so a
-  site tab shows the bar on its next load. With a separate admin address
-  (`admin_host`) that is a subdomain of the site's domain (admin.example.com
-  for www.example.com or example.com), it is set with
-  `Domain=example.com`. On an unrelated domain browsers don't allow that, so
-  the admin's site link goes through `bar.php?pass=<token>` once, which sets
-  it on the site address (and goes on to `maintenance.php?pass=…` while the
-  site is down for maintenance).
+- **Where it is set.** Only ever on the site address itself, never for a
+  whole domain: a cookie for example.com would reach every other subdomain
+  too (a shop or a landing page run by someone else), and with it the bar's
+  admin address and user name. With the admin on the site address, every
+  signed-in admin GET sets or refreshes it, so a site tab shows the bar on
+  its next load. With a separate admin address (`admin_host`), a subdomain or
+  an unrelated domain, the admin's site link goes through
+  `bar.php?pass=<token>` once, which sets it on the site address (and goes
+  on to `maintenance.php?pass=…` while the site is down for maintenance).
+  Lou 0.9.0 named it `ab` and set it for the parent domain with a subdomain
+  admin; such a cookie is removed wherever the admin or bar.php sees one
+  that holds a token (`AdminBar::clearLegacy()`), and an `ab` cookie of
+  another tool is left alone.
 - **nginx and Caddy** don't read `.htaccess`: Settings → Admin bar shows a
   one-time snippet (`AdminBar::nginx()`, `::caddy()`). bar.php checks the
   switch itself, so turning it off needs no reload.
@@ -1787,12 +1803,12 @@ script: the menu is a `<details>`.
   with the bar and serve it to everyone. And a cached page never reaches the
   web server, so signed-in people get the cached copy without the bar. The
   fix for both is one rule: **bypass the cache when the request has the
-  `ab` cookie.** In Cloudflare that is a Cache Rule with the expression
-  `(http.cookie contains "ab=")` and the action "Bypass cache", placed after
+  `ebt` cookie.** In Cloudflare that is a Cache Rule with the expression
+  `(http.cookie contains "ebt=")` and the action "Bypass cache", placed after
   the rule that caches everything (later Cache Rules win). Other caches have
-  the same kind of setting (for example a `req.http.Cookie ~ "(^|;\s*)ab="`
-  pass in Varnish, `proxy_cache_bypass $cookie_ab;` and
-  `proxy_no_cache $cookie_ab;` in nginx). Don't make the cache vary on all
+  the same kind of setting (for example a `req.http.Cookie ~ "(^|;\s*)ebt="`
+  pass in Varnish, `proxy_cache_bypass $cookie_ebt;` and
+  `proxy_no_cache $cookie_ebt;` in nginx). Don't make the cache vary on all
   cookies instead: Cloudflare ignores `Vary: Cookie` for pages.
 
 ## 9. LLM bridge

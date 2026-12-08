@@ -6,6 +6,7 @@ namespace Lou\Build;
 
 use Lou\App;
 use Lou\Support\Fs;
+use Lou\Support\Html;
 
 /**
  * The site's own tab icon, shown on the admin's tabs too. Live builds read the icon links of the home page in the
@@ -69,8 +70,12 @@ final class SiteIcon
             if ($file === null) {
                 continue;
             }
+            $content = (string) file_get_contents($file);
+            if (self::extension($file) === 'svg' && !Html::svgIsSafe($content)) {
+                continue; // the copy is served on the admin's address: an icon that could run a script stays out
+            }
             $name = self::NAME . '.' . self::extension($file);
-            Fs::write($dir . $app->endpoint($name), (string) file_get_contents($file));
+            Fs::write($dir . $app->endpoint($name), $content);
             return $app->endpoint($name);
         }
         return null;

@@ -130,6 +130,13 @@ test('bridge: path policy keeps writes inside site content, templates and assets
     PathPolicy::checkWrite('assets/css/site.css');
     check(PathPolicy::checkContent('content/x.json', '{bad') !== [], 'invalid JSON');
     check(PathPolicy::checkContent('assets/i.svg', '<svg onload="x()"/>') !== [], 'SVG handlers');
+    $ns = 'xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/2000/svg"';
+    foreach (["<svg $ns><x:script>alert(1)</x:script></svg>", "<svg $ns><x:foreignObject/></svg>", '<svg><a><animate attributeName="href" values="jav&#97;script:alert(1)"/></a></svg>',
+        '<svg><a href="java&#x09;script:alert(1)">x</a></svg>', '<svg><set to="javascript:alert(1)"/></svg>', '<svg x:onload="x()"/>', '<svg/onload="x()"/>',
+        '<!DOCTYPE svg [<!ENTITY a "b">]><svg/>', '<svg><handler>x</handler></svg>'] as $bad) {
+        check(PathPolicy::checkContent('assets/i.svg', $bad) !== [], "unsafe SVG refused: $bad");
+    }
+    check(PathPolicy::checkContent('assets/i.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>Fish &amp; chips&#160;</title><path d="M0 0h10v10z" fill="#0a7"/><a href="https://example.com/">link</a></svg>') === [], 'a plain drawing is fine');
     check(PathPolicy::checkContent('config.php', '<?php return 5;') !== [], 'config must return an array');
     check(PathPolicy::checkContent('assets/a.css', "\xff\xfe") !== [], 'invalid UTF-8');
 });

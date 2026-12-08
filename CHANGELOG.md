@@ -3,6 +3,32 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Fixed
+
+- **Admin bar cookie stays on the site address.** With the admin on its own subdomain (say admin.example.com),
+  the admin bar's cookie was set for the whole domain, so every other subdomain received it, including ones run
+  by someone else such as a shop or a landing page, and could use it to see the bar with the admin address and a
+  user name. Every separate admin address now hands the cookie over through the site link, as an unrelated
+  domain already did, and the old cookie is removed.
+- **Admin bar cookie ends with the admin session.** It now expires 2 hours after the last admin page, as the
+  session does without activity, instead of lasting up to 12 hours.
+- **Admin bar cookie no longer clashes with other tools.** It is called `ebt` now (it was `ab`, a name A/B
+  testing tools use too), and the web server sends a request to PHP only when the cookie has the exact shape of
+  a bar token. A stray cookie never reaches PHP, and Lou never removes another tool's cookie.
+- **Safer SVGs.** The SVG check for files assistants write now also catches a script tag with a namespace prefix
+  (`<x:script>`), `javascript:` written with character references or spaces, and a DTD. The admin's tab icon is
+  copied from the site only when the SVG passes the same check.
+
+### Upgrading
+
+- Signed-in people see the admin bar again after they next open the admin (the cookie was renamed).
+- Behind Cloudflare or another page cache: change the cache-bypass rule from the `ab` cookie to `ebt`, for
+  example `(http.cookie contains "ebt=")`.
+- nginx and Caddy: replace the admin bar lines with the new ones from Settings → Admin bar → Technical details,
+  and add the sandboxing header for `site-icon.*` described under "Tab icon" in docs/SPEC.md.
+
 ## 0.9.0
 
 ### New

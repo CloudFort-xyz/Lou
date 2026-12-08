@@ -62,3 +62,14 @@ test('site icon: icons elsewhere, outside the build, missing or of other types a
     check(glob($app->outputDir() . '/_lou/site-icon.*') === [], 'nothing copied');
     check(SiteIcon::forAdmin($app) === ['href' => '/_lou/icon.svg', 'type' => 'image/svg+xml'], 'Lou\'s icon');
 });
+
+test('site icon: an SVG icon that could run a script is not copied to the admin\'s address', function () {
+    $root = install();
+    $app = new App($root);
+    file_put_contents($root . '/site/assets/img/bad.svg', '<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/2000/svg"><x:script>alert(1)</x:script></svg>');
+    file_put_contents($root . '/site/assets/img/ok.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='));
+    site_icon_layout($root, '<link rel="icon" href="/assets/img/bad.svg" type="image/svg+xml">' . "\n" . '<link rel="icon" href="/assets/img/ok.png">');
+    (new Builder($app))->build();
+    check(!is_file($app->outputDir() . '/_lou/site-icon.svg'), 'the SVG stays out');
+    check(SiteIcon::forAdmin($app)['href'] === '/_lou/site-icon.png', 'the next usable icon is used');
+});

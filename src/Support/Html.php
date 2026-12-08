@@ -81,6 +81,26 @@ final class Html
         return (string) preg_replace('#<(?:/?[a-z][^<>]*|[!?][^<>]*)>#i', '', $s);
     }
 
+    /**
+     * Whether an SVG can be shown without running anything: no script, foreignObject, iframe, embed or object element
+     * (with or without a namespace prefix, such as <x:script>), no on…= event handler, no javascript: or vbscript:
+     * address (also when written with character references or with spaces and tabs inside), no DTD or entities.
+     */
+    public static function svgIsSafe(string $svg): bool
+    {
+        if (preg_match('/<!(DOCTYPE|ENTITY)/i', $svg)) {
+            return false;
+        }
+        // character references are decoded by the XML parser: check what the browser will see
+        $text = html_entity_decode($svg, ENT_QUOTES | ENT_XML1 | ENT_HTML5, 'UTF-8');
+        if (preg_match('/<\s*(?:[a-z0-9_.-]+:)?(?:script|foreignobject|iframe|embed|object|handler|listener)\b/i', $text)
+            || preg_match('/[\s"\'\/](?:[a-z0-9_.-]+:)?on[a-z]+\s*=/i', $text)) {
+            return false;
+        }
+        // URL schemes ignore tabs, newlines and other control characters inside them
+        return !preg_match('/(?:java|vb)script:/i', (string) preg_replace('/[\x00-\x20]+/', '', $text));
+    }
+
     public static function sanitise(string $html): string
     {
         return self::run($html, false);

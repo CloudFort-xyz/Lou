@@ -850,22 +850,27 @@ final class AdminApp
         return new AdminBar($this->app, $this->now);
     }
 
-    /** A signed admin bar token for the signed-in user, valid as long as their session can be (AdminBar). */
+    /**
+     * A signed admin bar token for the signed-in user, valid as long as their session would be without more activity:
+     * the idle limit from now (every admin page refreshes it), never after the session's absolute limit (AdminBar).
+     */
     private function adminBarToken(): string
     {
-        $exp = (int) $this->session->get('started', $this->time()) + self::ABSOLUTE_TIMEOUT;
+        $exp = min((int) $this->session->get('started', $this->time()) + self::ABSOLUTE_TIMEOUT, $this->time() + self::IDLE_TIMEOUT);
         return $this->adminBar()->token((string) $this->session->get('user'), (int) $this->session->get('sv', 0), $exp);
     }
 
     /**
      * Every admin page sets (or refreshes) the admin bar cookie, so a tab of the live site shows the bar on its next
      * load; when the bar is off for the site or hidden on the Profile, a cookie this browser still has is removed.
-     * Nothing happens when the admin is on an unrelated domain: the site link hands the cookie over (siteLink()).
+     * With a separate admin address the site link hands the cookie over (siteLink()); here only a parent-domain cookie
+     * left by Lou 0.9.0 is removed.
      */
     private function withAdminBar(Response $response): Response
     {
         $bar = $this->adminBar();
         $domain = $bar->cookieDomain();
+        $response = $this->withoutLegacyBarCookie($response);
         if ($domain === null || !is_string($this->session->get('user'))) {
             return $response;
         }
@@ -876,9 +881,18 @@ final class AdminApp
         return AdminBar::fromRequest($this->req) !== '' ? $response->withCookie(AdminBar::clear($this->req->https, $domain)) : $response;
     }
 
+    /** Removes a Lou 0.9.0 admin bar cookie ("ab", also the one for the site's parent domain, AdminBar::clearLegacy()). */
+    private function withoutLegacyBarCookie(Response $response): Response
+    {
+        foreach ($this->adminBar()->clearLegacy($this->req, $this->req->https) as $cookie) {
+            $response = $response->withCookie($cookie);
+        }
+        return $response;
+    }
+
     /**
      * The top bar's link to the live site. In maintenance mode it hands out a pass (maintenanceBar()); with the admin
-     * on an unrelated domain and the admin bar on, it first goes through bar.php, which sets the bar's cookie there.
+     * on its own address and the admin bar on, it first goes through bar.php, which sets the bar's cookie there.
      */
     private function siteLink(?array $maintenance): string
     {
