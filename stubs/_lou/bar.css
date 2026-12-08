@@ -1,0 +1,36 @@
+/* The admin bar on the live site (Lou\Admin\AdminBar). Only people signed in to the admin get this file and the bar.
+   Everything is scoped to #louab and resets what a site's own CSS might set on links, lists or <details>. */
+html:has(> body > #louab) { margin-top: 36px !important; scroll-padding-top: 36px; }
+#louab, #louab * { box-sizing: border-box; margin: 0; padding: 0; border: 0; float: none; text-transform: none; letter-spacing: normal;
+  font: 400 13px/36px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #f2f4f8; text-decoration: none; text-align: left; }
+#louab { position: fixed; top: 0; left: 0; right: 0; z-index: 2147483000; height: 36px; display: flex; align-items: stretch;
+  gap: 2px; padding: 0 6px; background: #14213d; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
+#louab .louab-item { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 0; white-space: nowrap;
+  background: transparent; cursor: pointer; list-style: none; }
+#louab .louab-item::-webkit-details-marker { display: none; }
+#louab a.louab-item:hover, #louab a.louab-item:focus-visible, #louab summary.louab-item:hover, #louab summary.louab-item:focus-visible,
+#louab .louab-drop a:hover, #louab .louab-drop a:focus-visible { background: #23499f; color: #fff; outline: none; }
+#louab a:focus-visible, #louab summary:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
+#louab img { display: block; width: 18px; height: 18px; }
+#louab .louab-ico { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#louab .louab-count { display: inline-block; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ffd166; color: #14213d;
+  font-weight: 700; font-size: 11px; line-height: 18px; text-align: center; }
+#louab .louab-warn { background: #ffd166; color: #14213d; font-weight: 600; }
+#louab a.louab-warn:hover, #louab a.louab-warn:focus-visible { background: #ffe199; color: #14213d; }
+#louab .louab-on::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #5ee08a; }
+#louab .louab-spacer { flex: 1 1 auto; }
+#louab .louab-menu { position: relative; display: flex; }
+#louab .louab-drop { position: absolute; top: 36px; right: 0; min-width: 200px; padding: 4px 0; background: #14213d;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .35); }
+#louab .louab-drop a { display: block; padding: 0 14px; white-space: nowrap; }
+@media (max-width: 640px) {
+  html:has(> body > #louab) { margin-top: 44px !important; scroll-padding-top: 44px; }
+  #louab, #louab .louab-item { height: 44px; }
+  #louab .louab-drop { top: 44px; }
+  /* icons only, the labels stay for screen readers */
+  #louab .louab-item .louab-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #louab .louab-wide { display: none; }
+  #louab .louab-item { padding: 0 12px; }
+  #louab .louab-ico, #louab img { width: 20px; height: 20px; }
+}
+@media print { #louab { display: none; } html:has(> body > #louab) { margin-top: 0 !important; } }

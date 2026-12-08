@@ -25,6 +25,7 @@ trait ProfileRoutes
         $site = Site::load($this->app);
         return $this->page($this->tr('Profile'), 'profile', [
             'prefs'         => $this->prefs(),
+            'adminBarOn'    => $this->adminBar()->enabled(),
             'languages'     => I18n::LANGUAGES,
             'siteLanguage'  => $this->siteAdminLanguage(),
             'contentLanguages' => $site->languages(),
@@ -113,7 +114,9 @@ trait ProfileRoutes
         $in = fn (string $k): string => $this->req->input($k);
         $prefs = Prefs::fromArray(['lang' => $in('lang'), 'timezone' => $in('timezone'), 'date_format' => $in('date_format'),
             'edit_lang' => $in('edit_lang'), 'start_page' => $in('start_page'), 'theme' => $in('theme'),
-            'accent' => $in('accent')]);
+            'accent' => $in('accent'),
+            // the checkbox is only there while the site has the admin bar on; otherwise the choice stays as it was
+            'admin_bar' => $in('admin_bar_field') === '1' ? ($in('admin_bar') === '1' ? '' : 'off') : $this->prefs()->adminBar]);
         if ($in('timezone') !== '' && $prefs->timezone === '') {
             throw new LouException($this->tr('Unknown time zone: {tz}', ['tz' => $in('timezone')]));
         }

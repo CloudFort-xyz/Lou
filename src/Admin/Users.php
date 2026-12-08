@@ -210,6 +210,21 @@ final class Users
         return (int) ($this->get($name)['sv'] ?? 0);
     }
 
+    /** When the user last logged out (Unix time, 0 = never): admin bar tokens issued before it are worthless (AdminBar). */
+    public function barSignedOutAt(string $name): int
+    {
+        return (int) ($this->get($name)['bo'] ?? 0);
+    }
+
+    /** Logging out ends the admin bar on every site tab too, including ones on another address. */
+    public function signOutBar(string $name, ?int $at = null): void
+    {
+        $this->update($name, function (array $u) use ($at): array {
+            $u['bo'] = $at ?? time();
+            return $u;
+        });
+    }
+
     private static function freshSessionVersion(): int
     {
         return random_int(1000, 2 ** 31 - 1);

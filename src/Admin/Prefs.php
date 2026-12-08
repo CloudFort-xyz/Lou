@@ -9,7 +9,8 @@ use Lou\Support\Html;
 /**
  * One admin user's preferences, stored with the user in var/users.json under "prefs".
  * An empty value means "the default": the site's admin language, the browser's time zone,
- * the language's usual date format, the site's default content language, the device's light or dark setting, the Blue colour theme.
+ * the language's usual date format, the site's default content language, the device's light or dark setting, the Blue colour theme,
+ * the admin bar shown on the live site (when the site has it on; 'off' hides it for this user).
  */
 final class Prefs
 {
@@ -41,6 +42,7 @@ final class Prefs
         public readonly string $startPage = '',
         public readonly string $theme = '',
         public readonly string $accent = '',
+        public readonly string $adminBar = '',
     ) {
     }
 
@@ -56,6 +58,7 @@ final class Prefs
             in_array($s('start_page'), self::START_PAGES, true) ? $s('start_page') : '',
             in_array($s('theme'), self::THEMES, true) ? $s('theme') : '',
             in_array($s('accent'), self::ACCENTS, true) ? $s('accent') : '',
+            $s('admin_bar') === 'off' ? 'off' : '',
         );
     }
 
@@ -65,7 +68,7 @@ final class Prefs
         return array_filter([
             'lang' => $this->lang, 'timezone' => $this->timezone, 'date_format' => $this->dateFormat,
             'edit_lang' => $this->editLang, 'start_page' => $this->startPage, 'theme' => $this->theme,
-            'accent' => $this->accent,
+            'accent' => $this->accent, 'admin_bar' => $this->adminBar,
         ], static fn (string $v): bool => $v !== '');
     }
 

@@ -1530,6 +1530,51 @@ PHP runs for them.
 - **Tidying up.** Once the end time has passed, the next admin page, CLI
   call or build turns maintenance mode off for good (`heal()`).
 
+### 8.4 Admin bar on the live site
+
+An optional bar at the top of the live site for people signed in to the
+admin, with links to the dashboard, **Edit this page** (the editor on the
+page and language being viewed), **Review** (with the number of staged and
+drafted changes) and the profile, plus the maintenance and MCP states.
+Off by default: **Settings → Admin bar** turns it on for the site
+(`admin_bar` in `var/settings.json`), and each user can hide it under
+**Profile** (`prefs.admin_bar = "off"`). `Admin\AdminBar`,
+`Admin\BarEndpoint`, `views/site-bar.php`, `stubs/_lou/bar.css`. No
+script: the menu is a `<details>`.
+
+- **Visitors get nothing.** Live pages stay the same static files, with no
+  script, no link to the admin and nothing that names Lou. While the bar is
+  on, every live build (and the switch itself, without a build) writes a
+  marked region into the web root's `.htaccess` (`# LOU:ADMIN_BAR` in
+  `stubs/.htaccess`, after maintenance mode). It sends GET/HEAD requests for
+  existing `.html` files and folders with an `index.html`, outside the
+  endpoint folder and `assets/`, to `<endpoint>/bar.php` only when they carry
+  the `ab` cookie. Everyone else is served the file by the web server.
+- **bar.php** checks the cookie, reads the same static file (only real pages
+  inside the web root: no dot segments, dot files or the endpoint folder),
+  adds `bar.css` to `<head>` and the bar after `<body>`, and answers with
+  `Cache-Control: private, no-store` and `Vary: Cookie`, so no CDN keeps it.
+  An invalid cookie gets the plain page, and the cookie is removed. The page
+  id comes from `var/manifest.json`.
+- **The cookie** holds `<expiry>.<issued>.<user>.<HMAC>`, signed with the app
+  key over the user's session version. HttpOnly, SameSite=Lax, Secure on
+  https, at most 12 hours (never longer than the admin session it came from).
+  It shows the bar and nothing else: every link still needs the admin login.
+  Logging out removes it and makes every token issued before it worthless
+  (`bo` in `users.json`); "sign out everywhere" and password changes end it
+  through the session version.
+- **Where it is set.** Every signed-in admin GET sets or refreshes it, so a
+  site tab shows the bar on its next load. With a separate admin address
+  (`admin_host`) that is a subdomain of the site's domain (admin.example.com
+  for www.example.com or example.com), it is set with
+  `Domain=example.com`. On an unrelated domain browsers don't allow that, so
+  the admin's site link goes through `bar.php?pass=<token>` once, which sets
+  it on the site address (and goes on to `maintenance.php?pass=…` while the
+  site is down for maintenance).
+- **nginx and Caddy** don't read `.htaccess`: Settings → Admin bar shows a
+  one-time snippet (`AdminBar::nginx()`, `::caddy()`). bar.php checks the
+  switch itself, so turning it off needs no reload.
+
 ## 9. LLM bridge
 
 Goal: **any** assistant can restructure the site, and nothing goes live
@@ -1734,7 +1779,7 @@ without approval.
 - Updates are verified against `release.json` and its Ed25519 signature
   before any file is replaced (6).
 - Settings that would weaken security (`csp`, `require_2fa`, `endpoint_dir`, `admin_slug`,
-  `admin_host`, `cloudflare_access`, `mcp`, unsigned updates, the update channel) live in `var/settings.json` or
+  `admin_host`, `cloudflare_access`, `mcp`, `admin_bar`, unsigned updates, the update channel) live in `var/settings.json` or
   `.env.php`, never in `site/`, so an assistant's draft can't change them.
 - The assistant bridge is off until an admin turns it on (9), optionally
   for a limited time, and answers like a missing page while off.
@@ -1744,6 +1789,9 @@ without approval.
   with `X-Robots-Tag: noindex`.
 - The admin can be limited to its own address, behind Cloudflare Access
   with a verified token (8).
+- The optional admin bar (8.4) adds nothing to the pages visitors get: only
+  requests with its signed, HttpOnly cookie reach `bar.php`, and those
+  answers are never cached.
 
 ## 11. Requirements
 
