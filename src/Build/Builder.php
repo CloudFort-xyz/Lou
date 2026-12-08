@@ -123,6 +123,9 @@ final class Builder
                     $search->add($page, $html, $site->url($page->id, $page->lang));
                 }
                 $html = $code->inject($html, $warnings);
+                if ($page->id === Page::HOME && $page->pageNo === 1 && $page->lang === $site->defaultLanguage()) {
+                    $homeHtml = $html;   // its icon links give the admin's tab icon (SiteIcon)
+                }
                 if ($inject !== '') {
                     $snippet = strtr($inject, ['{page}' => Html::escape($page->id), '{lang}' => Html::escape($page->lang)]);
                     $html = str_contains($html, '</body>') ? str_replace('</body>', $snippet . "\n</body>", $html) : $html . $snippet;
@@ -150,6 +153,7 @@ final class Builder
                     [$this->adminHostRule(), (new Maintenance($this->app))->region(), (new AdminBar($this->app))->region(), (string) $this->app->config['endpoint_dir']],
                     (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
                 Fs::copyDir($this->app->stubsDir . '/_lou', $endpoints);
+                SiteIcon::write($this->app, $homeHtml ?? '', $tmp);   // the site's own icon for the admin's tabs
                 foreach (glob($endpoints . '/*.php') ?: [] as $stub) {
                     // endpoint stubs require Lou core from outside the web root
                     Fs::write($stub, str_replace('__LOU_ROOT__', var_export($this->app->root, true), (string) file_get_contents($stub)));

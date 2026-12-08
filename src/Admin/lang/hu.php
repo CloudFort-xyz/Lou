@@ -2053,6 +2053,16 @@ return [
     'It comes back the next time you open the admin. To turn it off for good, use your Profile.' => 'A következő alkalommal, amikor megnyitod az admint, visszajön. Végleg a Profilodon kapcsolhatod ki.',
     'Hide the bar' => 'Sáv elrejtése',
     'Behind Cloudflare or another page cache: pages with the bar are sent as <code>private, no-store</code>, but a cache set to ignore that could keep one and show it to visitors, and a cached page never shows the bar. Add a cache rule that skips the cache for requests with the <code>ab</code> cookie, such as a Cloudflare Cache Rule <code>(http.cookie contains &quot;ab=&quot;)</code> with “Bypass cache”, placed after any rule that caches everything.' => 'Cloudflare vagy más oldal-gyorsítótár mögött: a sávos lapok <code>private, no-store</code> fejléccel mennek ki, de egy ezt figyelmen kívül hagyó gyorsítótár eltárolhat egyet, és megmutathatja a látogatóknak, a gyorsítótárból érkező lapokon pedig sosem jelenik meg a sáv. Adj hozzá egy szabályt, amely kihagyja a gyorsítótárat az <code>ab</code> sütit hordozó kéréseknél, például egy Cloudflare Cache Rule-t <code>(http.cookie contains &quot;ab=&quot;)</code> feltétellel és „Bypass cache” művelettel, minden mindent gyorsítótárazó szabály után.',
+    // someone else on the page (Content\Presence)
+    '{name} is editing the {lang} version of this page now, and has changes here that aren’t submitted yet.' => '{name} most szerkeszti ennek az oldalnak a(z) {lang} változatát, és vannak itt még be nem küldött módosításai.',
+    '{name} is editing this page now, and has changes here that aren’t submitted yet.' => '{name} most szerkeszti ezt az oldalt, és vannak itt még be nem küldött módosításai.',
+    '{name} is editing the {lang} version of this page now.' => '{name} most szerkeszti ennek az oldalnak a(z) {lang} változatát.',
+    '{name} is editing this page now.' => '{name} most szerkeszti ezt az oldalt.',
+    '{name} has changes on this page that aren’t submitted yet.' => '{name} módosította ezt az oldalt, de még nem küldte be.',
+    'Someone else is working on this page' => 'Valaki más is dolgozik ezen az oldalon',
+    'Also on it: {names}' => 'Rajta dolgozik még: {names}',
+    'You can still edit: your changes stay in your own draft. If you both change this page, whoever submits second chooses which version to keep.' => 'Nyugodtan szerkesztheted: a módosításaid a saját piszkozatodban maradnak. Ha mindketten módosítjátok az oldalt, aki másodikként küldi be, az választja ki, melyik változat maradjon.',
+    'Reload the page' => 'Töltsd újra az oldalt',
     // adding, copying and deleting pages (PageMaker, page-new, page-delete)
     'The last part of the page’s address. It can be changed until the page has been on the live site.' => 'Az oldal címének utolsó része. Addig módosítható, amíg az oldal nem volt kint az élő webhelyen.',
     'Delete: {title}' => 'Törlés: {title}',
@@ -2103,4 +2113,6 @@ return [
     'The site\'s design links to it directly, so a developer has to change that first. You can hide it instead.' => 'Az oldal dizájnja közvetlenül hivatkozik rá, ezért előbb egy fejlesztőnek kell ezt módosítania. Helyette elrejtheted.',
     'Blank page' => 'Üres oldal',
     'A page with a heading and text, for you to fill in.' => 'Egy oldal címsorral és szöveggel, amit te töltesz ki.',
+    'Add a subpage' => 'Új aloldal',
+    'Hide it instead' => 'Inkább elrejtem',
 ];

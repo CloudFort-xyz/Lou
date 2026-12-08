@@ -11,6 +11,7 @@
         <?php endif ?>
       <?php endforeach ?>
     </div>
+    <?php require __DIR__ . '/_presence.php' ?>
     <div class="draft-bar">
       <div class="row undo-row">
         <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>" aria-label="<?= $t('Undo') ?>" title="<?= $t('Undo') ?>">↶</button>
@@ -36,7 +37,7 @@
         <?php if (count($site->languages()) > 1): ?>
         <details class="fold fold-small"><summary><?= $t('Only in some languages') ?></summary>
           <label class="check"><input type="checkbox" name="lang_only" value="1"> <?= $t('Change only the {lang} version', ['lang' => strtoupper($page->lang)]) ?></label>
-          <p class="muted small"><?= $t('For example, to keep a translation off the site until it’s finished. Otherwise every language changes together.') ?></p>
+          <small class="muted"><?= $t('For example, to keep a translation off the site until it’s finished. Otherwise every language changes together.') ?></small>
         </details>
         <?php endif ?>
         <button class="btn" type="submit"><?= $t('Save') ?></button>

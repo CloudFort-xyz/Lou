@@ -17,6 +17,7 @@ use Lou\Build\Builder;
 use Lou\Build\CustomCode;
 use Lou\Build\ErrorPages;
 use Lou\Build\Maintenance;
+use Lou\Build\SiteIcon;
 use Lou\Content\Collection;
 use Lou\Content\Collections;
 use Lou\Content\ContentStore;
@@ -117,6 +118,7 @@ final class AdminApp
         'GET meta'            => 'contributor',
         'GET link-pages'      => 'contributor',
         'POST save'           => 'contributor',
+        'POST presence'       => 'contributor',
         'POST image'          => 'contributor',
         'POST meta'           => 'contributor',
         'POST item'           => 'contributor',
@@ -259,6 +261,8 @@ final class AdminApp
     private ?AdminAccess $access = null;
     /** Set when the page shows Turnstile or reCAPTCHA, so it gets CSP_CAPTCHA. */
     private bool $externalCaptcha = false;
+    /** This request doesn't count as activity for the idle timeout (an open editor's presence ping). */
+    private bool $quiet = false;
 
     public function __construct(
         private readonly App $app,
@@ -335,6 +339,8 @@ final class AdminApp
         $this->prefs = null;
         $route = (string) ($req->query['r'] ?? ($this->oauthFlow ? '' : 'dashboard'));
         $key = "{$req->method} $route";
+        // an open editor's "I'm still here" ping isn't activity: it must not keep an idle session signed in
+        $this->quiet = $key === 'POST presence';
         if (($hide = $this->hidden($req, $key)) !== null) {
             return $hide;
         }
@@ -484,6 +490,13 @@ final class AdminApp
     }
 
     /** Translated plain text (see I18n): escape it where it is output. */
+    /** A draft owner in plain words: "user:bence" → "bence", "llm:Claude" → "Claude (assistant)". */
+    private function who(string $owner): string
+    {
+        return str_starts_with($owner, 'llm:')
+            ? $this->tr('{name} (assistant)', ['name' => substr($owner, 4)]) : (string) preg_replace('/^user:/', '', $owner);
+    }
+
     private function tr(string $message, array $vars = []): string
     {
         return $this->i18n()->plain($message, $vars);
@@ -521,7 +534,9 @@ final class AdminApp
             return null;
         }
         $this->session->set('role', $record['role']);
-        $this->session->set('seen', $t);
+        if (!$this->quiet) {
+            $this->session->set('seen', $t);
+        }
         return $user;
     }
 
@@ -964,6 +979,8 @@ final class AdminApp
             // oauth.php's sign-in screens: no admin menu, no links into the admin
             'flow'        => $this->oauthFlow,
             'endpoint'    => $this->app->endpoint(),
+            // the browser tab shows the live site's icon (copied into the endpoint folder by live builds)
+            'tabIcon'     => SiteIcon::forAdmin($this->app),
             'route'       => (string) ($this->req->query['r'] ?? 'dashboard'),
             'requestQuery' => $this->req->query,
             'siteName'    => $this->app->config['name'],
@@ -1005,8 +1022,7 @@ final class AdminApp
                 'admin' => $t->plain('Administrator'), 'editor' => $t->plain('Editor'), 'contributor' => $t->plain('Contributor'), default => $r,
             },
             // "user:bence" → "bence", "llm:Claude" → "Claude (assistant)"
-            'who'         => static fn (string $owner): string => str_starts_with($owner, 'llm:')
-                ? $t->plain('{name} (assistant)', ['name' => substr($owner, 4)]) : (string) preg_replace('/^user:/', '', $owner),
+            'who'         => $this->who(...),
         ];
         $render = static function (string $__file, array $__vars) use ($e): string {
             extract($__vars, EXTR_SKIP);

@@ -12,6 +12,7 @@ use Lou\Content\Collections;
 use Lou\Content\ContentStore;
 use Lou\Content\History;
 use Lou\Content\Page;
+use Lou\Content\Presence;
 use Lou\Content\PageMaker;
 use Lou\Content\Seo;
 use Lou\Content\Site;
@@ -66,16 +67,10 @@ trait PageRoutes
         $this->draft()->rebase();
         $site = Site::load($this->draft()->app());
         $rows = [];
-        $ids = [];
-        foreach ($site->allPages() as $p) {
-            if ($p->kind === Page::KIND_PAGE) {
-                $ids[$p->id] = true;
-            }
-        }
-        foreach (array_keys($ids) as $id) {
+        foreach ($this->pageTree($site) as $id => $depth) {
             $id = (string) $id; // PHP turns digit-only keys ("2025") into ints
             $t = $site->translations($id);
-            $rows[] = ['id' => $id, 'translations' => $t, 'missing' => array_values(array_diff($site->languages(), array_keys($t)))];
+            $rows[] = ['id' => $id, 'depth' => $depth, 'translations' => $t, 'missing' => array_values(array_diff($site->languages(), array_keys($t)))];
         }
         $store = new ContentStore($this->draft()->app());
         foreach ($rows as &$row) {
@@ -98,7 +93,8 @@ trait PageRoutes
             }
             $collections[] = ['label' => Collection::in($col->label, $this->i18n()->lang), 'id' => $col->id, 'entries' => $entries];
         }
-        return $this->page($this->tr('Pages'), 'pages', ['rows' => $rows, 'site' => $site, 'warnings' => $site->warnings(), 'collections' => $collections]);
+        return $this->page($this->tr('Pages'), 'pages', ['rows' => $rows, 'site' => $site, 'warnings' => $site->warnings(), 'collections' => $collections,
+            'presence' => $this->presenceMarkers()]);
     }
 
     private function rGetEdit(): Response
@@ -125,8 +121,84 @@ trait PageRoutes
             'assets'  => Previews::urlPrefix($this->app, $token),
             'seo'     => $this->seoInfo($site, $page),
             'history' => $this->historyState($id),
+            'presence' => $this->presence($page->id, $lang),
             'canSlug' => $this->canSlug($page->baseId()),
         ], 200, 'edit-layout');
+    }
+
+    /**
+     * An open editor or entry form says "still here" every Presence::PING seconds (admin.js), or "left" when it closes.
+     * Answers with who else is on the page now, so the notice stays current. See Lou\Content\Presence.
+     */
+    private function rPostPresence(): Response
+    {
+        $page = (string) $this->req->input('page');
+        $lang = (string) $this->req->input('lang');
+        $tab = (string) $this->req->input('tab');
+        if (!preg_match('/^[a-f0-9]{16}$/', $tab)) {
+            return Response::json(400, ['ok' => false, 'message' => $this->tr('Reload the page')]);
+        }
+        if ($this->req->input('leave') === '1') {
+            (new Presence($this->app, $this->time()))->leave($this->owner(), $tab);
+            return Response::json(200, ['ok' => true]);
+        }
+        if ($page === '' || !preg_match('/^[a-z0-9][a-z0-9\/~:-]*$/', $page) || !preg_match('/^[a-z]{2,3}(?:-[a-z0-9]+)?$/i', $lang)) {
+            return Response::json(400, ['ok' => false, 'message' => $this->tr('Unknown page')]);
+        }
+        return Response::json(200, ['ok' => true] + $this->presence($page, $lang, $tab));
+    }
+
+    /**
+     * Mark the signed-in person as on this page now, and say who else is on it or has unsubmitted changes there.
+     * $tab: the open editor's id from an earlier answer; a new one when the page is opened.
+     * @return array{page: string, lang: string, lines: list<string>, ping: int, tab: string}
+     */
+    private function presence(string $page, string $lang, ?string $tab = null): array
+    {
+        $tab ??= bin2hex(random_bytes(8));
+        $presence = new Presence($this->app, $this->time());
+        $presence->here($this->owner(), $page, $lang, $tab);
+        return ['page' => Page::stripPageNo($page), 'lang' => $lang, 'lines' => $this->presenceLines($presence->onPage($page, $this->owner()), $lang),
+            'ping' => Presence::PING, 'tab' => $tab];
+    }
+
+    /**
+     * One plain sentence per person (Presence::others() for one page).
+     * @return list<string>
+     */
+    private function presenceLines(array $people, string $lang): array
+    {
+        $lines = [];
+        foreach ($people as $p) {
+            $name = $this->who($p['owner']);
+            $other = $p['lang'] !== null && $p['lang'] !== '' && $p['lang'] !== $lang ? strtoupper($p['lang']) : null;
+            $lines[] = match (true) {
+                $p['at'] !== null && $p['changes'] > 0 => $other !== null
+                    ? $this->tr('{name} is editing the {lang} version of this page now, and has changes here that aren’t submitted yet.', ['name' => $name, 'lang' => $other])
+                    : $this->tr('{name} is editing this page now, and has changes here that aren’t submitted yet.', ['name' => $name]),
+                $p['at'] !== null => $other !== null
+                    ? $this->tr('{name} is editing the {lang} version of this page now.', ['name' => $name, 'lang' => $other])
+                    : $this->tr('{name} is editing this page now.', ['name' => $name]),
+                default => $this->tr('{name} has changes on this page that aren’t submitted yet.', ['name' => $name]),
+            };
+        }
+        return $lines;
+    }
+
+    /**
+     * For the Pages and entry lists: who else works on which page, as a short label and one sentence per person.
+     * @return array<string, array{names: string, lines: list<string>}> page id => marker
+     */
+    private function presenceMarkers(): array
+    {
+        $out = [];
+        foreach ((new Presence($this->app, $this->time()))->others($this->owner()) as $page => $people) {
+            $out[(string) $page] = [
+                'names' => implode(', ', array_map(fn (array $p): string => $this->who($p['owner']), $people)),
+                'lines' => $this->presenceLines($people, ''),
+            ];
+        }
+        return $out;
     }
 
     /** JSON: page meta for the settings panel (when the editor navigates inside the preview). */
@@ -140,7 +212,8 @@ trait PageRoutes
             'special' => in_array($page->id, [Page::HOME, Page::NOT_FOUND], true),
             'can_slug' => $this->canSlug($page->baseId()),
             'seo' => $this->seoInfo($site, $page),
-            'history' => $this->historyState($page->id)]);
+            'history' => $this->historyState($page->id),
+            'presence' => $this->presence($page->id, $page->lang, preg_match('/^[a-f0-9]{16}$/', (string) ($this->req->query['tab'] ?? '')) ? (string) $this->req->query['tab'] : null)]);
     }
 
     /**
@@ -434,29 +507,53 @@ trait PageRoutes
         return $this->done('pages', $this->tr('The page was deleted in your draft. It disappears from the site when your changes are published.'));
     }
 
-    /** @return array<string, string> page id => title (default language) with a dash per level, in tree order */
+    /** @return array<string, string> page id => title (in the editing language) with a dash per level, in tree order */
     private function pageChoices(Site $site): array
     {
         $lang = $this->editLang($site);
+        $out = [];
+        foreach ($this->pageTree($site) as $id => $depth) {
+            $id = (string) $id; // PHP turns digit-only keys ("2025") into ints
+            $out[$id] = str_repeat('— ', $depth) . ($site->page($id, $lang)?->title ?? $id);
+        }
+        return $out;
+    }
+
+    /**
+     * Ordinary pages in tree order: home first, then each page followed by the pages under it, by "order" and title.
+     * @return array<string, int> page id => depth (0 = top level)
+     */
+    private function pageTree(Site $site): array
+    {
+        $lang = $this->editLang($site);
         $kids = [];
+        $all = [];
         foreach ($site->allPages() as $p) {
-            if ($p->lang === $lang && $p->kind === Page::KIND_PAGE) {
-                $kids[$p->parent ?? ''][] = $p;
+            if ($p->kind === Page::KIND_PAGE && !isset($all[$p->id])) {
+                $p = $site->page($p->id, $lang) ?? $p;
+                $all[$p->id] = $p;
+                $kids[$p->parent !== null && $site->translations($p->parent) !== [] ? $p->parent : ''][] = $p;
             }
         }
         $out = [];
         $walk = function (string $parent, int $depth) use (&$walk, &$kids, &$out): void {
             $list = $kids[$parent] ?? [];
-            usort($list, fn (Page $a, Page $b) => [$a->id !== Page::HOME, (int) ($a->data['order'] ?? 0), $a->title]
-                <=> [$b->id !== Page::HOME, (int) ($b->data['order'] ?? 0), $b->title]);
+            usort($list, fn (Page $a, Page $b) => [$a->id !== Page::HOME, $a->id === Page::NOT_FOUND, (int) ($a->data['order'] ?? 0), $a->title]
+                <=> [$b->id !== Page::HOME, $b->id === Page::NOT_FOUND, (int) ($b->data['order'] ?? 0), $b->title]);
             foreach ($list as $p) {
-                $out[$p->id] = str_repeat('— ', $depth) . $p->title;
+                if (isset($out[$p->id])) {
+                    continue;
+                }
+                $out[(string) $p->id] = $depth;
                 if ($depth < 10) {
-                    $walk($p->id, $depth + 1);
+                    $walk((string) $p->id, $depth + 1);
                 }
             }
         };
         $walk('', 0);
+        foreach ($all as $id => $_) { // anything a loop in "parent" left out
+            $out[(string) $id] ??= 0;
+        }
         return $out;
     }
 

@@ -11,6 +11,7 @@ use Lou\App;
 use Lou\Build\CustomCss;
 use Lou\Content\ContentStore;
 use Lou\Content\Fields;
+use Lou\Content\Presence;
 use Lou\Content\Page;
 use Lou\Content\PageMaker;
 use Lou\Content\Site;
@@ -303,11 +304,50 @@ final class Tools
             }),
             default             => throw new LouException("Unknown tool '$name'"),
         };
+        // a heads-up when a person or another assistant works on the same page (never a block: see Content\Presence)
+        $page = match ($name) {
+            'write_site_file', 'delete_site_file' => Presence::pageOf(PathPolicy::normalise((string) ($args['path'] ?? ''))),
+            'get_entry', 'save_entry' => is_string($args['collection'] ?? null) && is_string($args['id'] ?? null) ? $args['collection'] . '/' . $args['id'] : null,
+            default => null,
+        };
+        if ($page !== null && ($others = $this->othersOn($page)) !== []) {
+            $note = 'Heads-up: ' . implode(' ', $others) . ' Nothing is locked and you can go on. If you both change the same file, '
+                . 'whoever submits second has to redo or overwrite theirs, so tell the user.';
+            $result = is_array($result) ? $result + ['others_working_here' => $note] : $result . "\n" . $note;
+        }
         if (!in_array($name, self::READ_ONLY, true)) {
             $this->db->audit('llm', $name, isset($args['path']) ? (string) $args['path']
                 : (isset($args['collection']) ? $args['collection'] . (isset($args['id']) ? '/' . $args['id'] : '') : ($args['taxonomy'] ?? $args['id'] ?? null)), $this->caller);
         }
         return $result;
+    }
+
+    /** @return list<string> one sentence per person or assistant (not this one) working on $page */
+    private function othersOn(string $page): array
+    {
+        $out = [];
+        foreach ((new Presence($this->app, time()))->onPage($page, $this->caller) as $p) {
+            $who = str_starts_with($p['owner'], 'llm:') ? substr($p['owner'], 4) . ' (an assistant)' : (string) preg_replace('/^user:/', '', $p['owner']);
+            $out[] = match (true) {
+                $p['at'] !== null && $p['changes'] > 0 => "$who has this page open in the editor and has changes to it that aren't submitted yet.",
+                $p['at'] !== null => "$who has this page open in the editor.",
+                default => "$who has changes to this page in their draft that aren't submitted yet.",
+            };
+        }
+        return $out;
+    }
+
+    /** @return array<string, list<array{who: string, editing_now: bool, unsubmitted_files: int}>> page id => others working on it */
+    private function othersByPage(): array
+    {
+        $out = [];
+        foreach ((new Presence($this->app, time()))->others($this->caller) as $page => $people) {
+            foreach ($people as $p) {
+                $out[(string) $page][] = ['who' => str_starts_with($p['owner'], 'llm:') ? substr($p['owner'], 4) . ' (assistant)' : (string) preg_replace('/^user:/', '', $p['owner']),
+                    'editing_now' => $p['at'] !== null, 'unsubmitted_files' => $p['changes']];
+            }
+        }
+        return $out;
     }
 
     private const READ_ONLY = ['describe_site', 'list_site_files', 'read_site_file', 'get_changes', 'list_site_updates', 'get_site_update',
@@ -550,6 +590,8 @@ final class Tools
             'site_error'    => $siteError,
             'draft'         => $s->hasChanges() ? ['files' => $s->changes(), 'conflicts' => $s->conflicts()] : null,
             'staging'       => Workspace::staging($this->app)->exists() ? Workspace::staging($this->app)->meta()['submissions'] : null,
+            // people and other assistants on a page now or with unsubmitted changes to it: work elsewhere first if you can
+            'others_working_on' => (object) $this->othersByPage(),
             'guide'         => self::GUIDE,
         ];
     }
@@ -558,6 +600,8 @@ final class Tools
         # How this Lou site works
 
         Everything you change goes to your own draft (a private copy of the site). Others' drafts are separate.
+        others_working_on (describe_site) lists pages that people or other assistants have open or have unsubmitted changes to.
+        Nothing is locked, but tell the user before changing those pages: if you both change the same file, whoever submits second has to resolve it.
         Workflow: describe_site → read_site_file → write_site_file (repeat) → build_preview (fix problems) → share the preview URL
         with the user → submit_for_review with a short summary. That puts your changes on staging, where a person
         reviews everything and publishes it. Nothing goes live before that.

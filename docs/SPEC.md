@@ -1470,6 +1470,18 @@ keys that change touched are put back.
   with `{name}` values, translated by the admin), has a Hungarian
   translation; `tests/cases/i18n.php` fails on a missing one and on English
   left in the admin's scripts or `editor.js` outside `t('…')`.
+- **Tab icon.** Admin tabs (sign-in, admin pages, the editor) show the
+  live site's own icon, so they are easy to tell apart from other sites'
+  admins; the top bar keeps Lou's logo. Live builds read the icon links of
+  the home page in the default language (`<link rel="icon">`, SVG first,
+  then `apple-touch-icon`; from templates or custom head code) and copy the
+  file into the endpoint folder as `site-icon.<ext>` (`Lou\Build\SiteIcon`),
+  which the admin links. That works on a separate admin address (it serves
+  only the endpoint folder) and within the admin's `img-src 'self'`. Only a
+  file in the build counts: no other site, no `data:`, svg/png/ico/gif/webp/
+  jpg, at most 1 MB. The endpoint `.htaccess` sends the copy with a
+  sandboxing CSP, so an SVG opened directly runs nothing on the admin's
+  address. Without a usable icon the admin shows Lou's `icon.svg`.
 - **Admin scripts.** Plain files in the endpoint folder, no build step.
   `admin.js` (confirmations, busy buttons, copy buttons, local times,
   folding sections, the mobile menu, the menu editor) loads on every admin
@@ -1519,6 +1531,18 @@ your draft ──submit──▶ staging (shared) ──publish──▶ site/ �
   change to the same file meanwhile, that's a **conflict**: the person can
   take their version (revert those files in the draft) or submit theirs
   anyway. Assistants get an error telling them to re-read and redo.
+- **Who else is on a page** (`Content\Presence`, decided 2026-12-08): a heads-up, never a lock, because
+  drafts already keep people apart and clashes are settled at submit. The editor, the entry form and the
+  page fields form show "Anna is editing this page now" and "Anna has changes on this page that aren't
+  submitted yet"; Pages and the entry lists mark such pages ("Also on it: Anna"). "Editing now" comes
+  from the open screen: it pings `POST presence` every 60 s while the tab is visible (one file per owner
+  in `var/presence/`, counted for 150 s, so a closed tab or a sleeping laptop drops off by itself), says
+  "left" with a beacon when it closes (only the tab that pinged last counts, so a reload isn't undone),
+  and a ping doesn't count as activity for the idle sign-out. "Unsubmitted changes" are the files other
+  drafts changed under the page's folder; shared files (strings, site details, menu, templates) belong to
+  no single page. Assistants are shown by name ("Claude (assistant)"); they get the same heads-up in
+  `write_site_file`, `delete_site_file`, `get_entry` and `save_entry` results, and `describe_site` lists
+  `others_working_on`. File reads stay exactly the file.
 - **Staging** is the shared, reviewable next version of the site, with a
   stable preview link, diffs, the submitters' summaries, validation
   problems and the redirect report. Every submit (person or assistant)

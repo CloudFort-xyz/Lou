@@ -380,4 +380,49 @@
     window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
     refresh();
   }
+
+  // Who else is on this page (views/_presence.php, Lou\Content\Presence): the editor and entry forms say "still here"
+  // every data-ping seconds while the tab is visible, show who else is on the page, and say "left" when the tab closes.
+  // Only a heads-up: nothing is locked. A hidden tab stops pinging, so it drops off the others' list by itself.
+  var presence = document.querySelector('[data-presence]');
+  if (presence) {
+    var ping = Math.max(15, parseInt(presence.dataset.ping, 10) || 60) * 1000;
+    var timer = null;
+    var form = function (extra) {
+      var fd = new FormData();
+      fd.append('_csrf', csrf);
+      fd.append('page', presence.dataset.page);
+      fd.append('lang', presence.dataset.lang);
+      fd.append('tab', presence.dataset.tab);
+      Object.keys(extra || {}).forEach(function (k) { fd.append(k, extra[k]); });
+      return fd;
+    };
+    var show = function (p) {
+      if (!p || !p.lines) return;
+      if (p.page) presence.dataset.page = p.page;
+      if (p.lang) presence.dataset.lang = p.lang;
+      var list = presence.querySelector('.presence-lines');
+      list.textContent = '';
+      p.lines.forEach(function (line) {
+        var li = document.createElement('li');
+        li.textContent = line;
+        list.appendChild(li);
+      });
+      presence.hidden = p.lines.length === 0;
+    };
+    var beat = function () {
+      if (document.hidden) return;
+      fetch(self + '?r=presence', { method: 'POST', body: form(), credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        .then(function (r) { return r.json(); }).then(show).catch(function () { /* offline: try again next time */ });
+    };
+    var start = function () { if (!timer) timer = setInterval(beat, ping); };
+    start();
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { clearInterval(timer); timer = null; } else { beat(); start(); }
+    });
+    window.addEventListener('pagehide', function () {
+      if (navigator.sendBeacon) navigator.sendBeacon(self + '?r=presence', form({ leave: '1' }));
+    });
+    window.LouAdmin.presence = { show: show, tab: presence.dataset.tab };
+  }
 })();
