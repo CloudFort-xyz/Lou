@@ -2103,4 +2103,6 @@ return [
     'The site\'s design links to it directly, so a developer has to change that first. You can hide it instead.' => 'Az oldal dizájnja közvetlenül hivatkozik rá, ezért előbb egy fejlesztőnek kell ezt módosítania. Helyette elrejtheted.',
     'Blank page' => 'Üres oldal',
     'A page with a heading and text, for you to fill in.' => 'Egy oldal címsorral és szöveggel, amit te töltesz ki.',
+    'Add a subpage' => 'Új aloldal',
+    'Hide it instead' => 'Inkább elrejtem',
 ];

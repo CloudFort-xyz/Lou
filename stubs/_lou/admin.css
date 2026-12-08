@@ -350,6 +350,7 @@ fieldset.plain>small{display:block}
 .cleanup-rule{margin-bottom:1.5rem}
 .cleanup-rule .choices li>input{display:block;margin:.35rem 0 0 1.9rem;width:auto;max-width:16rem}
 .choice>input{margin-top:.2rem;flex:none}
+.stack label.choice{display:flex;gap:.6rem;align-items:flex-start;font-weight:400;cursor:pointer}
 .choice small{line-height:1.35}
 .choices .indent{display:block;margin:.35rem 0 0 1.9rem}.choices .indent select{width:auto;max-width:100%}
 /* review: draft → staging → live */
@@ -561,6 +562,10 @@ fieldset.form-protection p{margin:0}
 .btn-small{padding:.15rem .5rem;font-size:.875em}
 /* Visibility: bulk Hide/Show above the entry list, the checkbox column, the editor's choices, the entry form's line */
 .bulk-bar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:0 0 .6rem}
+.entry-tabs{margin:.25rem 0 .75rem}
+.tree-dash{color:var(--muted);margin-right:.25rem}
+.copy-choice:has(input[value="copy:"]:not(:checked)) .indent{display:none}
+#visibility-box .fold-small .check{margin:.3rem 0 .2rem}
 .table .col-check{width:2rem;padding-right:0}
 #visibility-box .check{align-items:flex-start}
 #visibility-box .check input{margin-top:.25rem}

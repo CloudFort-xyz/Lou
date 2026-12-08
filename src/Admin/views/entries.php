@@ -40,7 +40,7 @@ $typeNames = [
 </form>
 
 <?php if ($counts['hidden'] + $counts['unlisted'] > 0 || $tab !== ''): ?>
-<nav class="filters" aria-label="<?= $t('Show') ?>">
+<nav class="tabs entry-tabs" aria-label="<?= $t('Show') ?>">
   <a href="<?= $link(['tab' => ''] + $current) ?>"<?= $tab === '' ? ' aria-current="page"' : '' ?>><?= $t('All ({n})', ['n' => $all]) ?></a>
   <a href="<?= $link(['tab' => 'live'] + $current) ?>"<?= $tab === 'live' ? ' aria-current="page"' : '' ?>><?= $t('Live ({n})', ['n' => $counts['live']]) ?></a>
   <?php if ($counts['unlisted'] > 0 || $tab === 'unlisted'): ?><a href="<?= $link(['tab' => 'unlisted'] + $current) ?>"<?= $tab === 'unlisted' ? ' aria-current="page"' : '' ?>><?= $t('Only with the link ({n})', ['n' => $counts['unlisted']]) ?></a><?php endif ?>
