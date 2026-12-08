@@ -1470,6 +1470,18 @@ keys that change touched are put back.
   with `{name}` values, translated by the admin), has a Hungarian
   translation; `tests/cases/i18n.php` fails on a missing one and on English
   left in the admin's scripts or `editor.js` outside `t('…')`.
+- **Tab icon.** Admin tabs (sign-in, admin pages, the editor) show the
+  live site's own icon, so they are easy to tell apart from other sites'
+  admins; the top bar keeps Lou's logo. Live builds read the icon links of
+  the home page in the default language (`<link rel="icon">`, SVG first,
+  then `apple-touch-icon`; from templates or custom head code) and copy the
+  file into the endpoint folder as `site-icon.<ext>` (`Lou\Build\SiteIcon`),
+  which the admin links. That works on a separate admin address (it serves
+  only the endpoint folder) and within the admin's `img-src 'self'`. Only a
+  file in the build counts: no other site, no `data:`, svg/png/ico/gif/webp/
+  jpg, at most 1 MB. The endpoint `.htaccess` sends the copy with a
+  sandboxing CSP, so an SVG opened directly runs nothing on the admin's
+  address. Without a usable icon the admin shows Lou's `icon.svg`.
 - **Admin scripts.** Plain files in the endpoint folder, no build step.
   `admin.js` (confirmations, busy buttons, copy buttons, local times,
   folding sections, the mobile menu, the menu editor) loads on every admin

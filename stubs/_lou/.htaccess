@@ -13,6 +13,13 @@
     <FilesMatch "^(admin|oauth)\.php$">
         Header always set Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self' https://challenges.cloudflare.com https://www.google.com https://www.gstatic.com; frame-src 'self' https://challenges.cloudflare.com https://www.google.com; connect-src 'self' https://challenges.cloudflare.com https://www.google.com; form-action 'self'; base-uri 'none'; frame-ancestors 'self'"
     </FilesMatch>
+    # The site's tab icon, copied here by live builds for the admin's tabs (Lou\Build\SiteIcon). It comes from the
+    # site's files, and this folder is also served on the admin's own address: opened directly, an SVG must not run
+    # anything there.
+    <FilesMatch "^site-icon\.">
+        Header always set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+        Header always set X-Content-Type-Options "nosniff"
+    </FilesMatch>
 </IfModule>
 <IfModule mod_rewrite.c>
     # Forms post to <folder>/submit, without .php, so built pages don't show what runs the site.
