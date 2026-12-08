@@ -1624,6 +1624,22 @@ script: the menu is a `<details>`.
 - **nginx and Caddy** don't read `.htaccess`: Settings → Admin bar shows a
   one-time snippet (`AdminBar::nginx()`, `::caddy()`). bar.php checks the
   switch itself, so turning it off needs no reload.
+- **Behind a CDN or full-page cache** (Cloudflare "Cache Everything",
+  Varnish, an nginx or LiteSpeed page cache): pages with the bar can't leak
+  to visitors as long as the cache respects the origin's `Cache-Control`,
+  because bar.php always sends `private, no-store`. Two settings break
+  that. A cache told to ignore the origin's headers (in Cloudflare, an Edge
+  TTL of "Ignore cache-control header and use this TTL") could store a page
+  with the bar and serve it to everyone. And a cached page never reaches the
+  web server, so signed-in people get the cached copy without the bar. The
+  fix for both is one rule: **bypass the cache when the request has the
+  `ab` cookie.** In Cloudflare that is a Cache Rule with the expression
+  `(http.cookie contains "ab=")` and the action "Bypass cache", placed after
+  the rule that caches everything (later Cache Rules win). Other caches have
+  the same kind of setting (for example a `req.http.Cookie ~ "(^|;\s*)ab="`
+  pass in Varnish, `proxy_cache_bypass $cookie_ab;` and
+  `proxy_no_cache $cookie_ab;` in nginx). Don't make the cache vary on all
+  cookies instead: Cloudflare ignores `Vary: Cookie` for pages.
 
 ## 9. LLM bridge
 
