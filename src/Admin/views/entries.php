@@ -66,6 +66,7 @@ $typeNames = [
       <td class="col-check"><input type="checkbox" name="ids[]" value="<?= $e("$cid/{$r['id']}") ?>" form="bulk" aria-label="<?= $t('Select “{title}”', ['title' => $m->title]) ?>"></td>
       <td>
         <a class="row-title" href="<?= $form ?>"><?= $e($m->title) ?></a>
+        <?php $pid = "$cid/{$r['id']}"; require __DIR__ . '/_presence-badge.php' ?>
         <div class="row-actions">
           <a href="<?= $form ?>"><?= $t('Edit') ?></a>
           <?php if ($r['url'] !== null): ?>

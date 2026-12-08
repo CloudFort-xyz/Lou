@@ -150,7 +150,7 @@ trait CollectionRoutes
             'sortField' => in_array($sortField, ['title', 'order'], true) ? null : $sortField,
             'sortLabel' => isset($col->fields->defs[$sortField]) ? Fields::label($col->fields->defs[$sortField], $sortField, $this->i18n()->lang) : '',
             'siteError' => $siteError ?? null, 'uiLang' => $this->i18n()->lang, 'reorder' => $reorder,
-            'tab' => $tab, 'counts' => $counts,
+            'tab' => $tab, 'counts' => $counts, 'presence' => $this->presenceMarkers(),
         ]);
     }
 
@@ -225,6 +225,7 @@ trait CollectionRoutes
             'ownVisibility' => (string) ($shared['visibility'] ?? ($data ?? [])['visibility'] ?? Visibility::LIVE),
             'visibility' => $id !== '' ? ($site?->page("{$col->id}/$id", $lang)?->visibility
                 ?? (string) ($shared['visibility'] ?? ($data ?? [])['visibility'] ?? Visibility::LIVE)) : Visibility::LIVE,
+            'presence' => $id !== '' ? $this->presence("{$col->id}/$id", $lang) : null,
         ]);
     }
 
@@ -283,7 +284,7 @@ trait CollectionRoutes
         return $this->page($this->tr('Fields: {title}', ['title' => $page->title]), 'page-fields', [
             'pageId' => $page->id, 'pageTitle' => $page->title, 'lang' => $page->lang, 'languages' => array_keys($site->translations($page->id)),
             'schema' => $schema, 'fields' => is_array($data['fields'] ?? null) ? $data['fields'] : [], 'pages' => $pages, 'linked' => $linked,
-            'uiLang' => $this->i18n()->lang, 'template' => $page->template,
+            'uiLang' => $this->i18n()->lang, 'template' => $page->template, 'presence' => $this->presence($page->id, $page->lang),
             'assets' => Previews::urlPrefix($this->app, (new Previews($this->app))->editor($this->owner())),
         ]);
     }

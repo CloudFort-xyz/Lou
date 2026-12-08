@@ -196,6 +196,16 @@ tr:hover .row-actions,tr:focus-within .row-actions{visibility:visible}
 .alert,.notice{margin:0 0 1rem;padding:.6rem .85rem;background:var(--card);border:1px solid var(--line);border-left:4px solid #8a93a3;box-shadow:0 1px 1px var(--shade)}
 .alert-error,.notice-error{border-left-color:var(--err)}.alert-error strong,.notice-error strong{color:var(--err)}
 .alert-ok,.notice-ok{border-left-color:var(--ok)}.notice-warn{border-left-color:#f79009}
+/* someone else is on this page (views/_presence.php, _presence-badge.php): meant to be seen, in the warning colours */
+.presence{margin:0 0 1rem;padding:.7rem .85rem;background:var(--warn-bg);color:var(--warn);border:2px solid var(--warn);border-radius:6px}
+.presence-title{display:flex;align-items:center;gap:.5rem;margin:0 0 .35rem;font-weight:700}
+.presence-icon{flex:none;display:inline-grid;place-items:center;width:1.4rem;height:1.4rem;border-radius:50%;background:var(--warn);color:var(--warn-bg);font-weight:800;line-height:1}
+.presence-lines{margin:0 0 .4rem;padding-left:1.1rem;font-weight:600}.presence p{margin:0}.presence p.small{color:var(--warn)}
+.panel .presence{margin:.75rem 0}
+.presence:not([hidden]){animation:presence-in .6s ease-out 2}
+@keyframes presence-in{50%{box-shadow:0 0 0 4px var(--warn-bg),0 0 0 6px var(--warn)}}
+@media (prefers-reduced-motion:reduce){.presence:not([hidden]){animation:none}}
+.badge-busy{font-weight:600}
 .alert ul{margin:.4rem 0}
 .dl{display:grid;grid-template-columns:max-content 1fr;gap:.4rem 1rem;background:var(--card);border:1px solid var(--line);padding:1rem;max-width:56rem}
 .dl dt{font-weight:600}.dl dd{margin:0}.pre{white-space:pre-wrap}

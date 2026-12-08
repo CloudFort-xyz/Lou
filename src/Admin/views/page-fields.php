@@ -10,6 +10,7 @@ $render = require __DIR__ . '/_field.php';
   <a href="<?= $self ?>?r=edit&amp;page=<?= $e($pageId) ?>&amp;lang=<?= $e($lang) ?>"><?= $t('Edit on the page') ?></a>
   <a href="<?= $self ?>?r=pages"><?= $t('All pages') ?></a>
 </div>
+<?php require __DIR__ . '/_presence.php' ?>
 
 <?php if (count($languages) > 1): ?>
 <nav class="lang-switch" aria-label="<?= $t('Language') ?>">

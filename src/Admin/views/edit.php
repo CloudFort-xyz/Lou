@@ -11,6 +11,7 @@
         <?php endif ?>
       <?php endforeach ?>
     </div>
+    <?php require __DIR__ . '/_presence.php' ?>
     <div class="draft-bar">
       <div class="row undo-row">
         <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>" aria-label="<?= $t('Undo') ?>" title="<?= $t('Undo') ?>">↶</button>
