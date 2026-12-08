@@ -140,8 +140,8 @@ final class Feeds
         $text = trim($page->description);
         if ($text === '') {
             foreach ($page->fields as $v) {
-                if (is_string($v) && trim(strip_tags($v)) !== '' && !preg_match('/^\d{4}-\d\d-\d\d/', $v)) {
-                    $text = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($v), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+                if (is_string($v) && trim(Html::stripTags($v)) !== '' && !preg_match('/^\d{4}-\d\d-\d\d/', $v)) {
+                    $text = trim((string) preg_replace('/\s+/u', ' ', html_entity_decode(Html::stripTags($v), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
                     break;
                 }
             }
