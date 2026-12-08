@@ -35,7 +35,7 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - Required rich text fields now say when they are empty, and the entry form's text boxes look like the
   other fields.
 - Ctrl+U no longer underlines text.
-- The admin side menu scrolls in short windows, and its submenus no longer run off the bottom of the screen.
+- The admin side menu scrolls in short windows (without a scroll bar), and its submenus no longer run off the bottom of the screen.
 
 ### Upgrading
 
