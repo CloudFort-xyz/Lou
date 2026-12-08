@@ -33,6 +33,10 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **See who else is working on a page.** The editor, entry forms and page field forms say who else has the
   page open or has changes to it that aren't sent to Review yet, and Pages and the entry lists mark those
   pages. Assistants get the same heads-up (and `describe_site` lists `others_working_on`). Nothing is locked.
+- **Changes by two people merge field by field.** When two people (or an assistant) send changes to the same
+  page, only a value both of them changed counts as a conflict. The conflict screen asks about each such value
+  (theirs or yours, or all of one side), and assistants can choose with `keep=mine|theirs` in
+  `submit_for_review`.
 - **Links to pages by id in rich text.** The link dialog can point at a page (`page:<id>`), which is resolved
   to the right address in each language; the build warns when the page is missing.
 
