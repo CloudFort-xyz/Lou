@@ -239,6 +239,7 @@ test('update: before the repository moves, asks the former address and trusts it
     file_put_contents("$root/site/config.php", "<?php return ['updates' => ['repo' => 'acme/lou-fork']];");
     $own = new Updater(new App($root), new FakeReleaseHttp(['https://api.github.com/repos/acme/lou-fork/releases/latest' => $release($oldAsset)]), false);
     check($own->trustedRepos() === ['acme/lou-fork'], 'no former addresses for a configured repository');
+    check($own->releasesPage() === 'https://github.com/acme/lou-fork/releases', 'the releases page follows a configured repository');
     try {
         $own->check();
         check(false, 'a download outside the configured repository is refused');
@@ -834,4 +835,13 @@ test('release: notes come from this version\'s CHANGELOG.md section, which every
     check($zip->locateName('lou/CHANGELOG.md') !== false, 'the zip ships the changelog');
     check($zip->locateName('lou/LICENSE') !== false && $zip->locateName('lou/vendor-bundled/phpmailer/LICENSE') !== false, 'the zip ships Lou\'s and PHPMailer\'s licenses');
     $zip->close();
+});
+
+test('updates: the upload section links the releases page in a new tab', function () {
+    [$admin] = admin_setup();
+    $page = $admin->handle(admin_req('GET', 'updates', [], ['headers' => ['accept' => 'text/html']]))->body;
+    contains($page, 'from the <a href="https://github.com/' . Updater::REPO . '/releases" target="_blank" rel="noopener">releases page</a> and upload it here', 'linked releases page');
+    $root = install();
+    file_put_contents("$root/site/config.php", "<?php return ['updates' => ['repo' => 'not a repo']];");
+    check((new Updater(new App($root), null, false))->releasesPage() === 'https://github.com/' . Updater::REPO . '/releases', 'a bad updates.repo falls back to the default page');
 });

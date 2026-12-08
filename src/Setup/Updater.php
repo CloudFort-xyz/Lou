@@ -75,6 +75,17 @@ final class Updater
         return $repo;
     }
 
+    /** The GitHub releases page of the repository updates come from, for downloading a zip by hand. */
+    public function releasesPage(): string
+    {
+        try {
+            $repo = $this->repo();
+        } catch (LouException) {
+            $repo = self::REPO;
+        }
+        return "https://github.com/$repo/releases";
+    }
+
     /**
      * The repositories release downloads are accepted from: the configured one, plus the former addresses when the
      * install uses the default (an explicit updates.repo trusts only itself).
