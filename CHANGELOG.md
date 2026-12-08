@@ -14,6 +14,23 @@ text of its GitHub release (`php lou release-notes --version=X`).
   added: only requests that carry the signed-in person's cookie get the bar, and those answers are never
   cached.
 
+- **One rich text editor everywhere.** The page editor and the entry and page field forms share the same
+  editor: the same toolbar, shortcuts, undo, paste clean-up and link dialog. In the page editor, rich text
+  opens in an Edit text box in the sidebar with a live preview.
+- **Links to pages by id in rich text.** The link dialog can point at a page (`page:<id>`), which is resolved
+  to the right address in each language; the build warns when the page is missing.
+
+### Changed
+
+- **Pasting from Google Docs or Word keeps the formatting that matters:** bold, italic, headings and lists.
+
+### Fixed
+
+- Pressing Enter in rich text no longer merges lines: each line becomes its own paragraph.
+- Required rich text fields now say when they are empty, and the entry form's text boxes look like the
+  other fields.
+- Ctrl+U no longer underlines text.
+
 ### Upgrading
 
 - On Apache and LiteSpeed nothing is needed. On nginx or Caddy, turning on the admin bar shows a one-time
