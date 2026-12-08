@@ -21,11 +21,11 @@ $picked = $copy !== '' ? 'copy:' : (string) $firstType;
     <li><label class="choice"><input type="radio" name="from" value="<?= $e($id) ?>"<?= $picked === $id ? ' checked' : '' ?>>
       <span><strong><?= $e($type['label']) ?></strong><?php if ($type['help'] !== ''): ?><br><small class="muted"><?= $e($type['help']) ?></small><?php endif ?></span></label></li>
     <?php endforeach ?>
-    <li><label class="choice"><input type="radio" name="from" value="copy:"<?= $picked === 'copy:' ? ' checked' : '' ?>>
+    <li class="copy-choice"><label class="choice"><input type="radio" name="from" value="copy:"<?= $picked === 'copy:' ? ' checked' : '' ?>>
       <span><strong><?= $t('A copy of a page') ?></strong><br><small class="muted"><?= $t('Same layout and content as the page you pick, ready to change.') ?></small></span></label>
       <label class="indent"><span class="visually-hidden"><?= $t('Page to copy') ?></span>
         <select name="copy">
-          <?php foreach ($pages as $id => $label): if ($id === 'not-found') continue; ?>
+          <?php foreach ($pages as $id => $label): $id = (string) $id; if ($id === 'not-found') continue; ?>
             <option value="<?= $e($id) ?>"<?= $copy === $id ? ' selected' : '' ?>><?= $e($label) ?></option>
           <?php endforeach ?>
         </select></label></li>
@@ -36,7 +36,7 @@ $picked = $copy !== '' ? 'copy:' : (string) $firstType;
     <select name="parent">
       <option value=""><?= $t('As it comes (the page type’s place, or next to the copied page)') ?></option>
       <option value="-"<?= $parent === '-' ? ' selected' : '' ?>><?= $t('Top level') ?></option>
-      <?php foreach ($pages as $id => $label): if (in_array($id, ['not-found'], true)) continue; ?>
+      <?php foreach ($pages as $id => $label): $id = (string) $id; if ($id === 'not-found') continue; ?>
         <option value="<?= $e($id) ?>"<?= $parent === $id ? ' selected' : '' ?>><?= $e($label) ?></option>
       <?php endforeach ?>
     </select>

@@ -66,16 +66,10 @@ trait PageRoutes
         $this->draft()->rebase();
         $site = Site::load($this->draft()->app());
         $rows = [];
-        $ids = [];
-        foreach ($site->allPages() as $p) {
-            if ($p->kind === Page::KIND_PAGE) {
-                $ids[$p->id] = true;
-            }
-        }
-        foreach (array_keys($ids) as $id) {
+        foreach ($this->pageTree($site) as $id => $depth) {
             $id = (string) $id; // PHP turns digit-only keys ("2025") into ints
             $t = $site->translations($id);
-            $rows[] = ['id' => $id, 'translations' => $t, 'missing' => array_values(array_diff($site->languages(), array_keys($t)))];
+            $rows[] = ['id' => $id, 'depth' => $depth, 'translations' => $t, 'missing' => array_values(array_diff($site->languages(), array_keys($t)))];
         }
         $store = new ContentStore($this->draft()->app());
         foreach ($rows as &$row) {
@@ -434,29 +428,53 @@ trait PageRoutes
         return $this->done('pages', $this->tr('The page was deleted in your draft. It disappears from the site when your changes are published.'));
     }
 
-    /** @return array<string, string> page id => title (default language) with a dash per level, in tree order */
+    /** @return array<string, string> page id => title (in the editing language) with a dash per level, in tree order */
     private function pageChoices(Site $site): array
     {
         $lang = $this->editLang($site);
+        $out = [];
+        foreach ($this->pageTree($site) as $id => $depth) {
+            $id = (string) $id; // PHP turns digit-only keys ("2025") into ints
+            $out[$id] = str_repeat('— ', $depth) . ($site->page($id, $lang)?->title ?? $id);
+        }
+        return $out;
+    }
+
+    /**
+     * Ordinary pages in tree order: home first, then each page followed by the pages under it, by "order" and title.
+     * @return array<string, int> page id => depth (0 = top level)
+     */
+    private function pageTree(Site $site): array
+    {
+        $lang = $this->editLang($site);
         $kids = [];
+        $all = [];
         foreach ($site->allPages() as $p) {
-            if ($p->lang === $lang && $p->kind === Page::KIND_PAGE) {
-                $kids[$p->parent ?? ''][] = $p;
+            if ($p->kind === Page::KIND_PAGE && !isset($all[$p->id])) {
+                $p = $site->page($p->id, $lang) ?? $p;
+                $all[$p->id] = $p;
+                $kids[$p->parent !== null && $site->translations($p->parent) !== [] ? $p->parent : ''][] = $p;
             }
         }
         $out = [];
         $walk = function (string $parent, int $depth) use (&$walk, &$kids, &$out): void {
             $list = $kids[$parent] ?? [];
-            usort($list, fn (Page $a, Page $b) => [$a->id !== Page::HOME, (int) ($a->data['order'] ?? 0), $a->title]
-                <=> [$b->id !== Page::HOME, (int) ($b->data['order'] ?? 0), $b->title]);
+            usort($list, fn (Page $a, Page $b) => [$a->id !== Page::HOME, $a->id === Page::NOT_FOUND, (int) ($a->data['order'] ?? 0), $a->title]
+                <=> [$b->id !== Page::HOME, $b->id === Page::NOT_FOUND, (int) ($b->data['order'] ?? 0), $b->title]);
             foreach ($list as $p) {
-                $out[$p->id] = str_repeat('— ', $depth) . $p->title;
+                if (isset($out[$p->id])) {
+                    continue;
+                }
+                $out[(string) $p->id] = $depth;
                 if ($depth < 10) {
-                    $walk($p->id, $depth + 1);
+                    $walk((string) $p->id, $depth + 1);
                 }
             }
         };
         $walk('', 0);
+        foreach ($all as $id => $_) { // anything a loop in "parent" left out
+            $out[(string) $id] ??= 0;
+        }
         return $out;
     }
 

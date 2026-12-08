@@ -16,7 +16,7 @@ $live = rtrim((string) ($baseUrl ?? ''), '/');
       $main = $r['translations'][$default] ?? reset($r['translations']); ?>
     <tr>
       <td>
-        <a class="row-title" href="<?= $self ?>?r=edit&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $e($main->title) ?></a>
+        <?php if ($r['depth'] > 0): ?><span class="tree-dash" aria-hidden="true"><?= str_repeat('— ', $r['depth']) ?></span><?php endif ?><a class="row-title" href="<?= $self ?>?r=edit&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $e($main->title) ?></a>
         <?php if ($main->id === 'home'): ?><span class="badge badge-muted"><?= $t('Home page') ?></span><?php elseif ($main->isSpecial()): ?><span class="badge badge-muted"><?= $t('Not found page') ?></span><?php endif ?>
         <?php $vis = $main->visibility; $own = Lou\Content\Visibility::of($main->data); require __DIR__ . '/_visibility-badge.php' ?>
         <div class="row-actions">
@@ -24,6 +24,7 @@ $live = rtrim((string) ($baseUrl ?? ''), '/');
           <?php if (!empty($r['schema'])): ?><a href="<?= $self ?>?r=page-fields&amp;page=<?= $e($main->id) ?>&amp;lang=<?= $e($main->lang) ?>"><?= $t('Fields') ?></a><?php endif ?>
           <?php if (!$main->isSpecial() && !$main->isHidden()): ?><a href="<?= $e($live . $site->path($main->id, $main->lang)) ?>" target="_blank" rel="noopener"><?= $t('View live') ?></a><?php endif ?>
           <?php if ($main->id !== 'home' && !$main->isSpecial()): $vid = $main->id; $back = ['back' => 'pages']; require __DIR__ . '/_visibility.php'; endif ?>
+          <?php if (!$main->isSpecial()): ?><a href="<?= $self ?>?r=page-new&amp;parent=<?= $e($main->id) ?>"><?= $t('Add a subpage') ?></a><?php endif ?>
           <?php if ($main->id !== 'home' && !$main->isSpecial()): ?>
             <form class="inline" method="post" action="<?= $self ?>?r=page-duplicate"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="page" value="<?= $e($r['id']) ?>"><button class="link" type="submit"><?= $t('Duplicate') ?></button></form>
             <?php if (!empty($r['deletable'])): ?><a class="link-danger" href="<?= $self ?>?r=page-delete&amp;page=<?= $e($r['id']) ?>"><?= $t('Delete') ?></a><?php endif ?>

@@ -129,6 +129,15 @@ test('pages: the admin adds, copies and deletes pages in the draft; contributors
     $admin->handle(admin_req('POST', 'meta', ['page' => 'about', 'lang' => 'hu', 'slug' => 'rolunk-uj']));
     check(Fs::readJson("$draft/content/pages/about/hu.json")['slug'] === 'rolunk', 'live slug kept');
 
+    // the list shows pages as a tree: a page right below its parent, with a link to add one under it
+    $admin->handle(admin_req('POST', 'page-new', ['title' => ['hu' => 'Tanácsadás'], 'from' => 'blank', 'parent' => 'services'], $html));
+    $list = $admin->handle(admin_req('GET', 'pages', [], $html))->body;
+    preg_match_all('#id: <code>([a-z0-9-]+)</code>#', $list, $m);
+    $order = $m[1];
+    check($order[0] === 'home' && $order[array_search('services', $order, true) + 1] === 'tanacsadas', 'tree order: ' . implode(', ', $order));
+    contains($list, 'r=page-new&amp;parent=services');
+    contains($admin->handle(admin_req('GET', 'page-new', [], $html + ['query' => ['parent' => 'services']]))->body, '<option value="services" selected');
+
     $r = $admin->handle(admin_req('POST', 'page-duplicate', ['page' => 'about'], $html));
     check($r->status === 303 && str_contains($r->headers['Location'] ?? '', 'page=about-2'), json_encode($r->headers));
 

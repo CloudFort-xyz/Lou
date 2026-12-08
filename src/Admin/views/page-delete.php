@@ -5,8 +5,11 @@
 <h1><?= $t('Delete: {title}', ['title' => $page->title]) ?></h1>
 <?php if ($blocker !== null): ?>
   <p class="notice notice-warn"><?= $e($blocker) ?></p>
-  <?php if (!$page->isHidden()): $vis = $page->visibility; $own = Lou\Content\Visibility::of($page->data); $vid = $page->id; $back = ['back' => 'pages']; ?>
-    <p><?php require __DIR__ . '/_visibility.php' ?></p>
+  <?php if (!$page->isHidden() && !in_array($page->id, ['home', 'not-found'], true)): ?>
+    <form method="post" action="<?= $self ?>?r=visibility">
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><input type="hidden" name="id" value="<?= $e($page->id) ?>"><input type="hidden" name="back" value="pages">
+      <button class="btn" type="submit" name="visibility" value="hidden"><?= $t('Hide it instead') ?></button>
+    </form>
   <?php endif ?>
 <?php else: ?>
 <p><?= $t('The page is deleted in every language. Like every change, it happens on the site when your changes are published. To take it off the site for now and keep it, hide it instead.') ?></p>
@@ -27,7 +30,7 @@
     <li><label class="choice"><input type="radio" name="to" value="page">
       <span><strong><?= $t('Go to another page') ?></strong></span></label>
       <label class="indent"><span class="visually-hidden"><?= $t('Page to send visitors to') ?></span>
-        <select name="to_page"><?php foreach ($pages as $id => $label): ?><option value="<?= $e($id) ?>"><?= $e($label) ?></option><?php endforeach ?></select></label></li>
+        <select name="to_page"><?php foreach ($pages as $id => $label): $id = (string) $id; ?><option value="<?= $e($id) ?>"><?= $e($label) ?></option><?php endforeach ?></select></label></li>
     <li><label class="choice"><input type="radio" name="to" value="gone">
       <span><strong><?= $t('See that it’s gone') ?></strong><br><small class="muted"><?= $t('They get the not-found page, and search engines drop the address (410 Gone).') ?></small></span></label></li>
   </ul>
