@@ -108,3 +108,16 @@ test('menu: the admin sidebar shows sub-pages, opens the current section and mar
     contains($page, '?r=site-details" aria-current="page"><span>Site details</span>');
     check(!str_contains($page, '?r=updates') && !str_contains($page, '?r=assistants'), 'contributors do not see admin sub-pages');
 });
+
+test('menu: the side menu scrolls when the window is short, and flyouts fit the window', function () {
+    $css = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.css');
+    $js = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.js');
+    check(preg_match('/^\.sidebar\{[^}]*overflow-y:auto/m', $css) === 1, 'the menu scrolls on its own');
+    check(!preg_match('/\.sidebar\{[^}]*overflow:visible/', $css), 'no screen size turns its scrolling off (that cut off the last items)');
+    check(preg_match('/:is\(:hover,:focus-within\)>\.sub\{([^}]*)\}/', $css, $m) === 1, 'flyout rule');
+    foreach (['position:fixed', 'top:var(--sub-top,auto)', 'max-height:calc(100vh - var(--top-h) - 1rem)', 'overflow-y:auto'] as $rule) {
+        contains($m[1], $rule, 'the flyout escapes the scrolling menu, is placed by admin.js and scrolls inside when too tall');
+    }
+    contains($js, "sub.style.setProperty('--sub-top'", 'admin.js moves a flyout up so it ends inside the window (CSSOM, allowed by the CSP)');
+    check(!str_contains($js, "setAttribute('style'"), 'no style attributes: the admin CSP forbids them');
+});

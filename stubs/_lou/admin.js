@@ -259,6 +259,30 @@
     });
   }
 
+  // wide screens: a section's flyout is position:fixed (the menu scrolls), so it starts level with its item
+  // but moves up when it would run past the bottom of the window; admin.css caps its height and lets it scroll
+  var sidebar = document.getElementById('sidebar');
+  if (sidebar) {
+    var place = function (li) {
+      var sub = li.querySelector(':scope > .sub');
+      if (!sub) return;
+      var item = li.firstElementChild.getBoundingClientRect();
+      var top = Math.max(item.top, sidebar.getBoundingClientRect().top);
+      sub.style.setProperty('--sub-top', top + 'px');
+      if (getComputedStyle(sub).position !== 'fixed') return; // the open section, or a narrow screen
+      var gap = 8, over = sub.getBoundingClientRect().bottom - (window.innerHeight - gap);
+      if (over > 0) sub.style.setProperty('--sub-top', Math.max(top - over, sidebar.getBoundingClientRect().top + gap) + 'px');
+    };
+    sidebar.querySelectorAll('.has-sub').forEach(function (li) {
+      li.addEventListener('mouseenter', function () { place(li); });
+      li.addEventListener('focusin', function () { place(li); });
+    });
+    // a flyout that is showing follows its item when the menu scrolls
+    sidebar.addEventListener('scroll', function () {
+      sidebar.querySelectorAll('.has-sub:hover, .has-sub:focus-within').forEach(place);
+    }, { passive: true });
+  }
+
   // admins: the daily update check runs in the background, so no page waits for GitHub (Updater::autoCheckDue)
   if (body.hasAttribute('data-update-check')) {
     var fd = new FormData();
