@@ -121,6 +121,11 @@
         if (metaForm.elements[k]) metaForm.elements[k].value = m[k] || '';
       });
       if (metaForm.elements.slug) metaForm.elements.slug.closest('label').hidden = m.special || !m.can_slug;
+      if (metaForm.elements.in_menu) {
+        metaForm.elements.in_menu.checked = !!m.in_menu;
+        metaForm.elements.in_menu.closest('label').hidden = !m.menuable;
+        metaForm.elements.in_menu_sent.value = m.menuable ? '1' : '';
+      }
       if (m.seo) {
         seo = m.seo;
         metaForm.elements.seo_title.value = seo.seo_title || '';

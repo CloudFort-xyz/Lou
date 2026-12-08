@@ -120,6 +120,7 @@ trait PageRoutes
             'seo'     => $this->seoInfo($site, $page),
             'history' => $this->historyState($id),
             'canSlug' => $this->canSlug($page->baseId()),
+            'inMenu'  => (new PageMaker($this->draft()->app()))->inMenu($page->baseId()),
         ], 200, 'edit-layout');
     }
 
@@ -133,6 +134,8 @@ trait PageRoutes
             'description' => $page->description, 'menu_label' => $page->data['menu_label'] ?? '', 'slug' => $page->slug,
             'special' => in_array($page->id, [Page::HOME, Page::NOT_FOUND], true),
             'can_slug' => $this->canSlug($page->baseId()),
+            'in_menu' => (new PageMaker($this->draft()->app()))->inMenu($page->baseId()),
+            'menuable' => $page->kind === Page::KIND_PAGE && $page->baseId() !== Page::NOT_FOUND,
             'seo' => $this->seoInfo($site, $page),
             'history' => $this->historyState($page->id)]);
     }
@@ -273,6 +276,16 @@ trait PageRoutes
         }
         $this->inDraft(fn (ContentStore $c) => $c->setMeta($id, $lang, $meta, $this->canSlug(Page::stripPageNo($id))), [$id, $lang, 'Page settings']);
         $this->db->audit('editor', 'meta', "$id/$lang " . implode(',', array_keys($meta)), $this->user());
+        if ($this->req->input('in_menu_sent') === '1' && !str_contains($id, '/')) {
+            $in = $this->req->input('in_menu') === '1';
+            $moved = false;
+            $this->inDraft(function (ContentStore $c) use ($id, $in, &$moved): void {
+                $moved = $c->pages()->setInMenu(Page::stripPageNo($id), $in);
+            });
+            if ($moved) {
+                $this->db->audit('editor', 'menu', ($in ? 'add ' : 'remove ') . $id, $this->user());
+            }
+        }
         $site = Site::load($this->draft()->app());
         return $this->afterChange(['path' => $site->path($id, $lang)], $id);
     }

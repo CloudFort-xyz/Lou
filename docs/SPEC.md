@@ -1329,7 +1329,14 @@ keys that change touched are put back.
   submenu, remove it from the menu or add a page back. The same page edits
   the `menu_label` of each page for one language. Saving writes `menu.json`
   into the person's draft (pages must exist and appear once; extra keys on
-  items are kept) and goes through Review.
+  items are kept) and goes through Review. Items can also be dragged by
+  their handle (top of a row: before it, bottom: after it, middle: into its
+  submenu; onto "Not in the menu": out). Pages that aren't live carry their
+  Hidden / Only with the link badge and keep their place. "Not in the menu"
+  lists pages in tree order. Page settings in the editor have an **In the
+  menu** box (`in_menu`, with `in_menu_sent`): ticking it adds the page at
+  the end of the menu or under its parent's item, unticking takes it out
+  (its sub-items take its place), in every language.
 - **Custom code** (admins only): HTML that live builds put just before
   `</head>` and just before `</body>` on every page, for analytics, tag
   managers, cookie banners and chat widgets. Stored in `site/code.json`
@@ -1840,6 +1847,10 @@ without approval.
   `set_visibility` (`ids`: page ids and `<collection>/<id>`, `visibility`:
   live, unlisted or hidden, optional `languages`; `save_entry` also takes
   `visibility`; `describe_site` and `list_entries` show it),
+  `get_menu` (read-only: the menu tree with titles, menu labels per
+  language, visibility and extra keys, plus the pages not in it) and
+  `save_menu` (`menu`: page ids or `{page, children, extra}`, optional
+  `labels`: `{lang: {page: label}}`; same checks as the menu editor),
   `list_page_types` (read-only: page types and every page with its parent
   and visibility), `create_page` (`titles`, `type` or `copy`, optional
   `parent`, `slugs`, `menu`, `id`; hidden), `duplicate_page` (`id`; hidden
@@ -2022,7 +2033,8 @@ Built (0.8):
 - Visibility for pages and entries (live, unlisted, hidden) with one-click
   Hide / Show in the admin and `set_visibility` for assistants.
 - Adding pages (page types or a copy), duplicating and deleting them with
-  redirects, in the admin and over MCP.
+  redirects, in the admin and over MCP; dragging in the menu editor, "In
+  the menu" in page settings, and `get_menu` / `save_menu`.
 
 Planned or under consideration:
 
