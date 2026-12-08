@@ -9,6 +9,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 - **Faster builds on big sites.** Rendering no longer slows down as a site grows: a 20,000-page test site
   builds in 28 seconds instead of 80.
+- **Faster editor previews.** Saving in the editor, and opening it, updates the preview by re-rendering only
+  the pages the edit touched (on a 5,000-page test site, 0.35 seconds per text edit instead of 12). Changes to
+  templates, settings and new pages still rebuild the whole preview.
 - **Publishing doesn't wait for previews.** A publish, a submit to Review or a Rebuild answers without first
   rebuilding every open preview; previews are rebuilt right after, or when they are opened in the editor.
 - **Releases page linked from Updates.** Dashboard → Updates → Upload a release now links the GitHub releases
