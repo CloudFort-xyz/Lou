@@ -30,7 +30,7 @@ final class Endpoint
             self::after($app, $root);
         } catch (\Throwable $e) {
             (new \Lou\Problems\ProblemLog($root))->exception('admin', $e);
-            // the site's 500 page (details go to the problem log, Dashboard → Problems)
+            // the site's 500 page (details go to the problem log, Dashboard → Site health)
             ($app !== null ? ErrorPages::response($app, 500)
                 : Response::html(500, '<!doctype html><title>Error</title><p>Something went wrong. Please try again in a few minutes.</p>'))->send();
         }
@@ -50,7 +50,7 @@ final class Endpoint
         } catch (\Throwable $e) {
             (new \Lou\Problems\ProblemLog($root))->exception('preview', $e, 'preview-failed');
         }
-        // a report email that is due (Dashboard → Problems → Reporting), after the person's page is out
+        // a report email that is due (Dashboard → Site health → Reporting), after the person's page is out
         \Lou\Problems\Reporter::sendDue($root);
     }
 }

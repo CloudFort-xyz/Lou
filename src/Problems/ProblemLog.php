@@ -8,7 +8,7 @@ use Lou\App;
 use Lou\Support\Fs;
 
 /**
- * The problem log: what went wrong on this install, for the admin's Problems page (SPEC 8.5).
+ * The problem log: what went wrong on this install, for the admin's Site health page (SPEC 8.5).
  *
  * Three files in var/logs/ (never in backups, never served):
  *  - error.log: one plain line per problem, for reading over SSH or FTP. It moves to error.log.1 at 1 MB, and the
@@ -25,7 +25,7 @@ use Lou\Support\Fs;
  */
 final class ProblemLog
 {
-    /** Each code, the kind it is (error, warning or assistant) and the sentence the Problems page says it with. */
+    /** Each code, the kind it is (error, warning or assistant) and the sentence the Site health page says it with. */
     public const CODES = [
         'php-error'          => 'error',
         'php-warning'        => 'warning',

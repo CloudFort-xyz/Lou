@@ -1288,7 +1288,7 @@ keys that change touched are put back.
   6 h or for an unknown key id, at most every 5 minutes, cached keys used
   when Cloudflare can't be reached), issuer, audience and expiry. Refused
   requests get the 404, and Access failures are noted on Dashboard →
-  Problems (at most once a minute, section 8.5). Verified requests take the visitor's IP from
+  Site health (at most once a minute, section 8.5). Verified requests take the visitor's IP from
   `CF-Connecting-IP` for the login limits; without a verified token that
   header is ignored.
 - Both settings can only be saved from a request that already meets them
@@ -1881,10 +1881,10 @@ script: the menu is a `<details>`.
   `proxy_no_cache $cookie_ebt;` in nginx). Don't make the cache vary on all
   cookies instead: Cloudflare ignores `Vary: Cookie` for pages.
 
-### 8.5 Problems: error log and reporting
+### 8.5 Site health: error log and reporting
 
 What went wrong on an install is noted in one place, so the admin sees it
-without SSH (`Lou\Problems\ProblemLog`, **Dashboard → Problems**, admins
+without SSH (`Lou\Problems\ProblemLog`, **Dashboard → Site health**, admins
 only, with a badge for problems nobody has marked as seen).
 
 - **What is noted.** In every endpoint (admin, forms, MCP, OAuth, admin bar,
@@ -1925,7 +1925,7 @@ only, with a badge for problems nobody has marked as seen).
   arguments are never logged (unreadable arguments only as names and types,
   `Tools::shape()`).
 - **Reporting is opt-in and goes nowhere by itself** (`Lou\Problems\Reporter`).
-  - Email: an admin enters an address under Problems → Reporting
+  - Email: an admin enters an address under Site health → Reporting
     (`problems` in `var/settings.json`: `{"email": "…", "assistant": true}`;
     `assistant` includes assistant problems). New problems, and seen ones
     that came back, are emailed through the site's own mailer, several in
@@ -2012,7 +2012,7 @@ without approval.
   the redirect report), `get_changes` (diffs, problems, conflicts),
   `submit_for_review` (with a summary for the reviewer), `discard_changes`,
   `report_problem` (always there: the assistant tells the site owner what it
-  could not do, for Dashboard → Problems, section 8.5). Unknown tools,
+  could not do, for Dashboard → Site health, section 8.5). Unknown tools,
   switched-off tools and refused calls are noted there too.
   Read-only history (marked `readOnlyHint`, not audit-logged):
   `list_site_updates` (publishes newest first with who submitted them,
@@ -2060,7 +2060,7 @@ without approval.
   `Path`, a few aliases), `{"value": "…"}` objects, and JSON file content sent
   as an object. Declared names always win and unknown keys are dropped. A
   missing argument error names the keys and types that arrived (never the
-  values), and the same goes to Dashboard → Problems (section 8.5).
+  values), and the same goes to Dashboard → Site health (section 8.5).
 - **Auth, way 1: signing in (OAuth 2.1).** Lou is its own authorization
   server (`Lou\Bridge\OAuth`, `oauth.php` in the endpoint folder), following
   the MCP authorization spec, so Claude, ChatGPT, Copilot Studio, VS Code and

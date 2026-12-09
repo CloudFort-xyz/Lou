@@ -185,7 +185,7 @@ final class McpServer
             $text = is_string($result) ? $result : (string) json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             return self::result($id, ['content' => [['type' => 'text', 'text' => $text]], 'isError' => false]);
         } catch (LouException $e) {
-            // what the client actually sent (names and types only), so odd clients can be diagnosed on the Problems page
+            // what the client actually sent (names and types only), so odd clients can be diagnosed on the Site health page
             $this->refused($caller, $name, $e, 'Params were ' . Tools::shape($params) . ', arguments ' . Tools::shape($args));
             // tool errors are results the model can read and fix, not protocol errors
             return self::result($id, ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true]);
@@ -234,7 +234,7 @@ final class McpServer
     }
 
     /**
-     * A refused tool call goes to the problem log (Dashboard → Problems), so the site owner sees what assistants
+     * A refused tool call goes to the problem log (Dashboard → Site health), so the site owner sees what assistants
      * tried and could not do: a rate limit, arguments Lou could not read, or anything else Lou said no to.
      */
     private function refused(string $caller, string $tool, LouException $e, string $shape): void

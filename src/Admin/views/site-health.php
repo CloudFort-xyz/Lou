@@ -1,6 +1,6 @@
 <?php
 /**
- * Dashboard → Problems: what went wrong (Lou\Problems\ProblemLog), one plain sentence per kind of problem, what to
+ * Dashboard → Site health: what went wrong (Lou\Problems\ProblemLog), one plain sentence per kind of problem, what to
  * do about it, and the technical details folded away with a report to copy or send to GitHub. Then Reporting.
  *
  * @var callable $e
@@ -21,17 +21,17 @@ $kindBadge = static fn (string $kind): string => match ($kind) {
 };
 ?>
 <div class="page-head">
-  <h1><?= $t('Problems') ?></h1>
+  <h1><?= $t('Site health') ?></h1>
   <?php if ($counts['']): ?><span class="muted"><?= $newCount ? $t('{n} new of {total}', ['n' => $newCount, 'total' => $counts['']]) : $t('All seen') ?></span><?php endif ?>
   <div class="page-actions">
     <?php if ($newCount): ?>
-    <form method="post" action="<?= $self ?>?r=problems-seen" class="inline">
+    <form method="post" action="<?= $self ?>?r=health-seen" class="inline">
       <?= $hidden ?>
       <button class="btn" type="submit"><?= $t('Mark all as seen') ?></button>
     </form>
     <?php endif ?>
     <?php if ($counts['']): ?>
-    <form method="post" action="<?= $self ?>?r=problems-clear" class="inline">
+    <form method="post" action="<?= $self ?>?r=health-clear" class="inline">
       <?= $hidden ?>
       <button class="btn btn-danger" type="submit" data-confirm="<?= $t('Delete every noted problem? This can’t be undone.') ?>"><?= $t('Clear the log') ?></button>
     </form>
@@ -44,7 +44,7 @@ $kindBadge = static fn (string $kind): string => match ($kind) {
 <div class="inbox-bar">
   <nav class="tabs" aria-label="<?= $t('Show') ?>">
     <?php foreach ($tabs as $key => $label): ?>
-    <a href="<?= $self ?>?r=problems<?= $key !== '' ? '&amp;show=' . $e($key) : '' ?>"<?= $show === $key ? ' aria-current="page"' : '' ?>><?= $label ?><?php if ($key !== '' && $counts[$key]): ?> <span class="tab-count"><?= (int) $counts[$key] ?></span><?php endif ?></a>
+    <a href="<?= $self ?>?r=site-health<?= $key !== '' ? '&amp;show=' . $e($key) : '' ?>"<?= $show === $key ? ' aria-current="page"' : '' ?>><?= $label ?><?php if ($key !== '' && $counts[$key]): ?> <span class="tab-count"><?= (int) $counts[$key] ?></span><?php endif ?></a>
     <?php endforeach ?>
   </nav>
 </div>
@@ -97,7 +97,7 @@ $kindBadge = static fn (string $kind): string => match ($kind) {
   <?php if ($reporting['saved']): ?><div class="alert alert-ok"><?= $t('Reporting settings saved.') ?></div><?php endif ?>
   <p><?= $t('Get an email when something new goes wrong, for example to the developer who looks after this site. Several problems go in one email, and at most one is sent per hour.') ?></p>
   <?php if (!$mailReady): ?><div class="alert alert-error"><?= $t('Emails can’t be sent yet. Set them up on Settings → Email first.') ?> <a href="<?= $self ?>?r=email"><?= $t('Email') ?></a></div><?php endif ?>
-  <form method="post" action="<?= $self ?>?r=problems-reporting" class="stack">
+  <form method="post" action="<?= $self ?>?r=health-reporting" class="stack">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
     <label><?= $t('Email new problems to') ?> <input type="email" name="email" value="<?= $e($reporting['email']) ?>" maxlength="200" placeholder="developer@example.com" autocomplete="off"></label>
     <label class="check"><input type="checkbox" name="assistant" value="1"<?= $reporting['assistant'] ? ' checked' : '' ?>> <?= $t('Include what assistants could not do') ?></label>

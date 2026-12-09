@@ -17,7 +17,7 @@ return [
         'title' => empty($updateAvailable) && !empty($newProblems) ? $t->plain('{n} new problem|{n} new problems', ['n' => (int) $newProblems]) : $t->plain('Update available'), 'children' => [
         ['route' => 'dashboard', 'label' => $t->plain('Home')],
         ['route' => 'updates', 'label' => $t->plain('Updates'), 'role' => 'admin', 'count' => (int) !empty($updateAvailable), 'title' => $t->plain('Update available')],
-        ['route' => 'problems', 'label' => $t->plain('Problems'), 'role' => 'admin', 'count' => (int) ($newProblems ?? 0), 'title' => $t->plain('{n} new problem|{n} new problems', ['n' => (int) ($newProblems ?? 0)])],
+        ['route' => 'site-health', 'label' => $t->plain('Site health'), 'role' => 'admin', 'count' => (int) ($newProblems ?? 0), 'title' => $t->plain('{n} new problem|{n} new problems', ['n' => (int) ($newProblems ?? 0)])],
     ]],
     ['route' => 'pages', 'label' => $t->plain('Pages'), 'icon' => 'file', 'children' => [
         ['route' => 'pages', 'label' => $t->plain('All pages')],

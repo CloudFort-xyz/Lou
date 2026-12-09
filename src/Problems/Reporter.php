@@ -17,7 +17,7 @@ use Lou\Mail\Message;
  *  - Email: new problems go to an address the admin chooses (the site's developer), through the site's own mailer,
  *    at most once an hour, several problems in one email. Settings: "problems" in var/settings.json,
  *    {"email": "dev@example.com", "assistant": true} (assistant: include what assistants could not do).
- *  - GitHub: the Problems page links each problem to a new issue on Lou's repository, filled in with issueText().
+ *  - GitHub: the Site health page links each problem to a new issue on Lou's repository, filled in with issueText().
  *    The person reads it on GitHub and sends it there themselves, or not.
  *
  * Both hold only what the problem log holds, which is redacted (Redact), plus the Lou and PHP versions. The email
@@ -130,8 +130,8 @@ final class Reporter
                 ['n' => (int) $g['count'], 'date' => gmdate('Y-m-d H:i', (int) $g['last']), 'version' => (string) $g['version']]);
             $lines[] = '';
         }
-        $lines[] = $t->plain('The details are on the Problems page of the admin (Dashboard → Problems). Personal data, paths and keys were left out.');
-        $lines[] = $t->plain('You get this email because an administrator entered your address under Dashboard → Problems → Reporting. At most one email is sent per hour.');
+        $lines[] = $t->plain('The details are on the Site health page of the admin (Dashboard → Site health). Personal data, paths and keys were left out.');
+        $lines[] = $t->plain('You get this email because an administrator entered your address under Dashboard → Site health → Reporting. At most one email is sent per hour.');
         return [$subject, implode("\n", $lines)];
     }
 
@@ -156,7 +156,7 @@ final class Reporter
             . $note . "\n"
             . "```\n" . (str_starts_with($detail, (string) $g['message']) ? $detail   // an exception's trace starts with its message and place
                 : $g['message'] . ((string) $g['where'] !== '' ? "\nat " . $g['where'] : '') . ($detail !== '' ? "\n\n" . $detail : '')) . "\n```\n\n"
-            . "_From the Problems page of a Lou site. Personal data, paths and keys were left out, and the person sending it read it first._\n";
+            . "_From the Site health page of a Lou site. Personal data, paths and keys were left out, and the person sending it read it first._\n";
     }
 
     /** A link that opens a new, filled-in GitHub issue on $repo (owner/name). Nothing is sent until the person submits it there. */

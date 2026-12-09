@@ -21,7 +21,7 @@ final class Endpoint
             \Lou\Admin\Endpoint::after($app, $root);
         } catch (\Throwable $e) {
             (new \Lou\Problems\ProblemLog($root))->exception('mcp', $e);
-            Response::json(500, ['error' => 'Server error, the site owner can find the details on the admin\'s Problems page'])->send();
+            Response::json(500, ['error' => 'Server error, the site owner can find the details on the admin\'s Site health page'])->send();
         }
     }
 }

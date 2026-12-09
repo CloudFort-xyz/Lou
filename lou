@@ -146,7 +146,7 @@ function lou_report_check(array $results): bool
 $cmd = $pos[0] ?? 'help';
 $root = isset($opt['root']) && is_string($opt['root']) ? $opt['root'] : __DIR__;
 
-// warnings and fatal errors of commands that work on an install go to its problem log (Dashboard → Problems)
+// warnings and fatal errors of commands that work on an install go to its problem log (Dashboard → Site health)
 if (!in_array($cmd, ['help', 'version', 'check', 'deploy', 'release', 'release-notes', 'release-key'], true) && is_dir("$root/var")) {
     Lou\Problems\ErrorHandler::install($root, 'cli');
 }
@@ -547,7 +547,7 @@ try {
             break;
 
         case 'problems':
-            // the problem log (Dashboard → Problems) over SSH: list it, mark it seen or clear it
+            // the problem log (Dashboard → Site health) over SSH: list it, mark it seen or clear it
             $log = new Lou\Problems\ProblemLog($root);
             $sub = $pos[1] ?? 'show';
             if ($sub === 'seen' || $sub === 'clear') {
@@ -568,7 +568,7 @@ try {
                     date('Y-m-d H:i', (int) $g['last']), $g['where'] !== '' ? '  ' . $g['where'] : '');
                 echo '    ' . str_replace("\n", "\n    ", (string) $g['message']) . "\n";
             }
-            echo "\n* = new. Details: var/logs/problems.json and var/logs/error.log, or Dashboard → Problems in the admin\n";
+            echo "\n* = new. Details: var/logs/problems.json and var/logs/error.log, or Dashboard → Site health in the admin\n";
             break;
 
         case 'version':
@@ -654,7 +654,7 @@ try {
                                               --same-as the release a main build of that commit equals
               release-notes [--version=X]     Print that version's section of CHANGELOG.md
               release-key                     Create the release signing key pair (once per project)
-              problems [show|seen|clear]      The problem log (Dashboard → Problems): list it, mark every
+              problems [show|seen|clear]      The problem log (Dashboard → Site health): list it, mark every
                                               problem as seen, or delete it
               version                         Show the version
 

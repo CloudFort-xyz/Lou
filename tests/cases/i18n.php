@@ -66,7 +66,7 @@ function i18n_keys(): array
             $keys[stripcslashes($lit)] = basename($f);
         }
     }
-    // the Problems page's sentences and hints (ProblemLog::SAY, ::HINT), and the report email (Reporter)
+    // the Site health page's sentences and hints (ProblemLog::SAY, ::HINT), and the report email (Reporter)
     foreach ([...array_values(Lou\Problems\ProblemLog::SAY), ...array_values(Lou\Problems\ProblemLog::HINT)] as $text) {
         $keys[$text] = 'ProblemLog.php';
     }

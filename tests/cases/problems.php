@@ -136,7 +136,7 @@ test('problems: assistants\' unknown tools, switched-off tools and refused calls
     check($r['isError'] === true, 'refused');
     $r = call_tool($mcp, $token, 'report_problem', ['what' => 'Add the Inter fonts for anna@example.com', 'blocker' => 'No tool uploads .woff2 files', 'tool' => 'write_site_file']);
     check($r['isError'] === false, 'report_problem answers');
-    contains($r['content'][0]['text'], 'Problems page');
+    contains($r['content'][0]['text'], 'Site health page');
     (new McpSwitch($app, $db))->configure(['edit' => false], 'bence');
     $r = call_tool(new McpServer(new App($app->root), $db), $token, 'write_site_file', ['path' => 'x.txt', 'content' => 'y']);
     check($r['isError'] === true, 'switched off');
@@ -155,13 +155,13 @@ test('problems: assistants\' unknown tools, switched-off tools and refused calls
     contains((string) call_tool($mcp, $token, 'describe_site')['content'][0]['text'], 'report_problem', 'the guide tells assistants to use it');
 });
 
-test('problems: the Problems page explains each problem in plain words, with details folded, and admins can mark them seen or clear them', function () {
+test('problems: the Site health page explains each problem in plain words, with details folded, and admins can mark them seen or clear them', function () {
     ProblemLog::resetNoted();
     [$admin, , $app] = admin_setup();
     $log = ProblemLog::for($app);
     $log->record('mcp-unknown-tool', 'mcp', 'Unknown tool', ['tool' => 'upload_font_file', 'who' => 'Claude']);
     $log->record('form-failed', 'forms', 'RuntimeException: disk full', ['form' => 'contact'], "#0 src/Forms/FormProcessor.php:10 x()", 'src/Forms/FormProcessor.php:99');
-    $page = $admin->handle(admin_req('GET', 'problems', [], ['headers' => ['accept' => 'text/html']]));
+    $page = $admin->handle(admin_req('GET', 'site-health', [], ['headers' => ['accept' => 'text/html']]));
     check($page->status === 200, 'page');
     contains($page->body, 'An assistant tried to use a tool Lou doesn’t have: upload_font_file.');
     contains($page->body, 'A message sent with the form contact could not be saved.');
@@ -170,25 +170,25 @@ test('problems: the Problems page explains each problem in plain words, with det
     contains($page->body, 'https://github.com/Lou-CMS/Lou/issues/new?title=', 'report on GitHub');
     contains($page->body, 'target="_blank" rel="noopener noreferrer"');
     contains($page->body, 'class="count" title="2 new problems"', 'a badge in the menu');
-    $errors = $admin->handle(admin_req('GET', 'problems', [], ['headers' => ['accept' => 'text/html'], 'query' => ['show' => 'assistants']]));
+    $errors = $admin->handle(admin_req('GET', 'site-health', [], ['headers' => ['accept' => 'text/html'], 'query' => ['show' => 'assistants']]));
     check(!str_contains($errors->body, 'could not be saved'), 'filter: assistants only');
 
-    $r = $admin->handle(admin_req('POST', 'problems-seen', ['show' => 'assistants'], ['headers' => ['accept' => 'text/html']]));
-    check($r->status === 303 && str_contains($r->headers['Location'], 'r=problems&show=assistants') && $log->newCount() === 0, 'marked seen, back to the same filter');
-    $r = $admin->handle(admin_req('POST', 'problems-clear', [], ['headers' => ['accept' => 'text/html']]));
+    $r = $admin->handle(admin_req('POST', 'health-seen', ['show' => 'assistants'], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 303 && str_contains($r->headers['Location'], 'r=site-health&show=assistants') && $log->newCount() === 0, 'marked seen, back to the same filter');
+    $r = $admin->handle(admin_req('POST', 'health-clear', [], ['headers' => ['accept' => 'text/html']]));
     check($r->status === 303 && $log->groups() === [], 'cleared');
-    contains($admin->handle(admin_req('GET', 'problems', [], ['headers' => ['accept' => 'text/html']]))->body, 'No problems noted.');
+    contains($admin->handle(admin_req('GET', 'site-health', [], ['headers' => ['accept' => 'text/html']]))->body, 'No problems noted.');
 
     [$editor] = admin_setup('editor');
-    check($editor->handle(admin_req('GET', 'problems', [], ['headers' => ['accept' => 'text/html']]))->status === 403, 'admins only');
+    check($editor->handle(admin_req('GET', 'site-health', [], ['headers' => ['accept' => 'text/html']]))->status === 403, 'admins only');
 });
 
 test('problems: reporting emails new problems to the chosen address at most once an hour, without the admin address', function () {
     ProblemLog::resetNoted();
     [$admin, , $app] = admin_setup();
-    $bad = $admin->handle(admin_req('POST', 'problems-reporting', ['email' => 'not-an-address']));
+    $bad = $admin->handle(admin_req('POST', 'health-reporting', ['email' => 'not-an-address']));
     check($bad->status === 422, 'a bad address is refused');
-    $r = $admin->handle(admin_req('POST', 'problems-reporting', ['email' => 'dev@example.com', 'assistant' => '0'], ['headers' => ['accept' => 'text/html']]));
+    $r = $admin->handle(admin_req('POST', 'health-reporting', ['email' => 'dev@example.com', 'assistant' => '0'], ['headers' => ['accept' => 'text/html']]));
     check($r->status === 303, 'saved');
     $app = new App($app->root);
     check(Reporter::settings($app) === ['email' => 'dev@example.com', 'assistant' => false], 'stored in var/settings.json');

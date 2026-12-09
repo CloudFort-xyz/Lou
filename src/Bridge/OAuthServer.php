@@ -55,7 +55,7 @@ final class OAuthServer
             (new self($app, new Database($app->databaseFile())))->handle(Request::fromGlobals())->send();
         } catch (\Throwable $e) {
             (new \Lou\Problems\ProblemLog($root))->exception('oauth', $e);
-            Response::json(500, ['error' => 'server_error', 'error_description' => 'Server error, the site owner can find the details on the admin\'s Problems page'])->send();
+            Response::json(500, ['error' => 'server_error', 'error_description' => 'Server error, the site owner can find the details on the admin\'s Site health page'])->send();
         }
     }
 

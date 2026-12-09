@@ -136,7 +136,7 @@ final class Tools
                 'diff' => ['type' => 'boolean', 'description' => 'Include unified line diffs (old → new). Default false.'],
             ], ['id']),
             self::def('report_problem', 'Tell the site owner about something you could not do: no tool for it, a file type or path Lou refuses, or an error you could not get past. '
-                . 'It shows up on the Problems page of the admin (and may be emailed to the site\'s developer). Use it when you give up on part of a task or have to work around Lou, '
+                . 'It shows up on the Site health page of the admin (and may be emailed to the site\'s developer). Use it when you give up on part of a task or have to work around Lou, '
                 . 'not for mistakes you can fix yourself. Never put personal data, passwords or keys in it.', [
                 'what'    => ['type' => 'string', 'description' => 'What you were trying to do, in a sentence or two, e.g. "Add the Inter font files the new design needs"'],
                 'blocker' => ['type' => 'string', 'description' => 'What stopped you: the missing tool or feature, or the error message, e.g. "write_site_file only takes text, and no tool uploads .woff2 files"'],
@@ -145,7 +145,7 @@ final class Tools
         ];
     }
 
-    /** An assistant's note about something it could not do, for the Problems page (Lou\Problems\ProblemLog). */
+    /** An assistant's note about something it could not do, for the Site health page (Lou\Problems\ProblemLog). */
     private function reportProblem(string $what, string $blocker, ?string $tool): string
     {
         if (trim($what) === '' || trim($blocker) === '') {
@@ -156,7 +156,7 @@ final class Tools
             'tool' => $tool !== null ? (string) preg_replace('/[^A-Za-z0-9_.:-]/', '', substr($tool, 0, 80)) : '',
             'who'  => substr($this->caller, 4),
         ]));
-        return 'Thanks. The site owner will see this on the Problems page of the admin. Tell the user what you could not do, too.';
+        return 'Thanks. The site owner will see this on the Site health page of the admin. Tell the user what you could not do, too.';
     }
 
     private static function def(string $name, string $desc, array $props, array $required = []): array

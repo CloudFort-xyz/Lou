@@ -11,7 +11,7 @@ use Lou\Problems\Reporter;
 use Lou\Settings;
 
 /**
- * Dashboard → Problems: what went wrong on this install (Lou\Problems\ProblemLog) and opt-in reporting (Reporter).
+ * Dashboard → Site health: what went wrong on this install (Lou\Problems\ProblemLog) and opt-in reporting (Reporter).
  *
  * Part of AdminApp (`use`d there): routes and their helpers only, sharing AdminApp's state and helpers
  * ($this->req, $this->app, $this->page(), $this->tr() …). Routes are declared in AdminApp::ROUTES.
@@ -26,7 +26,7 @@ trait ProblemRoutes
         return new ProblemLog($this->app->root, $this->now);
     }
 
-    private function rGetProblems(): Response
+    private function rGetSiteHealth(): Response
     {
         $show = (string) ($this->req->query['show'] ?? '');
         $kinds = self::PROBLEM_FILTERS[$show] ?? null;
@@ -34,7 +34,7 @@ trait ProblemRoutes
         $groups = $kinds === null ? $all : array_values(array_filter($all, static fn (array $g): bool => in_array($g['kind'], $kinds, true)));
         $count = static fn (array $k): int => count(array_filter($all, static fn (array $g): bool => in_array($g['kind'], $k, true)));
         $reporting = Reporter::settings($this->app);
-        return $this->page($this->tr('Problems'), 'problems', [
+        return $this->page($this->tr('Site health'), 'site-health', [
             'groups'    => $groups,
             'show'      => isset(self::PROBLEM_FILTERS[$show]) ? $show : '',
             'counts'    => ['' => count($all), 'errors' => $count(['error', 'warning']), 'assistants' => $count(['assistant'])],
@@ -46,22 +46,22 @@ trait ProblemRoutes
     }
 
     /** "Mark all as seen": the badge goes away until something new (or something seen before) happens. */
-    private function rPostProblemsSeen(): Response
+    private function rPostHealthSeen(): Response
     {
         $n = $this->problemLog()->markSeen();
         return $this->done($this->problemsBack(), $this->tr('{n} problem marked as seen.|{n} problems marked as seen.', ['n' => $n]));
     }
 
     /** Forget every problem (the list and var/logs/error.log). */
-    private function rPostProblemsClear(): Response
+    private function rPostHealthClear(): Response
     {
         $n = $this->problemLog()->clear();
         $this->db->audit('admin', 'problems-clear', (string) $n, $this->user());
-        return $this->done('problems', $this->tr('The problem log is empty now.'));
+        return $this->done('site-health', $this->tr('The problem log is empty now.'));
     }
 
     /** Reporting: the address new problems are emailed to ('' = off) and whether assistant problems go with them. */
-    private function rPostProblemsReporting(): Response
+    private function rPostHealthReporting(): Response
     {
         $email = trim($this->req->input('email'));
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
@@ -70,17 +70,17 @@ trait ProblemRoutes
         $assistant = $this->req->input('assistant') === '1';
         Settings::put($this->app, 'problems', ['email' => $email, 'assistant' => $assistant]);
         $this->db->audit('admin', 'settings', 'problem reports ' . ($email !== '' ? 'on' : 'off'), $this->user());
-        return Response::redirect($this->self() . '?r=problems&saved=1#reporting');
+        return Response::redirect($this->self() . '?r=site-health&saved=1#reporting');
     }
 
     /** Back to the list with the filter it had, never anywhere else. */
     private function problemsBack(): string
     {
         $show = $this->req->input('show');
-        return 'problems' . (isset(self::PROBLEM_FILTERS[$show]) && $show !== '' ? '&show=' . $show : '');
+        return 'site-health' . (isset(self::PROBLEM_FILTERS[$show]) && $show !== '' ? '&show=' . $show : '');
     }
 
-    /** New problems for the badge on Dashboard → Problems (admins only). */
+    /** New problems for the badge on Dashboard → Site health (admins only). */
     private function newProblems(): int
     {
         return $this->problemLog()->newCount();
