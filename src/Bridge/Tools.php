@@ -47,6 +47,9 @@ final class Tools
             self::def('write_site_file', 'Create or replace a text file in your draft. PHP is checked against the template rules; JSON must be valid. code.json (custom code) is read-only. custom.css is the site-wide CSS added after the theme\'s stylesheets.', ['path' => $path, 'content' => ['type' => 'string', 'description' => 'Full new file content (UTF-8)']], ['path', 'content']),
             self::def('delete_site_file', 'Delete a file from your draft (e.g. a page language file or an unused template).', ['path' => $path], ['path']),
             self::def('upload_site_file', 'Add a video or a download (PDF, office file, CSV, zip, audio) to your draft, as it is (not converted). Returns the src to use in a video or file field. Use upload_site_image for images.', ['filename' => ['type' => 'string', 'description' => 'Its name with the extension, e.g. price-list.pdf or intro.mp4'], 'data_base64' => ['type' => 'string', 'description' => 'The file, base64-encoded']], ['filename', 'data_base64']),
+            self::def('upload_site_font', 'Add or replace a font file (woff2, woff, ttf or otf, max 2 MB) in your draft under assets/, as it is and at the path you choose, '
+                . 'e.g. assets/fonts/inter-latin.woff2. Reference it from the CSS with @font-face (from assets/css/site.css: url("../fonts/inter-latin.woff2")). Remove old fonts with delete_site_file.',
+                ['path' => ['type' => 'string', 'description' => 'Path relative to site/, under assets/, e.g. assets/fonts/inter-latin.woff2'], 'data_base64' => ['type' => 'string', 'description' => 'The font file, base64-encoded']], ['path', 'data_base64']),
             self::def('upload_site_image', 'Add an image to your draft (it is re-encoded to WebP and resized). Returns the src to use in content JSON.', ['filename' => ['type' => 'string'], 'data_base64' => ['type' => 'string', 'description' => 'JPEG, PNG, GIF or WebP, base64-encoded']], ['filename', 'data_base64']),
             self::def('build_preview', 'Build your draft into a private preview. Returns the preview URL, build warnings, search engine suggestions (seo), and the URLs that will redirect once published. Fix any errors it reports.', []),
             self::def('get_changes', 'Show the changes in your draft: changed files with diffs, validation problems and conflicts with staging.', []),
@@ -280,6 +283,7 @@ final class Tools
             'delete_site_file'       => $this->delete($staging, $str('path')),
             'upload_site_image'      => $this->upload($staging, $str('filename'), $str('data_base64')),
             'upload_site_file'       => $this->uploadFile($staging, $str('filename'), $str('data_base64')),
+            'upload_site_font'       => $this->uploadFont($staging, $str('path'), $str('data_base64')),
             'build_preview'     => $this->preview($staging),
             'get_changes'       => $this->changes($staging),
             'submit_for_review' => $this->submit($staging, $str('summary'), self::optional($args, 'keep')),
@@ -437,6 +441,17 @@ final class Tools
         return $file + ['note' => $kind === 'video'
             ? 'Use {"src": "' . $file['src'] . '"} in a video field (add "poster": {"src": …} with an image from upload_site_image).'
             : 'Use {"src": "' . $file['src'] . '", "label": "…", "size": ' . $file['size'] . '} in a file field.'];
+    }
+
+    private function uploadFont(Workspace $s, string $path, string $b64): array
+    {
+        $bytes = base64_decode($b64, true);
+        if ($bytes === false) {
+            throw new LouException('data_base64 is not valid base64');
+        }
+        $s->writeFont($path, $bytes);
+        $path = PathPolicy::normalise($path);
+        return ['path' => $path, 'size' => strlen($bytes), 'note' => "Saved $path to your draft. Point an @font-face src at it, then call build_preview to check the result."];
     }
 
     private function preview(Workspace $s): array
@@ -738,7 +753,7 @@ final class Tools
                                        Read and change it with get_menu and save_menu (they also set menu labels).
                                        Editors can also change it on the admin's Menu page (order, submenus, which pages are in it).
         - templates/*.php, templates/partials/*.php : plain PHP templates
-        - assets/                    : css, js, images, fonts (referenced via $v->asset('css/site.css'))
+        - assets/                    : css, js, images, fonts (referenced via $v->asset('css/site.css')). Upload fonts with upload_site_font.
         - config.php                 : site settings and form definitions (no secrets)
         - redirects.json             : managed automatically when slugs change; add manual entries if needed
         - code.json                  : admin code for the live site, {"head": html, "body": html, "csp": {"connect-src": ["https://…"]}};

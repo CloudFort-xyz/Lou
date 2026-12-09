@@ -316,6 +316,38 @@ test('bridge: images are re-encoded into the draft', function () {
     check(call_tool($mcp, $token, 'upload_site_image', ['filename' => 'x.png', 'data_base64' => base64_encode('<?php x')])['isError'] === true, 'non-image refused');
 });
 
+test('bridge: fonts are written as they are, under assets/, into the draft', function () {
+    [$mcp, $token, $app] = bridge_setup();
+    $woff2 = 'wOF2' . "\x00\x01\x00\x00" . str_repeat("\x00", 40);
+    $r = call_tool($mcp, $token, 'upload_site_font', ['path' => 'site/assets/fonts/inter-latin.woff2', 'data_base64' => base64_encode($woff2)]);
+    check($r['isError'] === false, 'upload: ' . $r['content'][0]['text']);
+    $res = json_decode($r['content'][0]['text'], true);
+    $draft = Workspace::draft($app, 'llm:Claude test');
+    check($res['path'] === 'assets/fonts/inter-latin.woff2' && file_get_contents($draft->siteDir() . '/assets/fonts/inter-latin.woff2') === $woff2, 'stored byte for byte at the chosen path');
+    check(in_array('assets/fonts/inter-latin.woff2', $draft->changedFiles(), true) && $draft->validate() === [], 'a draft change that validates');
+    check(str_starts_with(call_tool($mcp, $token, 'read_site_file', ['path' => 'assets/fonts/inter-latin.woff2'])['content'][0]['text'], '(binary file'), 'read as binary');
+    $ttf = "\x00\x01\x00\x00" . str_repeat("\x00", 20);
+    check(call_tool($mcp, $token, 'upload_site_font', ['path' => 'assets/fonts/x.ttf', 'data_base64' => base64_encode($ttf)])['isError'] === false, 'ttf accepted');
+    $bad = [
+        ['assets/fonts/x.woff2', '<?php system("id");'],          // not a font
+        ['assets/fonts/x.woff2', 'wOFF' . str_repeat("\x00", 20)], // woff bytes in a .woff2 name
+        ['assets/fonts/x.php', $woff2],                            // wrong extension
+        ['assets/fonts/x.php.woff2', $woff2],                      // script name
+        ['templates/x.woff2', $woff2],                             // outside assets/
+        ['assets/uploads/x.woff2', $woff2],                        // generated-name area
+        ['assets/fonts/.x.woff2', $woff2],                         // dotfile
+        ['assets/../config.woff2', $woff2],                        // traversal
+        ['assets/fonts/big.woff2', 'wOF2' . str_repeat("\x00", PathPolicy::MAX_FONT)], // too large
+        ['assets/fonts/empty.woff2', ''],
+    ];
+    foreach ($bad as [$path, $bytes]) {
+        check(call_tool($mcp, $token, 'upload_site_font', ['path' => $path, 'data_base64' => base64_encode($bytes)])['isError'] === true, "refused: $path");
+    }
+    check(call_tool($mcp, $token, 'upload_site_font', ['path' => 'assets/fonts/y.woff2', 'data_base64' => '%%%'])['isError'] === true, 'bad base64 refused');
+    call_tool($mcp, $token, 'submit_for_review', ['summary' => 'New font']);
+    check(is_file(Workspace::staging($app)->siteDir() . '/assets/fonts/inter-latin.woff2') && !is_file($app->siteDir . '/assets/fonts/inter-latin.woff2'), 'staged, not live');
+});
+
 test('bridge: REST fallback and OpenAPI', function () {
     [$mcp, $token] = bridge_setup();
     [$s, $res] = rpc($mcp, $token, ['path' => 'menu.json'], [], ['tool' => 'read_site_file']);

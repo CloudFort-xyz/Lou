@@ -47,7 +47,7 @@ final class McpSwitch
 
     /** Tools in each switchable group. The others (describe_site, list/read files, get_changes) are always there. */
     public const GROUPS = [
-        'edit'    => ['write_site_file', 'delete_site_file', 'upload_site_image', 'upload_site_file', 'build_preview', 'submit_for_review', 'discard_changes',
+        'edit'    => ['write_site_file', 'delete_site_file', 'upload_site_image', 'upload_site_file', 'upload_site_font', 'build_preview', 'submit_for_review', 'discard_changes',
             'save_entry', 'delete_entry', 'reorder_entries', 'save_terms', 'save_schema', 'set_visibility',
             'create_page', 'duplicate_page', 'delete_page', 'save_menu'],
         'history' => ['list_site_updates', 'get_site_update'],

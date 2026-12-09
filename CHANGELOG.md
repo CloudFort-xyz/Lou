@@ -12,6 +12,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   has to be continued or cancelled before the next one starts.
 - **`php lou jobs`** (`show`, `run`, `cancel`) shows, finishes or cancels a publish started in the admin.
 
+### Added
+
+- **Assistants can upload fonts.** The new MCP tool `upload_site_font` puts a `.woff2`, `.woff`, `.ttf` or `.otf`
+  file into the assistant's draft under `assets/` (for example `assets/fonts/inter-latin.woff2`), kept as it is
+  and at the path it names, so a design change that brings new fonts goes through draft, preview and review like
+  any other edit. Up to 2 MB per font, and the file must really be that font format.
+
 ### Changed
 
 - **Faster builds on big sites.** Rendering no longer slows down as a site grows: a 20,000-page test site

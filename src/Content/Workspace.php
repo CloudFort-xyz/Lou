@@ -156,6 +156,16 @@ final class Workspace
         $this->touch();
     }
 
+    /** Write a font file as it is, through PathPolicy::checkFont() (path, format, size). */
+    public function writeFont(string $path, string $bytes): void
+    {
+        $path = PathPolicy::normalise($path);
+        PathPolicy::checkFont($path, $bytes);
+        $this->open();
+        Fs::write($this->siteDir() . '/' . $path, $bytes);
+        $this->touch();
+    }
+
     public function delete(string $path): void
     {
         $path = PathPolicy::normalise($path);
