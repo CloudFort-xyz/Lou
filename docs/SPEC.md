@@ -1437,6 +1437,17 @@ keys that change touched are put back.
   which now shows its state and links here), and Login protection (limits,
   the login security check and the owner email, see Users above; `protection`
   in `var/settings.json`, which `site/config.php` can't set).
+  **Browser features** sets the live `Permissions-Policy` header for camera,
+  microphone and geolocation (`Lou\Build\PermissionsPolicy`): each is off
+  (default, `camera=()`), "this site only" (`camera=(self)`) or "this site and
+  these addresses" (`camera=(self "https://chat.example.com")`, https origins
+  only, at most 10, full addresses cut down to their origin). Those origins
+  are also added to the CSP's `frame-src`, because they only matter as
+  frames (which also need an `allow="camera"` attribute). Other features keep
+  the browser's defaults. A server setting (`permissions` in
+  `var/settings.json`, never from `site/config.php`, never over MCP); saving
+  rebuilds the live site and is audit-logged. The admin folder's `.htaccess`
+  keeps all three off for the admin, previews and share links.
 - **Repeating items:** elements marked with `$v->item()` show a small
   toolbar on hover or focus: Duplicate, move (↑↓ or ←→, picked from the
   layout), and Delete (with an inline "Delete this?" step, no browser
@@ -2093,6 +2104,9 @@ without approval.
 - The live CSP can be strict (default), report-only or off (Settings →
   Security); custom code widens it only by the hashes and sources it needs.
   Embed fields add only their players' origins to `frame-src` (5).
+- `Permissions-Policy` turns camera, microphone and geolocation off; an admin
+  can allow each for the site itself or for listed https origins (Settings →
+  Security → Browser features).
   The admin folder and previews always keep their own strict policy.
 - Secrets live outside the web root: `.env.php`, plus `var/secrets.json` (0600) for the SMTP settings saved in the admin. Passwords are never echoed back.
 - The admin's login page has a secret address (7); every other address in

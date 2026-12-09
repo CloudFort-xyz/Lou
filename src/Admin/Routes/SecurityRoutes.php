@@ -8,6 +8,7 @@ use Lou\Admin\AdminAccess;
 use Lou\App;
 use Lou\Build\Builder;
 use Lou\Build\CustomCode;
+use Lou\Build\PermissionsPolicy;
 use Lou\Captcha\Protection;
 use Lou\Captcha\RecaptchaCaptcha;
 use Lou\Captcha\TurnstileCaptcha;
@@ -32,6 +33,7 @@ trait SecurityRoutes
         $base = $access->origin() ?: $this->app->siteUrl($this->req);   // the admin's own address (below), when it has one
         return $this->page($this->tr('Security'), 'security', [
             'cspMode'    => CustomCode::validMode($this->app->config['csp'] ?? null),
+            'permissions' => PermissionsPolicy::fromSettings($this->app->settings()['permissions'] ?? null),
             'require2fa' => !empty($this->app->settings()['require_2fa']),
             'adminSlug'  => $this->app->adminSlug(),
             'adminUrl'   => $base . $this->app->adminPath(),
@@ -352,6 +354,38 @@ trait SecurityRoutes
             CustomCode::CSP_REPORT => $this->tr('The security policy now only reports problems in the browser console. The live site was rebuilt.'),
             default                => $this->tr('The security policy is off. The live site was rebuilt.'),
         });
+    }
+
+    /**
+     * Browser features (camera, microphone, location): off, the site itself, or the site and some outside addresses
+     * (a chat widget or a map in a frame). Admins only, a server setting, so assistants and site files can't open
+     * the visitor's camera. Rebuilds the live site, whose .htaccess carries the Permissions-Policy header.
+     */
+    private function rPostSecurityPermissions(): Response
+    {
+        $modes = array_map('strval', array_filter((array) ($this->req->post['mode'] ?? []), 'is_string'));
+        $origins = array_map('strval', array_filter((array) ($this->req->post['origins'] ?? []), 'is_string'));
+        foreach (PermissionsPolicy::FEATURES as $f) {
+            if (($modes[$f] ?? '') !== PermissionsPolicy::ORIGINS) {
+                continue;
+            }
+            $lines = preg_split('/[\s,]+/', $origins[$f] ?? '', -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            foreach ($lines as $line) {
+                if (PermissionsPolicy::origin($line) === null) {
+                    throw new LouException($this->tr('“{address}” is not a full https:// address, such as https://chat.example.com.', ['address' => $line]));
+                }
+            }
+            if (count(array_unique(array_map(PermissionsPolicy::origin(...), $lines))) > PermissionsPolicy::MAX_ORIGINS) {
+                throw new LouException($this->tr('Add at most {n} addresses per feature.', ['n' => PermissionsPolicy::MAX_ORIGINS]));
+            }
+        }
+        $policy = PermissionsPolicy::fromInput($modes, $origins);
+        $changed = Settings::put($this->app, 'permissions', $policy->toSettings(), fn () => (new Builder(new App($this->app->root)))->build());
+        if (!$changed) {
+            return $this->done('security#permissions', $this->tr('Nothing changed.'));
+        }
+        $this->db->audit('admin', 'settings', 'permissions ' . implode(', ', array_map(static fn (string $f): string => "$f=" . $policy->allowlist($f), PermissionsPolicy::FEATURES)), $this->user());
+        return $this->done('security#permissions', $this->tr('Browser features saved. The live site was rebuilt.'));
     }
 
     /** Require two-step login for everyone (or not). Admins turn it on for themselves first, so they can't lock themselves out. */

@@ -572,6 +572,10 @@ final class Builder
     {
         $file = $dir . '/.htaccess';
         $base = is_file($file) ? (string) file_get_contents($file) : '';
+        // Admin → Security → Browser features: the Permissions-Policy header, and its outside addresses may be framed
+        $permissions = PermissionsPolicy::fromSettings($this->app->config['permissions'] ?? null);
+        $base = $permissions->apply($base);
+        $frames = array_values(array_unique([...$frames, ...$permissions->frameOrigins()]));
         if ($frames !== []) {
             $base = CustomCode::extendCsp($base, ['frame-src' => $frames]);
         }

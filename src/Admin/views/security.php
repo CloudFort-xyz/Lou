@@ -3,6 +3,7 @@
 /** @var Lou\Admin\I18n $t */
 use Lou\Admin\FoldCard;
 use Lou\Build\CustomCode;
+use Lou\Build\PermissionsPolicy;
 use Lou\Admin\CopyField;
 
 $options = [
@@ -33,6 +34,13 @@ $checkSummary = match ($login['captcha']) {
     'off'    => $t('No security check, only the limits'),
     default  => $t('Security check after a few wrong passwords'),
 };
+/** @var PermissionsPolicy $permissions */
+$features = [
+    'camera'      => [$t('Camera'), $t('Video calls or photo uploads in a chat or support widget.')],
+    'microphone'  => [$t('Microphone'), $t('Voice messages or calls in a chat or support widget.')],
+    'geolocation' => [$t('Location'), $t('“Find the nearest shop” or a map that shows where the visitor is.')],
+];
+$allowedNames = array_map(static fn (string $f): string => $features[$f][0], $permissions->allowed());
 $cspBadge = match ($cspMode) {
     CustomCode::CSP_OFF    => [$t('Off'), 'err'],
     CustomCode::CSP_REPORT => [$t('Report only'), 'warn'],
@@ -220,6 +228,31 @@ $cspBadge = match ($cspMode) {
       <p><a href="<?= $self ?>?r=code"><?= $t('Custom code') ?></a></p>
     </details>
     <p><button class="btn btn-primary" type="submit"><?= $t('Save security settings') ?></button></p>
+  </form>
+<?= FoldCard::close() ?>
+
+<?= FoldCard::open('permissions', $t('Browser features'),
+    $allowedNames ? $t('Allowed: {features}', ['features' => implode(', ', $allowedNames)]) : $t('Camera, microphone and location are off for the live site.'),
+    $allowedNames ? [$t('{n} allowed', ['n' => count($allowedNames)]), 'muted'] : [$t('All off'), 'ok']) ?>
+  <p class="muted"><?= $t('Browsers ask visitors before a site may use their camera, microphone or location. Here you decide whether the site may ask at all. Leave a feature off unless something on the site needs it, such as a chat widget with video calls or a map that finds the visitor.') ?></p>
+  <form method="post" action="<?= $self ?>?r=security-permissions" class="stack">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <?php foreach ($features as $f => [$label, $example]): $mode = $permissions->mode($f) ?>
+      <fieldset class="stack perm-feature">
+        <legend><strong><?= $label ?></strong> <small class="muted"><?= $example ?></small></legend>
+        <label class="check"><input type="radio" name="mode[<?= $e($f) ?>]" value="off"<?= $mode === PermissionsPolicy::OFF ? ' checked' : '' ?>> <?= $t('Off (recommended)') ?></label>
+        <label class="check"><input type="radio" name="mode[<?= $e($f) ?>]" value="self"<?= $mode === PermissionsPolicy::SELF ? ' checked' : '' ?>> <?= $t('This site only') ?></label>
+        <label class="check check-top"><input type="radio" name="mode[<?= $e($f) ?>]" value="origins"<?= $mode === PermissionsPolicy::ORIGINS ? ' checked' : '' ?>> <span><?= $t('This site and these addresses') ?><br><small class="muted perm-origins"><?= $t('For a widget or map that the site shows in a frame from another address. One address per line.') ?></small></span></label>
+        <textarea name="origins[<?= $e($f) ?>]" rows="2" class="code perm-origins" placeholder="https://chat.example.com" spellcheck="false" aria-label="<?= $t('Addresses allowed to use: {feature}', ['feature' => $label]) ?>"><?= $e(implode("\n", $permissions->origins($f))) ?></textarea>
+      </fieldset>
+    <?php endforeach ?>
+    <p class="muted"><?= $t('Saving rebuilds the live site straight away. Visitors\' browsers still ask them before anything is used.') ?></p>
+    <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
+      <p class="muted"><?= $t('This is the <code>Permissions-Policy</code> header in the <code>.htaccess</code> that every build writes to the web root. “Off” sends <code>camera=()</code>, “This site only” sends <code>camera=(self)</code>, and addresses are added as <code>camera=(self &quot;https://chat.example.com&quot;)</code>.') ?></p>
+      <p class="muted"><?= $t('A widget whose script runs in the page itself counts as this site, so “This site only” is enough for it. A widget or map in an <code>&lt;iframe&gt;</code> from another address needs that address here, and the frame needs an <code>allow</code> attribute too, such as <code>allow=&quot;camera; microphone&quot;</code>; most widgets\' embed codes already have one. Addresses listed here are also allowed as frames in the security policy (<code>frame-src</code>).') ?></p>
+      <p class="muted"><?= $t('Other features, such as full screen for videos and payments, keep the browser\'s own defaults. Stored as <code>permissions</code> in <code>var/settings.json</code>, a setting of this server: site files and assistants can\'t change it. The admin and the previews always keep everything off.') ?></p>
+    </details>
+    <p><button class="btn btn-primary" type="submit"><?= $t('Save browser features') ?></button></p>
   </form>
 <?= FoldCard::close() ?>
 </div>

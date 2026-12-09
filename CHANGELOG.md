@@ -7,6 +7,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### Added
 
+- **Camera, microphone and location for widgets and maps.** Admin → Security → Browser features sets the live
+  site's `Permissions-Policy` header. Each feature stays off by default, or can be allowed for the site itself, or
+  for the site and some outside https addresses (a chat widget or map shown in a frame). Those addresses may also
+  be framed under the strict CSP. Admins only; site files and assistants can't change it. The admin and previews
+  keep everything off. The retired `interest-cohort` (FLoC) entry is gone from the header, so browsers no longer
+  warn about it.
+
 - **Assistants can upload fonts.** The new MCP tool `upload_site_font` puts a `.woff2`, `.woff`, `.ttf` or `.otf`
   file into the assistant's draft under `assets/` (for example `assets/fonts/inter-latin.woff2`), kept as it is
   and at the path it names, so a design change that brings new fonts goes through draft, preview and review like

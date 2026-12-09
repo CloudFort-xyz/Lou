@@ -777,3 +777,6 @@ fieldset.form-protection p{margin:0}
 .job-bar progress{flex:1;height:1.1rem;accent-color:var(--accent)}
 .job-percent{min-width:3.5ch;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .job-step{font-weight:600}
+
+/* Security → Browser features: the address box shows only while "This site and these addresses" is picked */
+.perm-feature:not(:has(input[value="origins"]:checked)) .perm-origins { display: none; }
