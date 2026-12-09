@@ -5,6 +5,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ## Unreleased
 
+### Added
+
+- **Assistants can upload fonts.** The new MCP tool `upload_site_font` puts a `.woff2`, `.woff`, `.ttf` or `.otf`
+  file into the assistant's draft under `assets/` (for example `assets/fonts/inter-latin.woff2`), kept as it is
+  and at the path it names, so a design change that brings new fonts goes through draft, preview and review like
+  any other edit. Up to 2 MB per font, and the file must really be that font format.
+
 ### Changed
 
 - **Releases page linked from Updates.** Dashboard → Updates → Upload a release now links the GitHub releases

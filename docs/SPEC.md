@@ -1918,7 +1918,7 @@ without approval.
   so no cron is needed. Every change is audit-logged.
 - Options, applied while it is on: tools that change the draft (off makes
   assistants read-only: `write_site_file`, `delete_site_file`,
-  `upload_site_image`, `build_preview`, `submit_for_review`,
+  `upload_site_image`, `upload_site_file`, `upload_site_font`, `build_preview`, `submit_for_review`,
   `discard_changes`), the publish history tools, signing in (OAuth),
   tokens, tokens in the address (`?key=`) and the REST fallback. At least
   one of signing in and tokens stays on. Switched-off tools are left out of
@@ -1943,7 +1943,10 @@ without approval.
 - **Tools:** `describe_site` (start here: content model, `$v` helpers,
   rules, pages, templates, forms, changeset state), `list_site_files`,
   `read_site_file`, `write_site_file`, `delete_site_file`, `upload_site_image` (re-encoded to
-  WebP into staging), `build_preview` (returns the preview URL, warnings and
+  WebP into the draft), `upload_site_file` (videos and downloads, generated
+  names under `assets/uploads/`), `upload_site_font` (a woff2/woff/ttf/otf
+  font kept as it is at the path the assistant names under `assets/`, so a
+  stylesheet's `@font-face` can point at it), `build_preview` (returns the preview URL, warnings and
   the redirect report), `get_changes` (diffs, problems, conflicts),
   `submit_for_review` (with a summary for the reviewer), `discard_changes`.
   Read-only history (marked `readOnlyHint`, not audit-logged):
@@ -2060,6 +2063,10 @@ without approval.
   ASCII, with no dotfiles and no `..`. PHP is only allowed in `templates/`
   and `config.php`. Text files only (php, json, css, js, svg, txt, md,
   html), images via `upload_site_image`. Max 512 KB per file, valid UTF-8.
+  Fonts via `upload_site_font`: `.woff2`, `.woff`, `.ttf` or `.otf` under
+  `assets/` (not `assets/uploads/`), max 2 MB, and the bytes must start with
+  that format's signature (`wOF2`, `wOFF`, `OTTO`, TrueType), so nothing else
+  can be stored under a font name (`PathPolicy::checkFont()`).
   `code.json` (custom code) can be read but never written or deleted.
 - **Template PHP is checked against an allowlist** (tokenizer based, not a
   deny-list), because it runs at build time on the server. Allowed: `$v->…`
