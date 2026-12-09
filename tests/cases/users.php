@@ -221,7 +221,7 @@ test('users: emailed links use the saved site address, never the Host header of 
     $r = $guest->handle(admin_req('POST', 'forgot', ['user' => 'kliens'], ['headers' => ['host' => 'attacker.example.net', 'accept' => 'text/html']]));
     check($r->status === 200 && $mailer->sent === [], 'no reset email without a site address');
     contains($r->body, 'If that account exists', 'the answer is the same');
-    contains((string) file_get_contents($app->varDir . '/error.log'), 'set the site address');
+    contains((string) file_get_contents($app->varDir . '/logs/error.log'), 'site address (base_url) is not set');
     // an admin invite without a site address: no email, the admin gets the link to pass on
     [$admin] = users_admin($app, 'bence', $mailer);
     $admin->handle(admin_req('POST', 'user-invite', ['name' => 'anna', 'email' => 'anna@pelda.hu', 'role' => 'contributor'], HTML));
