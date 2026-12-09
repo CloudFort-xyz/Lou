@@ -52,6 +52,13 @@ trait ProblemRoutes
         return $this->done($this->problemsBack(), $this->tr('{n} problem marked as seen.|{n} problems marked as seen.', ['n' => $n]));
     }
 
+    /** Forget one problem (it shows up again as new if it happens again). */
+    private function rPostHealthDelete(): Response
+    {
+        $ok = $this->problemLog()->delete($this->req->input('id'));
+        return $this->done($this->problemsBack(), $ok ? $this->tr('Deleted.') : $this->tr('It was already gone.'));
+    }
+
     /** Forget every problem (the list and var/logs/error.log). */
     private function rPostHealthClear(): Response
     {

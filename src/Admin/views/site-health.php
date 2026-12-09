@@ -65,6 +65,11 @@ $kindBadge = static fn (string $kind): string => match ($kind) {
       <?= $kindBadge((string) $g['kind']) ?>
       <?php if (empty($g['seen'])): ?><span class="badge badge-new"><?= $t('New') ?></span><?php endif ?>
       <strong class="problem-say"><?= $t(ProblemLog::SAY[$g['code']] ?? ProblemLog::SAY['php-error'], $vars) ?></strong>
+      <form method="post" action="<?= $self ?>?r=health-delete" class="problem-delete">
+        <?= $hidden ?>
+        <input type="hidden" name="id" value="<?= $e($g['id']) ?>">
+        <button class="link link-danger" type="submit" data-confirm="<?= $t('Delete this problem from the log? If it happens again, it shows up as new.') ?>"><?= $t('Delete') ?></button>
+      </form>
     </div>
     <?php if (isset($vars['note'])): ?>
       <blockquote class="problem-note"><?= $e($vars['note']) ?><?php if (isset($vars['who'])): ?> <cite><?= $e($vars['who']) ?></cite><?php endif ?></blockquote>

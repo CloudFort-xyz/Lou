@@ -3,6 +3,15 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Changed
+
+- **Site health: delete one problem.** Each problem on Dashboard → Site health has a Delete link, so one handled
+  problem can go without clearing the whole log. It shows up again as new if it happens again.
+- **Site health: missing-file reads are not problems.** An assistant reading a file that doesn't exist (often to
+  check whether it is there) is no longer noted as a refused request.
+
 ## 0.10.0
 
 ### New

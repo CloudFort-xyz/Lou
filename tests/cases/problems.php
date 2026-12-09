@@ -134,6 +134,8 @@ test('problems: assistants\' unknown tools, switched-off tools and refused calls
     check(isset($res['error']), 'an unknown tool is still a protocol error');
     $r = call_tool($mcp, $token, 'write_site_file', ['path' => 'assets/fonts/inter.woff2', 'content' => 'wOF2 secret-bytes']);
     check($r['isError'] === true, 'refused');
+    $r = call_tool($mcp, $token, 'read_site_file', ['path' => 'content/entries/releases/9-9-9/en.json']);
+    check($r['isError'] === true, 'a missing file is still an error for the assistant');
     $r = call_tool($mcp, $token, 'report_problem', ['what' => 'Add the Inter fonts for anna@example.com', 'blocker' => 'No tool uploads .woff2 files', 'tool' => 'write_site_file']);
     check($r['isError'] === false, 'report_problem answers');
     contains($r['content'][0]['text'], 'Site health page');
@@ -148,6 +150,7 @@ test('problems: assistants\' unknown tools, switched-off tools and refused calls
     check(isset($by['mcp-unknown-tool'], $by['mcp-refused'], $by['mcp-tool-off'], $by['assistant-report']), 'all four noted: ' . implode(', ', array_keys($by)));
     check($by['mcp-unknown-tool']['vars']['tool'] === 'upload_font_file' && $by['mcp-unknown-tool']['vars']['who'] === 'Claude test', 'which tool, which assistant');
     check($by['mcp-refused']['vars']['tool'] === 'write_site_file', 'the refused tool');
+    check(!str_contains(json_encode($log->groups()), 'No such file'), 'checking whether a file exists is not a problem');
     check($by['assistant-report']['vars']['note'] === 'Add the Inter fonts for [email]' && $by['assistant-report']['message'] === 'No tool uploads .woff2 files', 'the note, redacted');
     check(!str_contains((string) file_get_contents($app->varDir . '/logs/problems.json'), 'secret-bytes'), 'tool arguments are never stored');
     [, $list] = rpc($mcp, $token, ['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/list']);
@@ -175,6 +178,10 @@ test('problems: the Site health page explains each problem in plain words, with 
 
     $r = $admin->handle(admin_req('POST', 'health-seen', ['show' => 'assistants'], ['headers' => ['accept' => 'text/html']]));
     check($r->status === 303 && str_contains($r->headers['Location'], 'r=site-health&show=assistants') && $log->newCount() === 0, 'marked seen, back to the same filter');
+    contains($page->body, '?r=health-delete', 'each problem can be deleted');
+    $one = $log->groups('assistant')[0]['id'];
+    $r = $admin->handle(admin_req('POST', 'health-delete', ['id' => $one, 'show' => 'assistants'], ['headers' => ['accept' => 'text/html']]));
+    check($r->status === 303 && $log->group($one) === null && count($log->groups()) === 1, 'one deleted, the other kept');
     $r = $admin->handle(admin_req('POST', 'health-clear', [], ['headers' => ['accept' => 'text/html']]));
     check($r->status === 303 && $log->groups() === [], 'cleared');
     contains($admin->handle(admin_req('GET', 'site-health', [], ['headers' => ['accept' => 'text/html']]))->body, 'No problems noted.');

@@ -2259,4 +2259,6 @@ return [
     'The details are on the Site health page of the admin (Dashboard → Site health). Personal data, paths and keys were left out.' => 'A részletek az admin Webhely állapota oldalán vannak (Vezérlőpult → Webhely állapota). A személyes adatok, elérési utak és kulcsok kimaradtak.',
     'You get this email because an administrator entered your address under Dashboard → Site health → Reporting. At most one email is sent per hour.' => 'Azért kapod ezt az e-mailt, mert egy adminisztrátor megadta a címedet a Vezérlőpult → Webhely állapota → Jelentés alatt. Óránként legfeljebb egy e-mail megy ki.',
     '{n} new problem|{n} new problems' => '{n} új probléma|{n} új probléma',
+    'It was already gone.' => 'Már nem volt meg.',
+    'Delete this problem from the log? If it happens again, it shows up as new.' => 'Törlöd ezt a problémát a naplóból? Ha újra előfordul, újként jelenik meg.',
 ];

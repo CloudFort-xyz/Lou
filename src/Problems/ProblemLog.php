@@ -247,6 +247,16 @@ final class ProblemLog
         });
     }
 
+    /** Forget one problem (a group); it comes back as new if it happens again. @return bool whether it was there */
+    public function delete(string $id): bool
+    {
+        return $this->change(static function (array $data) use ($id): array {
+            $there = isset($data['groups'][$id]);
+            unset($data['groups'][$id]);
+            return [$data, (int) $there];
+        }) === 1;
+    }
+
     /** Forget every problem (the grouped list and error.log with its older files). */
     public function clear(): int
     {

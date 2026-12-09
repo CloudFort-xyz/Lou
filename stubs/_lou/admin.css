@@ -795,3 +795,4 @@ fieldset.form-protection p{margin:0}
 .problem-facts{display:grid;grid-template-columns:max-content 1fr;gap:.15rem .9rem;margin:.4rem 0;font-size:13px}
 .problem-facts dt{color:var(--muted)}.problem-facts dd{margin:0;overflow-wrap:anywhere}
 .problem-detail{max-height:18rem;margin:.4rem 0}
+.problem-delete{margin:0 0 0 auto;font-size:13px}.problem-delete .link-danger{color:var(--err)}
