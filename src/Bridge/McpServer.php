@@ -240,6 +240,9 @@ final class McpServer
     private function refused(string $caller, string $tool, LouException $e, string $shape): void
     {
         $msg = $e->getMessage();
+        if ($tool === 'read_site_file' && str_starts_with($msg, 'No such file')) {
+            return;   // checking whether a file exists is a normal step for an assistant, not a problem
+        }
         $code = match (true) {
             str_starts_with($msg, 'Rate limit') => 'mcp-rate-limit',
             str_contains($msg, 'Received: ') => 'mcp-bad-arguments',

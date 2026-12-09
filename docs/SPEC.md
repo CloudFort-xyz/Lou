@@ -1909,7 +1909,9 @@ only, with a badge for problems nobody has marked as seen).
   Cloudflare Access refusals and a login captcha that can't be checked. And
   what assistants tried and could not do: unknown tools, switched-off tools,
   rate limits, arguments Lou could not read, any other refused tool call,
-  and notes they leave with `report_problem` (section 9).
+  and notes they leave with `report_problem` (section 9). A `read_site_file`
+  of a file that doesn't exist is not noted: assistants check that way
+  whether a file is there.
 - **Grouped.** Each problem has a code (`ProblemLog::CODES`), a kind (error,
   warning or assistant) and a plain sentence plus a hint of what to do
   (`ProblemLog::SAY`, `::HINT`, translated). The same code, place, message
@@ -1918,8 +1920,9 @@ only, with a badge for problems nobody has marked as seen).
   technical details. The page shows the sentence, the hint and how often,
   with the details (code, where, stack trace) and a ready report folded
   away. Filters: all, errors and warnings, assistants. "Mark all as seen"
-  clears the badge until a new problem (or a seen one) happens again; "Clear
-  the log" deletes everything. `php lou problems [show|seen|clear]` does the
+  clears the badge until a new problem (or a seen one) happens again;
+  "Delete" on a problem forgets that one (it comes back as new if it happens
+  again), and "Clear the log" deletes everything. `php lou problems [show|seen|clear]` does the
   same over SSH.
 - **Files.** `var/logs/problems.json` (groups, at most 300; ones not seen
   for 90 days are dropped), `var/logs/summary.json` (counts for the badge, so

@@ -230,6 +230,7 @@ final class AdminApp
         'GET site-health'     => 'admin',
         'POST health-seen'    => 'admin',
         'POST health-clear'   => 'admin',
+        'POST health-delete'  => 'admin',
         'POST health-reporting' => 'admin',
         'POST rebuild'        => 'admin',
         'GET maintenance'     => 'admin',
