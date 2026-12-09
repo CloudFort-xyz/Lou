@@ -49,12 +49,13 @@ final class OAuthServer
             \Lou\Admin\Endpoint::run($root, true);
             return;
         }
+        \Lou\Problems\ErrorHandler::install($root, 'oauth');
         try {
             $app = new App($root);
             (new self($app, new Database($app->databaseFile())))->handle(Request::fromGlobals())->send();
         } catch (\Throwable $e) {
-            @file_put_contents($root . '/var/error.log', gmdate('c') . ' oauth.php: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
-            Response::json(500, ['error' => 'server_error', 'error_description' => 'Server error, details are in var/error.log'])->send();
+            (new \Lou\Problems\ProblemLog($root))->exception('oauth', $e);
+            Response::json(500, ['error' => 'server_error', 'error_description' => 'Server error, the site owner can find the details on the admin\'s Problems page'])->send();
         }
     }
 

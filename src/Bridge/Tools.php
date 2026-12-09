@@ -19,6 +19,7 @@ use Lou\Content\Visibility;
 use Lou\Content\Workspace;
 use Lou\Db\Database;
 use Lou\LouException;
+use Lou\Problems\ProblemLog;
 use Lou\Support\Fs;
 use Lou\Support\JsonMerge;
 
@@ -134,7 +135,28 @@ final class Tools
                 'path' => ['type' => 'string', 'description' => 'Optional: only this file of the update'],
                 'diff' => ['type' => 'boolean', 'description' => 'Include unified line diffs (old → new). Default false.'],
             ], ['id']),
+            self::def('report_problem', 'Tell the site owner about something you could not do: no tool for it, a file type or path Lou refuses, or an error you could not get past. '
+                . 'It shows up on the Problems page of the admin (and may be emailed to the site\'s developer). Use it when you give up on part of a task or have to work around Lou, '
+                . 'not for mistakes you can fix yourself. Never put personal data, passwords or keys in it.', [
+                'what'    => ['type' => 'string', 'description' => 'What you were trying to do, in a sentence or two, e.g. "Add the Inter font files the new design needs"'],
+                'blocker' => ['type' => 'string', 'description' => 'What stopped you: the missing tool or feature, or the error message, e.g. "write_site_file only takes text, and no tool uploads .woff2 files"'],
+                'tool'    => ['type' => 'string', 'description' => 'Optional: the tool you tried, e.g. write_site_file'],
+            ], ['what', 'blocker']),
         ];
+    }
+
+    /** An assistant's note about something it could not do, for the Problems page (Lou\Problems\ProblemLog). */
+    private function reportProblem(string $what, string $blocker, ?string $tool): string
+    {
+        if (trim($what) === '' || trim($blocker) === '') {
+            throw new LouException('Say what you were trying to do (what) and what stopped you (blocker).');
+        }
+        ProblemLog::for($this->app)->record('assistant-report', 'mcp', \Lou\Problems\Redact::line($blocker, 1000), array_filter([
+            'note' => \Lou\Problems\Redact::line($what, 1000),
+            'tool' => $tool !== null ? (string) preg_replace('/[^A-Za-z0-9_.:-]/', '', substr($tool, 0, 80)) : '',
+            'who'  => substr($this->caller, 4),
+        ]));
+        return 'Thanks. The site owner will see this on the Problems page of the admin. Tell the user what you could not do, too.';
     }
 
     private static function def(string $name, string $desc, array $props, array $required = []): array
@@ -314,6 +336,7 @@ final class Tools
                 $id = $m->duplicate($str('id'));
                 return ['id' => $id, 'visibility' => 'hidden', 'files' => array_map(fn ($l) => "content/pages/$id/$l.json", $this->app->config['languages'])];
             }),
+            'report_problem'    => $this->reportProblem($str('what'), $str('blocker'), self::optional($args, 'tool')),
             'delete_page'       => $this->pageChange($staging, function (PageMaker $m) use ($str, $args): array {
                 $m->delete($str('id'), self::optional($args, 'redirect_to') ?? '');
                 return ['deleted' => $args['id']];
@@ -834,5 +857,7 @@ final class Tools
         - Keep pages fast and accessible: semantic HTML, alt texts, no external scripts or fonts unless asked.
         - Search engines: one <h1> per page, a description of 50-160 characters, titles under about 60 characters.
           build_preview lists what to improve under "seo".
+        - If you can't do part of what you were asked because Lou has no way to do it (no tool, a refused file type or path),
+          say so to the user and call report_problem, so the site owner sees it. Don't work around it in ways that break the rules.
         MD;
 }

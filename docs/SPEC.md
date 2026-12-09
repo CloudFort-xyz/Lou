@@ -1287,8 +1287,8 @@ keys that change touched are put back.
   public keys (cached in `var/cloudflare-access.json`, fetched again after
   6 h or for an unknown key id, at most every 5 minutes, cached keys used
   when Cloudflare can't be reached), issuer, audience and expiry. Refused
-  requests get the 404, and Access failures are noted in `var/error.log`
-  (at most once a minute). Verified requests take the visitor's IP from
+  requests get the 404, and Access failures are noted on Dashboard →
+  Problems (at most once a minute, section 8.5). Verified requests take the visitor's IP from
   `CF-Connecting-IP` for the login limits; without a verified token that
   header is ignored.
 - Both settings can only be saved from a request that already meets them
@@ -1881,6 +1881,68 @@ script: the menu is a `<details>`.
   `proxy_no_cache $cookie_ebt;` in nginx). Don't make the cache vary on all
   cookies instead: Cloudflare ignores `Vary: Cookie` for pages.
 
+### 8.5 Problems: error log and reporting
+
+What went wrong on an install is noted in one place, so the admin sees it
+without SSH (`Lou\Problems\ProblemLog`, **Dashboard → Problems**, admins
+only, with a badge for problems nobody has marked as seen).
+
+- **What is noted.** In every endpoint (admin, forms, MCP, OAuth, admin bar,
+  maintenance pass) and the CLI: uncaught exceptions (each endpoint's last
+  catch), fatal errors such as running out of memory (a shutdown function)
+  and PHP warnings, notices and deprecations that aren't silenced with `@`
+  (`Lou\Problems\ErrorHandler`; on the web they are logged, never printed).
+  Also failures Lou already catches: a form message that could not be saved
+  or a form step (email, newsletter, webhook) that failed, invite and reset
+  emails that could not be sent, previews that could not be rebuilt,
+  Cloudflare Access refusals and a login captcha that can't be checked. And
+  what assistants tried and could not do: unknown tools, switched-off tools,
+  rate limits, arguments Lou could not read, any other refused tool call,
+  and notes they leave with `report_problem` (section 9).
+- **Grouped.** Each problem has a code (`ProblemLog::CODES`), a kind (error,
+  warning or assistant) and a plain sentence plus a hint of what to do
+  (`ProblemLog::SAY`, `::HINT`, translated). The same code, place, message
+  (without numbers and quoted values) and file:line make one group with a
+  count, first and last time, the Lou version and the latest message and
+  technical details. The page shows the sentence, the hint and how often,
+  with the details (code, where, stack trace) and a ready report folded
+  away. Filters: all, errors and warnings, assistants. "Mark all as seen"
+  clears the badge until a new problem (or a seen one) happens again; "Clear
+  the log" deletes everything. `php lou problems [show|seen|clear]` does the
+  same over SSH.
+- **Files.** `var/logs/problems.json` (groups, at most 300; ones not seen
+  for 90 days are dropped), `var/logs/summary.json` (counts for the badge, so
+  no admin page reads the groups) and `var/logs/error.log` (one plain line
+  per problem; at 1 MB it moves to `error.log.1`, five files are kept).
+  Writes hold `var/logs/problems.lock`. The same problem is written once per
+  PHP process, and logging never throws. `var/logs/` is never backed up.
+- **Redaction** (`Lou\Problems\Redact`), before anything is written:
+  install paths become relative and other absolute paths lose their
+  folders; email and IP addresses, `lou_…` tokens, Bearer tokens,
+  `password=`/`key:`-style values, long hex strings, long mixed-case keys
+  and the query strings of URLs are replaced. Stack traces hold files, lines
+  and function names, never argument values. Form contents and tool
+  arguments are never logged (unreadable arguments only as names and types,
+  `Tools::shape()`).
+- **Reporting is opt-in and goes nowhere by itself** (`Lou\Problems\Reporter`).
+  - Email: an admin enters an address under Problems → Reporting
+    (`problems` in `var/settings.json`: `{"email": "…", "assistant": true}`;
+    `assistant` includes assistant problems). New problems, and seen ones
+    that came back, are emailed through the site's own mailer, several in
+    one email, at most once an hour: after a problem is noted on the web
+    (in a shutdown function, after the response) and after admin and MCP
+    requests (`Admin\Endpoint::after`). A failed send is noted as
+    `report-failed` and tried again an hour later. The email holds the
+    site's name and address, the sentences, messages, places and counts, in
+    the site's admin language, and never the admin's address.
+  - GitHub: each problem has "Report on GitHub", a link that opens a new
+    issue on the update repository (`Updater::repo()`, `Lou-CMS/Lou` by
+    default) filled in with `Reporter::issueText()`: the sentence, code,
+    kind, place, Lou and PHP (major.minor) versions, count and dates, and
+    the redacted message and trace. Nothing about the site. The person reads
+    it on GitHub and sends it, or not. The same text has a Copy button, for
+    sending it to whoever looks after the site.
+
 ## 9. LLM bridge
 
 Goal: **any** assistant can restructure the site, and nothing goes live
@@ -1948,7 +2010,10 @@ without approval.
   font kept as it is at the path the assistant names under `assets/`, so a
   stylesheet's `@font-face` can point at it), `build_preview` (returns the preview URL, warnings and
   the redirect report), `get_changes` (diffs, problems, conflicts),
-  `submit_for_review` (with a summary for the reviewer), `discard_changes`.
+  `submit_for_review` (with a summary for the reviewer), `discard_changes`,
+  `report_problem` (always there: the assistant tells the site owner what it
+  could not do, for Dashboard → Problems, section 8.5). Unknown tools,
+  switched-off tools and refused calls are noted there too.
   Read-only history (marked `readOnlyHint`, not audit-logged):
   `list_site_updates` (publishes newest first with who submitted them,
   person or assistant, their summaries and files, who published them, when,
@@ -1995,7 +2060,7 @@ without approval.
   `Path`, a few aliases), `{"value": "…"}` objects, and JSON file content sent
   as an object. Declared names always win and unknown keys are dropped. A
   missing argument error names the keys and types that arrived (never the
-  values), and the same line goes to `var/error.log`.
+  values), and the same goes to Dashboard → Problems (section 8.5).
 - **Auth, way 1: signing in (OAuth 2.1).** Lou is its own authorization
   server (`Lou\Bridge\OAuth`, `oauth.php` in the endpoint folder), following
   the MCP authorization spec, so Claude, ChatGPT, Copilot Studio, VS Code and

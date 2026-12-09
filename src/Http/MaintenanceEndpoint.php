@@ -21,12 +21,13 @@ final class MaintenanceEndpoint
 
     public static function run(string $root): void
     {
+        \Lou\Problems\ErrorHandler::install($root, 'maintenance');
         try {
             $app = new App($root);
             $https = in_array(strtolower((string) ($_SERVER['HTTPS'] ?? '')), ['on', '1'], true) || (string) ($_SERVER['SERVER_PORT'] ?? '') === '443';
             (new self($app))->handle($_GET, $https)->send();
         } catch (\Throwable $e) {
-            @file_put_contents($root . '/var/error.log', gmdate('c') . ' maintenance.php: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
+            (new \Lou\Problems\ProblemLog($root))->exception('maintenance', $e);
             Response::redirect('/')->send();
         }
     }

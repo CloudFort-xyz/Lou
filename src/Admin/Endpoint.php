@@ -17,6 +17,7 @@ final class Endpoint
     public static function run(string $root, bool $oauthFlow = false): void
     {
         $app = null;
+        \Lou\Problems\ErrorHandler::install($root, 'admin');
         try {
             $app = new App($root);
             // also true when the site address is https:// but TLS ends at a proxy or CDN in front of PHP, so the
@@ -28,14 +29,17 @@ final class Endpoint
             $admin->handle(Request::fromGlobals())->send();
             self::after($app, $root);
         } catch (\Throwable $e) {
-            @file_put_contents($root . '/var/error.log', gmdate('c') . ' admin.php: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
-            // the site's 500 page (details stay in var/error.log)
+            (new \Lou\Problems\ProblemLog($root))->exception('admin', $e);
+            // the site's 500 page (details go to the problem log, Dashboard → Problems)
             ($app !== null ? ErrorPages::response($app, 500)
                 : Response::html(500, '<!doctype html><title>Error</title><p>Something went wrong. Please try again in a few minutes.</p>'))->send();
         }
     }
 
-    /** After the response: previews a publish or a submit marked out of date (Previews::afterResponse). Errors only go to the log. */
+    /**
+     * After the response: previews a publish or a submit marked out of date (Previews::afterResponse), then a due
+     * problem report email. Errors only go to the problem log.
+     */
     public static function after(App $app, string $root): void
     {
         try {
@@ -44,7 +48,9 @@ final class Endpoint
             }
             Previews::afterResponse(new App($root));   // read again: the request may have changed settings (endpoint_dir)
         } catch (\Throwable $e) {
-            @file_put_contents($root . '/var/error.log', gmdate('c') . ' preview rebuild: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
+            (new \Lou\Problems\ProblemLog($root))->exception('preview', $e, 'preview-failed');
         }
+        // a report email that is due (Dashboard → Problems → Reporting), after the person's page is out
+        \Lou\Problems\Reporter::sendDue($root);
     }
 }
