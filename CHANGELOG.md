@@ -15,7 +15,6 @@ text of its GitHub release (`php lou release-notes --version=X`).
   file into the assistant's draft under `assets/` (for example `assets/fonts/inter-latin.woff2`), kept as it is
   and at the path it names, so a design change that brings new fonts goes through draft, preview and review like
   any other edit. Up to 2 MB per font, and the file must really be that font format.
-
 - **Site health page.** Dashboard → Site health (admins) lists what went wrong on the site in plain words, with what to
   do about it and the technical details folded away: errors and PHP warnings or deprecations from the admin, forms,
   MCP and the CLI (fatal errors included), form steps and emails that failed, previews that could not be rebuilt, and
