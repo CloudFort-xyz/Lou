@@ -10,6 +10,7 @@ use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\Http\Response;
 use Lou\LouException;
+use Lou\Problems\ProblemLog;
 
 /**
  * /<endpoint_dir>/mcp.php: the Model Context Protocol (Streamable HTTP transport, plain JSON responses, no SSE)
@@ -169,9 +170,11 @@ final class McpServer
     {
         $name = Tools::resolve($params['name'] ?? null);
         if ($name === null) {
+            $this->problem('mcp-unknown-tool', $caller, is_string($params['name'] ?? null) ? $params['name'] : '(none)', 'Unknown tool');
             return self::error($id, -32602, 'Unknown tool: ' . (is_string($params['name'] ?? null) ? $params['name'] : '(none)'));
         }
         if (!$this->allowed($name)) {
+            $this->problem('mcp-tool-off', $caller, $name, self::TOOL_OFF);
             return self::result($id, ['content' => [['type' => 'text', 'text' => self::TOOL_OFF]], 'isError' => true]);
         }
         // the spec says params.arguments; tolerate clients that use another key or put them next to name
@@ -182,11 +185,8 @@ final class McpServer
             $text = is_string($result) ? $result : (string) json_encode($result, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             return self::result($id, ['content' => [['type' => 'text', 'text' => $text]], 'isError' => false]);
         } catch (LouException $e) {
-            if (str_contains($e->getMessage(), 'Received: ')) {
-                // what the client actually sent (names and types only), so odd clients can be diagnosed from var/error.log
-                @file_put_contents($this->app->varDir . '/error.log', gmdate('c') . " mcp $name: unusable arguments; params were "
-                    . Tools::shape($params) . ', arguments ' . Tools::shape($args) . "\n", FILE_APPEND | LOCK_EX);
-            }
+            // what the client actually sent (names and types only), so odd clients can be diagnosed on the Site health page
+            $this->refused($caller, $name, $e, 'Params were ' . Tools::shape($params) . ', arguments ' . Tools::shape($args));
             // tool errors are results the model can read and fix, not protocol errors
             return self::result($id, ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true]);
         }
@@ -218,16 +218,42 @@ final class McpServer
     {
         $name = Tools::resolve($tool);
         if ($name === null) {
+            $this->problem('mcp-unknown-tool', $caller, $tool, 'Unknown tool (REST)');
             return Response::json(404, ['ok' => false, 'error' => "Unknown tool '$tool'"]);
         }
         if (!$this->allowed($name)) {
+            $this->problem('mcp-tool-off', $caller, $name, self::TOOL_OFF);
             return Response::json(403, ['ok' => false, 'error' => self::TOOL_OFF]);
         }
         try {
             return Response::json(200, ['ok' => true, 'result' => $this->call($caller, $tool, $args)]);
         } catch (LouException $e) {
+            $this->refused($caller, $name, $e, 'REST call, arguments ' . Tools::shape($args));
             return Response::json(422, ['ok' => false, 'error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * A refused tool call goes to the problem log (Dashboard → Site health), so the site owner sees what assistants
+     * tried and could not do: a rate limit, arguments Lou could not read, or anything else Lou said no to.
+     */
+    private function refused(string $caller, string $tool, LouException $e, string $shape): void
+    {
+        $msg = $e->getMessage();
+        $code = match (true) {
+            str_starts_with($msg, 'Rate limit') => 'mcp-rate-limit',
+            str_contains($msg, 'Received: ') => 'mcp-bad-arguments',
+            default => 'mcp-refused',
+        };
+        $this->problem($code, $caller, $tool, $msg, $code === 'mcp-bad-arguments' ? $shape : '');
+    }
+
+    private function problem(string $code, string $caller, string $tool, string $message, string $detail = ''): void
+    {
+        ProblemLog::for($this->app)->record($code, 'mcp', $message, [
+            'tool' => (string) preg_replace('/[^A-Za-z0-9_.:-]/', '', substr($tool, 0, 80)),
+            'who'  => substr($caller, 4),
+        ], $detail);
     }
 
     private function openApi(): array

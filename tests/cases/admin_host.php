@@ -206,7 +206,7 @@ test('cloudflare access: only requests with a valid token for the team and appli
     check($get(['cf-access-jwt-assertion' => ah_jwt($key, 'k1', [], 'HS256')]) === 404, 'other algorithm');
     check($get(['cf-access-jwt-assertion' => 'garbage']) === 404, 'garbage');
     check($admin->handle(ah_req('GET', 'dashboard', 'www.acme.test', [], ['cf-access-jwt-assertion' => ah_jwt($key, 'k1')]))->status === 404, 'a token does not open the site address');
-    contains((string) file_get_contents($app->varDir . '/error.log'), "admin.php refused: Cloudflare Access: no Access token");
+    contains((string) file_get_contents($app->varDir . '/logs/error.log'), "access-refused: Refused: Cloudflare Access: no Access token");
     // the keys were fetched once and cached
     check($http->calls === 1, 'one fetch');
     check(str_contains((string) file_get_contents($app->varDir . '/cloudflare-access.json'), 'k1'), 'cached in var/');

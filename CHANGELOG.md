@@ -12,6 +12,22 @@ text of its GitHub release (`php lou release-notes --version=X`).
   and at the path it names, so a design change that brings new fonts goes through draft, preview and review like
   any other edit. Up to 2 MB per font, and the file must really be that font format.
 
+- **Site health page.** Dashboard → Site health (admins) lists what went wrong on the site in plain words, with what to
+  do about it and the technical details folded away: errors and PHP warnings or deprecations from the admin, forms,
+  MCP and the CLI (fatal errors included), form steps and emails that failed, previews that could not be rebuilt, and
+  what assistants tried and could not do (unknown or switched-off tools, refused calls, rate limits). The same problem
+  is grouped and counted, a badge shows the new ones, and `php lou problems` shows them over SSH. Before anything is
+  written, email and IP addresses, tokens, keys, passwords, query strings and server folders are taken out; form
+  contents and tool arguments are never logged. Files are in `var/logs/` (`error.log` rotates at 1 MB, five kept),
+  never in backups. The old `var/error.log` is no longer written; delete it when you like.
+- **Assistants can say what they couldn't do.** The new MCP tool `report_problem` lets an assistant leave a note for
+  the site owner when Lou has no way to do part of a task. It shows on the Site health page.
+- **Opt-in problem reports.** Off by default, and nothing is sent anywhere by itself. Site health → Reporting can email
+  new problems to an address you choose (for example the site's developer) through the site's own email settings, at
+  most once an hour and never with the admin's address. Each problem also has "Report on GitHub", which opens a
+  filled-in issue (problem, Lou and PHP versions, redacted details, nothing about the site) that you read and send
+  yourself.
+
 ### Changed
 
 - **Releases page linked from Updates.** Dashboard → Updates → Upload a release now links the GitHub releases

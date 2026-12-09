@@ -66,6 +66,14 @@ function i18n_keys(): array
             $keys[stripcslashes($lit)] = basename($f);
         }
     }
+    // the Site health page's sentences and hints (ProblemLog::SAY, ::HINT), and the report email (Reporter)
+    foreach ([...array_values(Lou\Problems\ProblemLog::SAY), ...array_values(Lou\Problems\ProblemLog::HINT)] as $text) {
+        $keys[$text] = 'ProblemLog.php';
+    }
+    preg_match_all('/\$t->plain\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'/', (string) file_get_contents(dirname(__DIR__, 2) . '/src/Problems/Reporter.php'), $m);
+    foreach ($m[1] as $lit) {
+        $keys[stripcslashes($lit)] = 'Reporter.php';
+    }
     // values shown through $t($value): submission and subscriber states, kinds of change
     foreach (['ok', 'partial', 'failed', 'synced', 'added', 'modified', 'changed', 'deleted'] as $text) {
         $keys[$text] = 'dynamic';
