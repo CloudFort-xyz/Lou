@@ -13,6 +13,7 @@ use Lou\Http\Response;
 use Lou\Integrations;
 use Lou\LouException;
 use Lou\Mail\Message;
+use Lou\Problems\ProblemLog;
 use Lou\Support\Fs;
 use Lou\Support\Html;
 
@@ -101,7 +102,8 @@ final class FormProcessor
         try {
             $this->process($formId, $lang, $def, $data, $req);
         } catch (\Throwable $e) {
-            $this->log("Submission to '$formId' failed: " . $e->getMessage());
+            ProblemLog::for($this->app)->record('form-failed', 'forms', get_class($e) . ': ' . $e->getMessage(), ['form' => $formId],
+                ProblemLog::trace($e, $this->app->root), ProblemLog::relative($e->getFile(), $this->app->root) . ':' . $e->getLine());
             return $this->failure($req, 500, $t->get('form.error.server'), [], $t);
         }
         return $this->success($req, $def, $t);
@@ -166,7 +168,7 @@ final class FormProcessor
                 $results[$i] = ['action' => $type, 'ok' => true];
             } catch (\Throwable $e) {
                 $results[$i] = ['action' => $type, 'ok' => false, 'error' => mb_substr($e->getMessage(), 0, 500)];
-                $this->log("Form '$formId' #$id action '$type' failed: " . $e->getMessage());
+                ProblemLog::for($this->app)->record('form-action-failed', 'forms', $e->getMessage(), ['form' => $formId, 'action' => (string) $type]);
             }
         }
         $failed = array_filter($results, fn ($r) => !$r['ok']);
@@ -339,11 +341,5 @@ final class FormProcessor
     private function time(): int
     {
         return $this->now ?? time();
-    }
-
-    private function log(string $msg): void
-    {
-        Fs::ensureDir($this->app->varDir);
-        @file_put_contents($this->app->varDir . '/error.log', gmdate('c') . " $msg\n", FILE_APPEND | LOCK_EX);
     }
 }

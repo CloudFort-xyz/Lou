@@ -28,6 +28,7 @@ use Lou\Http\Request;
 use Lou\Http\Response;
 use Lou\LouException;
 use Lou\Setup\Updater;
+use Lou\Problems\ProblemLog;
 use Lou\Support\Fs;
 use Lou\Support\Html;
 
@@ -63,6 +64,7 @@ final class AdminApp
     use Routes\RedirectRoutes;
     use Routes\UserRoutes;
     use Routes\AssistantRoutes;
+    use Routes\ProblemRoutes;
 
     /**
      * The admin's own policy: it frames preview pages from this origin. stubs/_lou/.htaccess (copied into the endpoint folder) repeats it,
@@ -225,6 +227,10 @@ final class AdminApp
         'POST update'         => 'admin',
         'POST update-upload'  => 'admin',
         'POST update-unsigned' => 'admin',
+        'GET site-health'     => 'admin',
+        'POST health-seen'    => 'admin',
+        'POST health-clear'   => 'admin',
+        'POST health-reporting' => 'admin',
         'POST rebuild'        => 'admin',
         'GET maintenance'     => 'admin',
         'POST maintenance'    => 'admin',
@@ -441,7 +447,7 @@ final class AdminApp
         $url = $this->linkUrl($token, true);
         if ($url === null) {
             // no site address yet (Settings → Site address): the admin gets the link to pass on, nobody gets an email
-            @file_put_contents($this->app->varDir . '/error.log', gmdate('c') . " $purpose link for $name not emailed: set the site address (base_url) first\n", FILE_APPEND | LOCK_EX);
+            ProblemLog::for($this->app)->record('email-not-sent', 'admin', "The $purpose link was not emailed because the site address (base_url) is not set. Set it on Settings → General.");
             return false;
         }
         $hours = intdiv($ttl, 3600);
@@ -458,7 +464,8 @@ final class AdminApp
         try {
             $this->integrations()->mailer()->send(new Message([$email], "[$site] $subject", $text));
             return true;
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            ProblemLog::for($this->app)->record('email-not-sent', 'admin', "The $purpose email could not be sent: " . $e->getMessage());
             return false;
         }
     }
@@ -587,7 +594,7 @@ final class AdminApp
         return $image;
     }
 
-    /** Refusals that someone may need to fix (a Cloudflare Access mismatch) go to var/error.log, at most once a minute. */
+    /** Refusals that someone may need to fix (a Cloudflare Access mismatch) go to the problem log, at most once a minute. */
     private function logRefusal(): void
     {
         $why = $this->access()->failure();
@@ -599,7 +606,7 @@ final class AdminApp
             return;
         }
         @touch($mark);
-        @file_put_contents($this->app->varDir . '/error.log', gmdate('c') . " admin.php refused: $why. To turn the check off, put 'cloudflare_access' => false in .env.php\n", FILE_APPEND | LOCK_EX);
+        ProblemLog::for($this->app)->record('access-refused', 'admin', "Refused: $why. To turn the check off, put 'cloudflare_access' => false in .env.php");
     }
 
     /** Whether the person's draft (or else the live site) has custom code, for the "previews don't run it" notes. */
@@ -1018,6 +1025,8 @@ final class AdminApp
             'updateAvailable' => $this->role() === 'admin' && $this->updater()->available(),
             // editors and admins: a badge on Submissions with the unread count
             'unreadSubmissions' => $this->session->get('user') && Users::atLeast($this->role(), 'editor') ? $this->unreadSubmissions() : 0,
+            // admins: a badge on Problems with the problems nobody has marked as seen
+            'newProblems' => $this->session->get('user') && $this->role() === 'admin' ? $this->newProblems() : 0,
             'updateCheckDue'  => $this->role() === 'admin' && $this->updater()->autoCheckDue($this->time()),
             'flash'       => $this->takeFlash(),
             'maintenance' => $maintenance = ($this->session->get('user') ? $this->maintenanceBar() : null),

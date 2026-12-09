@@ -175,7 +175,7 @@ trait AuthRoutes
             return $captcha->verify($this->req->input($captcha->field()), $this->req->ip);
         } catch (LouException $e) {
             // e.g. the secret key is missing: log it, and don't lock everyone out of the admin
-            @file_put_contents($this->app->varDir . '/error.log', gmdate('c') . " login captcha: {$e->getMessage()}\n", FILE_APPEND | LOCK_EX);
+            \Lou\Problems\ProblemLog::for($this->app)->record('captcha-failed', 'admin', $e->getMessage());
             return true;
         }
     }

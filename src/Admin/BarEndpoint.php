@@ -34,11 +34,12 @@ final class BarEndpoint
 
     public static function run(string $root): void
     {
+        \Lou\Problems\ErrorHandler::install($root, 'bar');
         try {
             $app = new App($root);
             (new self($app))->handle(Request::fromGlobals())->send();
         } catch (\Throwable $e) {
-            @file_put_contents($root . '/var/error.log', gmdate('c') . ' bar.php: ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine() . "\n", FILE_APPEND | LOCK_EX);
+            (new \Lou\Problems\ProblemLog($root))->exception('bar', $e);
             Response::redirect('/')->send();
         }
     }

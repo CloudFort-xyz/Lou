@@ -430,7 +430,10 @@ test('bridge: tool arguments in the shapes other clients send (Copilot Studio, O
     contains($r['content'][0]['text'], "Missing argument 'path' for read_site_file");
     contains($r['content'][0]['text'], '"where": string');
     check(!str_contains($r['content'][0]['text'], 'secret-value'), 'values are not echoed');
-    contains((string) file_get_contents($app->varDir . '/error.log'), 'mcp read_site_file: unusable arguments');
+    $log = (string) file_get_contents($app->varDir . '/logs/error.log');
+    contains($log, 'mcp mcp-bad-arguments: Missing argument', 'noted on the Site health page');
+    contains(json_encode((new Lou\Problems\ProblemLog($app->root))->groups('assistant')), 'Params were', 'with the shape the client sent');
+    check(!str_contains($log, 'secret-value') && !str_contains((string) file_get_contents($app->varDir . '/logs/problems.json'), 'secret-value'), 'never the values');
     $r = $read(['arguments' => ['a', 'b']]);
     check($r['isError'] === true && str_contains($r['content'][0]['text'], 'must be a JSON object'), 'a list is refused');
 
