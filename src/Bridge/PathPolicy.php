@@ -13,8 +13,12 @@ use Lou\Support\Html;
 final class PathPolicy
 {
     private const TEXT_EXT = ['php', 'json', 'css', 'js', 'svg', 'txt', 'md', 'html'];
-    private const BINARY_EXT = ['webp', 'jpg', 'jpeg', 'png', 'gif', 'ico', 'woff2', 'woff'];
+    private const BINARY_EXT = ['webp', 'jpg', 'jpeg', 'png', 'gif', 'ico', 'woff2', 'woff', 'ttf', 'otf'];
     public const MAX_TEXT = 512 * 1024;
+
+    /** Font files assistants may upload as they are (upload_site_font), with the bytes each format starts with. */
+    public const FONT_MAGIC = ['woff2' => ['wOF2'], 'woff' => ['wOFF'], 'ttf' => ["\x00\x01\x00\x00", 'true'], 'otf' => ['OTTO']];
+    public const MAX_FONT = 2 * 1024 * 1024;
 
     /** Normalise and validate a path relative to site/. */
     public static function normalise(string $path): string
@@ -44,6 +48,28 @@ final class PathPolicy
         $top = explode('/', $path)[0];
         if (!in_array($top, ['templates', 'content', 'assets', 'collections', 'taxonomies', 'fields', 'page-types', 'config.php', 'menu.json', 'redirects.json', CustomCode::FILE, CustomCss::FILE], true)) {
             throw new LouException("Files must be under templates/, content/, assets/, collections/, taxonomies/, fields/ or page-types/, or be config.php, menu.json, redirects.json, code.json, custom.css");
+        }
+    }
+
+    /**
+     * Rules for a font written as it is (upload_site_font): a .woff2/.woff/.ttf/.otf file somewhere under assets/
+     * (not assets/uploads/, which holds generated names), at most 2 MB, whose bytes really are that font format.
+     */
+    public static function checkFont(string $path, string $bytes): void
+    {
+        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+        if (!isset(self::FONT_MAGIC[$ext])) {
+            throw new LouException('Fonts must be one of: ' . implode(', ', array_keys(self::FONT_MAGIC)) . " (got '$path')");
+        }
+        if (!str_starts_with($path, 'assets/') || str_starts_with($path, 'assets/uploads/') || self::isExecutableName($path)) {
+            throw new LouException("Fonts go under assets/ (not assets/uploads/), e.g. assets/fonts/inter.woff2 (got '$path')");
+        }
+        if ($bytes === '' || strlen($bytes) > self::MAX_FONT) {
+            throw new LouException("$path must be between 1 byte and 2 MB (got " . strlen($bytes) . ' bytes)');
+        }
+        $magic = array_filter(self::FONT_MAGIC[$ext], fn (string $m) => str_starts_with($bytes, $m));
+        if ($magic === []) {
+            throw new LouException("$path is not a .$ext font (its first bytes don't match the format)");
         }
     }
 
