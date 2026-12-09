@@ -251,6 +251,7 @@ final class AdminApp
         'POST user-remove'    => 'admin',
         'POST user-2fa-reset' => 'admin',
         'POST security-2fa'   => 'admin',
+        'POST security-permissions' => 'admin',
         'POST admin-url'      => 'admin',
         'POST admin-access'   => 'admin',
         'POST security-login' => 'admin',

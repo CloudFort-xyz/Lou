@@ -27,10 +27,10 @@ test('security page: folding sections with a status each, and one Admin address 
     [$admin, $session, $app, $db] = admin_setup();
     $html = ['headers' => ['accept' => 'text/html']];
     $body = $admin->handle(admin_req('GET', 'security', [], $html))->body;
-    foreach (['admin-address', 'login-protection', 'two-step-policy', 'csp'] as $id) {
+    foreach (['admin-address', 'login-protection', 'two-step-policy', 'csp', 'permissions'] as $id) {
         contains($body, 'class="widget settings-section fold-card" id="' . $id . '"', $id);
     }
-    check(substr_count($body, 'fold-card" id=') === 4, 'four sections');
+    check(substr_count($body, 'fold-card" id=') === 5, 'five sections');
     check(!str_contains($body, 'Secret login address'), 'the two address sections are one');
     check(strpos($body, '?r=admin-url') > strpos($body, 'id="admin-address"') && strpos($body, '?r=admin-access') < strpos($body, 'id="login-protection"'), 'both address forms are in it');
     contains($body, '<span class="badge badge-warn">Easy to guess</span>');
