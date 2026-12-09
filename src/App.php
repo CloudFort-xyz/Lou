@@ -9,7 +9,7 @@ namespace Lou;
  */
 final class App
 {
-    public const VERSION = '0.9.1';
+    public const VERSION = '0.10.0';
     /** The Git commit a release zip was built from ('' in a checkout). Release::build() fills it in. */
     public const COMMIT = '';
     /** For a main build made from a released commit: that release's version, e.g. '0.5.0' (else ''). */

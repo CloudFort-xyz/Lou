@@ -3,22 +3,24 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.10.0
 
-### Added
+### New
 
+- **Publish and Rebuild with a progress bar.** Publishing and rebuilding now run a few seconds per request and
+  show their progress, so big sites no longer hit PHP's time limit. A publish left unfinished pauses, and it
+  has to be continued or cancelled before the next one starts.
+- **`php lou jobs`** (`show`, `run`, `cancel`) shows, finishes or cancels a publish started in the admin.
 - **Camera, microphone and location for widgets and maps.** Admin → Security → Browser features sets the live
   site's `Permissions-Policy` header. Each feature stays off by default, or can be allowed for the site itself, or
   for the site and some outside https addresses (a chat widget or map shown in a frame). Those addresses may also
   be framed under the strict CSP. Admins only; site files and assistants can't change it. The admin and previews
   keep everything off. The retired `interest-cohort` (FLoC) entry is gone from the header, so browsers no longer
   warn about it.
-
 - **Assistants can upload fonts.** The new MCP tool `upload_site_font` puts a `.woff2`, `.woff`, `.ttf` or `.otf`
   file into the assistant's draft under `assets/` (for example `assets/fonts/inter-latin.woff2`), kept as it is
   and at the path it names, so a design change that brings new fonts goes through draft, preview and review like
   any other edit. Up to 2 MB per font, and the file must really be that font format.
-
 - **Site health page.** Dashboard → Site health (admins) lists what went wrong on the site in plain words, with what to
   do about it and the technical details folded away: errors and PHP warnings or deprecations from the admin, forms,
   MCP and the CLI (fatal errors included), form steps and emails that failed, previews that could not be rebuilt, and
@@ -37,8 +39,20 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### Changed
 
+- **Faster builds on big sites.** Rendering no longer slows down as a site grows: a 20,000-page test site
+  builds in 28 seconds instead of 80.
+- **Faster editor previews.** Saving in the editor, and opening it, updates the preview by re-rendering only
+  the pages the edit touched (on a 5,000-page test site, 0.35 seconds per text edit instead of 12). Changes to
+  templates, settings and new pages still rebuild the whole preview.
+- **Publishing doesn't wait for previews.** A publish, a submit to Review or a Rebuild answers without first
+  rebuilding every open preview; previews are rebuilt right after, or when they are opened in the editor.
 - **Releases page linked from Updates.** Dashboard → Updates → Upload a release now links the GitHub releases
   page (of the configured update repository) where the zip is downloaded, opening in a new tab.
+
+### Fixed
+
+- **One build at a time.** Two publishes or rebuilds could run at once; builds now wait for each other
+  (`var/build.lock`).
 
 ## 0.9.1
 
