@@ -3,6 +3,15 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Fixed
+
+- **Entry form: the required `*` sits next to the field name.** With help text or a "the same in every
+  language" note, the asterisk and the note had each dropped onto a row of their own.
+- **Entry form uses wide screens.** The entry and page fields form is wider, and on wide screens short fields
+  (one-line text, dates, numbers, choices) sit two to a row. Text boxes, images, lists and groups stay full width.
+
 ## 0.10.1
 
 ### Changed
