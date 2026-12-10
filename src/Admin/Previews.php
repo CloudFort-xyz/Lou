@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lou\Admin;
 
 use Lou\App;
+use Lou\Build\BuildLock;
 use Lou\Build\Builder;
 use Lou\Content\Workspace;
 use Lou\LouException;
@@ -287,6 +288,14 @@ final class Previews
     }
 
     private function build(string $token, array $entry): array
+    {
+        // hold the build lock from the start: a theme preview first puts its site folder together
+        // (ThemeLibrary::composeSite), and a second request doing that while the first builds from it would delete
+        // the folder under that build ("Failed opening required .../preview-site/templates/layout.php")
+        return BuildLock::run($this->app, fn (): array => $this->buildLocked($token, $entry));
+    }
+
+    private function buildLocked(string $token, array $entry): array
     {
         $editor = $entry['kind'] === 'editor';
         $inject = $this->inject($token, $entry);
