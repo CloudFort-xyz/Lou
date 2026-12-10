@@ -51,7 +51,7 @@ test('users: roles are ranked, and contributors edit and submit but never publis
     $r = $anna->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => 'Anna címe']));
     check($r->status === 200, $r->body);
     check($anna->handle(admin_req('POST', 'submit', ['summary' => 'Anna'], HTML))->status === 303, 'contributors submit');
-    foreach (['POST publish', 'POST reject', 'POST staging-revert', 'GET submissions', 'GET export', 'GET subscribers', 'GET users', 'GET assistants'] as $route) {
+    foreach (['POST publish', 'POST reject', 'POST staging-revert', 'GET submissions', 'GET export', 'GET users', 'GET assistants'] as $route) {
         [$m, $r] = explode(' ', $route);
         check($anna->handle(admin_req($m, $r, [], HTML))->status === 403, "contributors can't $route");
     }

@@ -9,10 +9,11 @@ use Lou\Db\Database;
 use Lou\Settings;
 
 /**
- * Runs once per install, the first time Lou 0.11 or later looks at its plugins (var/settings.json has no "plugins"
- * yet): features that moved into plugins are turned on for sites that use them, so updating changes nothing for them.
+ * Runs once for each feature that moved into a plugin (MOVED; var/settings.json "plugins_seen" lists those done): a
+ * site that uses the feature gets the plugin turned on, so updating changes nothing for it.
  *
  * - Forms: site/config.php defines forms, or the database holds submissions.
+ * - Newsletter: a form has a subscribe action, or the database holds subscribers.
  *
  * A plugin the site needs but that isn't installed is installed from the copy that came with this Lou (release zips
  * carry the official plugins in starters/plugins/, see Release::build()), with no download. New installs go through
@@ -24,6 +25,9 @@ final class Bootstrap
     {
     }
 
+    /** Features that became plugins, in the order they did. Each is looked at once per install. */
+    public const MOVED = ['forms', 'newsletter'];
+
     public function run(): void
     {
         try {
@@ -31,12 +35,14 @@ final class Bootstrap
         } catch (\Throwable) {
             return;   // an unreadable settings file is reported elsewhere; don't make it worse
         }
-        if (array_key_exists('plugins', $settings)) {
+        // installs that went through this before Newsletter became a plugin have "plugins" but no "plugins_seen"
+        $seen = (array) ($settings['plugins_seen'] ?? (array_key_exists('plugins', $settings) ? ['forms'] : []));
+        $todo = array_values(array_diff(self::MOVED, $seen));
+        if ($todo === []) {
             return;
         }
-        $want = $this->needed();
         $state = [];
-        foreach ($want as $id) {
+        foreach (array_intersect($this->needed(), $todo) as $id) {
             try {
                 if (!is_file($this->app->root . "/plugins/$id/plugin.json")) {
                     Plugins::installSeed($this->app, $id);
@@ -47,10 +53,12 @@ final class Bootstrap
             }
         }
         try {
-            Settings::update($this->app, static function (array $s) use ($state): array {
-                if (!array_key_exists('plugins', $s)) {   // someone else may have got here first
-                    $s['plugins'] = $state;
+            Settings::update($this->app, static function (array $s) use ($state, $todo): array {
+                $s['plugins'] = (array) ($s['plugins'] ?? []);
+                foreach ($state as $id => $st) {
+                    $s['plugins'][$id] ??= $st;   // never override a choice someone made meanwhile
                 }
+                $s['plugins_seen'] = array_values(array_unique([...(array) ($s['plugins_seen'] ?? []), ...self::MOVED]));
                 return $s;
             });
         } catch (\Throwable) {
@@ -61,10 +69,27 @@ final class Bootstrap
     public function needed(): array
     {
         $out = [];
-        if (!empty($this->app->config['forms']) || $this->hasRows('submissions')) {
+        $forms = (array) ($this->app->config['forms'] ?? []);
+        if ($forms || $this->hasRows('submissions')) {
             $out[] = 'forms';
         }
+        if (self::subscribes($forms) || $this->hasRows('subscribers')) {
+            $out[] = 'newsletter';
+        }
         return $out;
+    }
+
+    /** Whether any form has a subscribe action. @param array<string, mixed> $forms */
+    private static function subscribes(array $forms): bool
+    {
+        foreach ($forms as $def) {
+            foreach ((array) (is_array($def) ? ($def['actions'] ?? []) : []) as $a) {
+                if (is_array($a) && ($a[0] ?? $a['type'] ?? '') === 'subscribe') {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private function hasRows(string $table): bool

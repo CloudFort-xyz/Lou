@@ -100,10 +100,4 @@ final class AdminPages
         $this->a->db->audit('admin', 'delete-submission', (string) $id, $this->a->user());
         return $this->a->done('submissions', $this->a->tr('The submission was deleted.'));
     }
-
-    public function rGetSubscribers(): Response
-    {
-        $rows = $this->a->db->run('SELECT * FROM subscribers ORDER BY id DESC LIMIT 500')->fetchAll();
-        return $this->a->page($this->a->tr('Subscribers'), 'subscribers', ['rows' => $rows]);
-    }
 }

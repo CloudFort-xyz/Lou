@@ -824,6 +824,16 @@ final class AdminApp
         return $handler->$fn();
     }
 
+    /** Installed official plugins with a newer version in the last fetched plugin list (no download here). */
+    private function pluginUpdateCount(): int
+    {
+        try {
+            return count((new \Lou\Plugin\Manager($this->app))->offers()['updates']);
+        } catch (\Throwable) {
+            return 0;
+        }
+    }
+
     /** The side menu items of the enabled plugins, with their badge counts, for the signed-in user's role. @return list<array<string, mixed>> */
     private function pluginMenu(): array
     {
@@ -1126,6 +1136,8 @@ final class AdminApp
             'imageMax'    => (int) ($this->app->config['admin']['image_max_width'] ?? 1920),
             // admins: a badge on Updates, and admin.js asks for the daily background check when one is due
             'updateAvailable' => $this->role() === 'admin' && $this->updater()->available(),
+            // admins: a badge on Settings → Plugins when the last plugin list has newer versions
+            'pluginUpdateCount' => $this->role() === 'admin' && $this->session->get('user') ? $this->pluginUpdateCount() : 0,
             // what enabled plugins add to the side menu (with their badges, e.g. unread submissions)
             'pluginMenu'  => $this->session->get('user') && empty($this->oauthFlow) ? $this->pluginMenu() : [],
             // admins: a badge on Problems with the problems nobody has marked as seen

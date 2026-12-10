@@ -55,6 +55,17 @@ $starter = $v('starter', (string) array_key_first($starters));
     </fieldset>
   </section>
 
+  <?php if (!empty($plugins)): ?>
+  <section class="card stack">
+    <h2>Plugins</h2>
+    <p class="muted">Features not every site needs. A plugin left off adds nothing to the public site. You can change this later under Settings → Plugins. A site that already uses one (a site zip with forms) gets it either way.</p>
+    <?php foreach ($plugins as $id => $p): ?>
+      <label class="check"><input type="checkbox" name="plugin_<?= $e($id) ?>" value="1"<?= $v("plugin_$id", $id === 'forms' ? '1' : '') === '1' ? ' checked' : '' ?>>
+        <span><strong><?= $e($p->name) ?></strong><?php if ($p->summary !== ''): ?> <span class="muted"><?= $e($p->summary) ?></span><?php endif ?></span></label>
+    <?php endforeach ?>
+  </section>
+  <?php endif ?>
+
   <section class="card stack">
     <h2>Your admin account</h2>
     <label>User name <input name="admin_user" value="<?= $e($v('admin_user')) ?>" required minlength="2" maxlength="64" autocomplete="username" autocapitalize="off" spellcheck="false"></label>

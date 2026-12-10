@@ -344,7 +344,7 @@ test('admin: submissions export, deletion and redirect management', function () 
 
 test('admin: every screen renders', function () {
     [$admin] = admin_setup();
-    foreach (['pages', 'submissions', 'subscribers', 'builds', 'backups', 'redirects', 'review', 'history', 'assistants'] as $r) {
+    foreach (['pages', 'submissions', 'builds', 'backups', 'redirects', 'review', 'history', 'assistants'] as $r) {
         $res = $admin->handle(admin_req('GET', $r, [], ['headers' => ['accept' => 'text/html']]));
         check($res->status === 200, "$r: {$res->status}");
         contains($res->headers['Content-Security-Policy'], "script-src 'self'");
@@ -395,7 +395,7 @@ test('admin: settings saves base_url, rebuilds the sitemap with it, and is admin
     check($r->status >= 400, 'invalid address rejected');
     $r = $admin->handle(admin_req('POST', 'settings', ['base_url' => 'https://lou.cloudfort.xyz/']));
     check($r->status === 303, $r->body);
-    check(array_diff_key(Fs::readJson($app->varDir . '/settings.json'), ['plugins' => 1]) === ['base_url' => 'https://lou.cloudfort.xyz'], 'saved without trailing slash');
+    check(array_diff_key(Fs::readJson($app->varDir . '/settings.json'), ['plugins' => 1, 'plugins_seen' => 1]) === ['base_url' => 'https://lou.cloudfort.xyz'], 'saved without trailing slash');
     $fresh = new App($app->root);
     check($fresh->baseUrlConfigured() && $fresh->config['base_url'] === 'https://lou.cloudfort.xyz', 'overrides site/config.php');
     contains(file_get_contents($fresh->outputDir() . '/sitemap.xml'), 'https://lou.cloudfort.xyz/');
@@ -447,7 +447,7 @@ test('admin: the dashboard is the start screen and the side menu follows the rol
 test('admin: every screen renders inside the shell without inline styles or scripts', function () {
     [$admin, , $app] = admin_setup();
     $admin->handle(admin_req('POST', 'save', ['page' => 'about', 'lang' => 'hu', 'field' => 'hero.title', 'type' => 'text', 'value' => 'Shell']));
-    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'subscribers', 'assistants', 'redirects', 'builds', 'backups', 'settings', 'email', 'search-engines', 'share-links'] as $route) {
+    foreach (['dashboard', 'pages', 'review', 'history', 'submissions', 'assistants', 'redirects', 'builds', 'backups', 'settings', 'email', 'search-engines', 'share-links'] as $route) {
         $r = $admin->handle(admin_req('GET', $route, [], ['headers' => ['accept' => 'text/html']]));
         check($r->status === 200, "$route got {$r->status}");
         contains($r->body, 'class="sidebar"', "$route: no side menu");

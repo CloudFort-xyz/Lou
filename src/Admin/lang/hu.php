@@ -2337,4 +2337,8 @@ return [
     '{name} and its data were removed.' => '{name} és az adatai eltávolítva.',
     '{name} was removed. Its data was kept.' => '{name} eltávolítva. Az adatai megmaradtak.',
     'The plugin {id} is not enabled' => 'A(z) {id} bővítmény nincs engedélyezve',
+    '{n} plugin update|{n} plugin updates' => '{n} bővítményfrissítés|{n} bővítményfrissítés',
+    'Plugin updates' => 'Bővítményfrissítések',
+    '{name}: {from} → {to}' => '{name}: {from} → {to}',
+    'Update on the Plugins page' => 'Frissítés a Bővítmények oldalon',
 ];
