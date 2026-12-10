@@ -78,12 +78,11 @@ $csrfField = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
     <?= $checkedAt !== null ? $t('List from {!time}.', ['time' => $time($checkedAt)]) : '' ?></p>
   <?php if ($available): ?>
   <table class="table list table-stack">
-    <thead><tr><th><?= $t('Plugin') ?></th><th><?= $t('Adds') ?></th><th><span class="sr"><?= $t('Actions') ?></span></th></tr></thead>
+    <thead><tr><th><?= $t('Plugin') ?></th><th><span class="sr"><?= $t('Actions') ?></span></th></tr></thead>
     <tbody>
     <?php foreach ($available as $id => $p): ?>
       <tr><td><strong><?= $e((string) ($p['name'] ?? $id)) ?></strong> <span class="muted"><?= $e((string) $p['version']) ?></span>
           <?php if (($p['summary'] ?? '') !== ''): ?><br><?= $e((string) $p['summary']) ?><?php endif ?></td>
-        <td><small><?= !empty($p['exposes']['stores_visitor_data']) ? $t('Stores what visitors send') : (!empty($p['exposes']['public_endpoints']) ? $t('A public address') : $t('Admin features')) ?></small></td>
         <td class="cell-actions"><div class="plugin-actions">
           <form method="post" action="<?= $self ?>?r=plugin-install" class="inline"><?= $csrfField ?><input type="hidden" name="id" value="<?= $e((string) $id) ?>">
             <button class="btn" type="submit"><?= $t('Install') ?></button></form>
