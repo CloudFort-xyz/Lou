@@ -546,6 +546,13 @@ fieldset.form-protection p{margin:0}
 .entry-filters label{display:flex;flex-direction:column;gap:.2rem;font-weight:600}
 .entry-form .req{color:var(--err);font-weight:400}
 .entry-form .shared-note{color:var(--muted);font-weight:400;font-size:.875em}
+/* wide screens: short fields side by side, long ones (text boxes, groups, lists, images) across the whole form */
+.stack.entry-form{max-width:76rem}
+@media (min-width:80rem){
+  .entry-form{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.5rem}
+  .entry-form>*{grid-column:1/-1}
+  .entry-form>label:not(.check):not(.title-field):not(:has(textarea)){grid-column:auto}
+}
 /* rich text (rich.js): the box holds the toolbar and the editable area */
 .rich-box{border:1px solid var(--field-line);border-radius:var(--radius);background:var(--field);margin:.25rem 0 .8rem;font-weight:400}
 .rich-bar{display:flex;flex-wrap:wrap;gap:.3rem;padding:.35rem;border-bottom:1px solid var(--line);background:var(--stripe);border-radius:var(--radius) var(--radius) 0 0}

@@ -36,7 +36,9 @@
     box.setAttribute('role', 'textbox');
     box.setAttribute('aria-multiline', 'true');
     var label = area.closest('label');
-    if (label && label.firstChild && label.firstChild.nodeType === 3) box.setAttribute('aria-label', label.firstChild.nodeValue.trim());
+    // the field name is the first text in the label, or in its .field-label (which also holds the * and notes)
+    var name = label && (label.querySelector('.field-label') || label).firstChild;
+    if (name && name.nodeType === 3) box.setAttribute('aria-label', name.nodeValue.trim());
     box.innerHTML = cleanHtml(area.value);
     var lang = area.form && area.form.elements.lang ? area.form.elements.lang.value : '';
     var rich = window.LouRich.attach(box, { t: t, block: true, pages: linkPages(lang), buttonClass: 'btn btn-small',
