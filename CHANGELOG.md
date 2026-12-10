@@ -12,6 +12,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
   again from what is published (nothing new goes live) with the usual progress bar. Right after an update,
   Updates shows the "Rebuild now" prompt at the top. `php lou build` does the same from the command line.
 
+### Changed
+
+- **Simpler Dashboard.** The line under the widgets about the page editor and assistants is gone. Assistants are
+  still set up under Users → AI assistants.
+
 ## 0.11.1
 
 ### Fixed

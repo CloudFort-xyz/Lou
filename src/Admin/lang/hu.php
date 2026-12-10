@@ -158,8 +158,6 @@ return [
     'Recently published' => 'Legutóbb közzétéve',
     'Nothing published from the admin yet.' => 'Az adminból még semmit nem tettek közzé.',
     'Full history' => 'Teljes előzmények',
-    'Text and images are edited in the page editor. New pages, layout, design and menu changes are made by an assistant through the bridge.' => 'A szövegeket és képeket az oldalszerkesztőben lehet módosítani. Új oldalakat, elrendezést, dizájnt és menüt egy asszisztens módosít a hídon keresztül.',
-    'Set up an assistant' => 'Asszisztens beállítása',
 
     // ------------------------------------------------------------------ pages and editor
     '{pages} in {languages}' => '{pages}, {languages}',

@@ -68,4 +68,3 @@
     <?php endif ?>
   </section>
 </div>
-<p class="muted"><?= $t('Text and images are edited in the page editor. New pages, layout, design and menu changes are made by an assistant through the bridge.') ?><?= $role === 'admin' ? ' <a href="' . $self . '?r=assistants">' . $t('Set up an assistant') . '</a>' : '' ?></p>
