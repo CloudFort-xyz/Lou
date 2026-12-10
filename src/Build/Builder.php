@@ -9,6 +9,7 @@ use Lou\Admin\AdminBar;
 use Lou\Bridge\McpSwitch;
 use Lou\App;
 use Lou\Content\Embeds;
+use Lou\Content\History;
 use Lou\Content\Page;
 use Lou\Content\Seo;
 use Lou\Content\Site;
@@ -303,6 +304,10 @@ final class Builder
             Fs::writeJson($this->app->varDir . '/manifest.json', $state['manifest']);
             Fs::writeJson($this->app->varDir . '/lastmod.json', $lastmod);
             Fs::writeJson($this->app->varDir . '/live.json', ['build' => $id, 'site_hash' => self::siteHash($this->app), 'lou' => \Lou\App::VERSION, 'at' => gmdate('c')]);
+            if ($out === rtrim($this->app->outputDir(), '/')) {
+                // publishes recorded but not live yet (a paused or cancelled Job) are live now: site/ holds their changes
+                (new History($this->app))->settle($id);
+            }
             if ($old !== null) {
                 $this->archive($old, $id);
             }

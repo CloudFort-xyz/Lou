@@ -734,6 +734,8 @@ final class Tools
             'site_error'    => $siteError,
             'draft'         => $s->hasChanges() ? ['files' => $s->changes(), 'conflicts' => $s->conflicts()] : null,
             'staging'       => Workspace::staging($this->app)->exists() ? Workspace::staging($this->app)->meta()['submissions'] : null,
+            // a publish someone started and left unfinished: the live site waits for a person to press Continue
+            'unfinished_publish' => SiteUpdates::unfinished($this->app),
             // people and other assistants on a page now or with unsubmitted changes to it: work elsewhere first if you can
             'others_working_on' => (object) $this->othersByPage(),
             'guide'         => self::GUIDE . $this->pluginGuides(),
@@ -785,6 +787,8 @@ final class Tools
 
         To see what changed on the site before (when, what, who submitted and who published it): list_site_updates,
         then get_site_update with an id (diff: true for line diffs). Both are read-only.
+        If describe_site shows unfinished_publish, someone started a publish in the admin and left before it finished:
+        the live site has not changed yet. Tell the user to press Continue on the notice in the admin; don't submit again.
 
         ## Files (paths relative to site/)
         - content/pages/<page-id>/<lang>.json : one file per page and language. Keys: slug, title, menu_label, description,

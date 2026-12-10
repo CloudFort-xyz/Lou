@@ -3,11 +3,16 @@
 declare(strict_types=1);
 
 use Lou\App;
+use Lou\Bridge\McpServer;
+use Lou\Bridge\SiteUpdates;
+use Lou\Bridge\Tokens;
 use Lou\Build\Builder;
 use Lou\Build\Job;
+use Lou\Content\History;
 use Lou\Content\Workspace;
 use Lou\Db\Database;
 use Lou\LouException;
+use Lou\Setup\Updater;
 use Lou\Support\Fs;
 
 /** Every file of a build, path => contents, without the parts that differ per build (its id). */
@@ -198,4 +203,72 @@ test('jobs: only an admin can watch or run a rebuild; the CLI shows, finishes an
     $job->run(0, $db);
     contains((string) shell_exec("$lou jobs cancel 2>&1"), 'Cancelled');
     check(Job::active($app) === null, 'cancelled from the CLI');
+});
+
+test('jobs: an unfinished publish is "not live yet" in history and for assistants, blocks Lou updates, and goes live with the next build', function () {
+    [$app, $db, $bence, $kliens, $rev] = job_with_change();
+    $job = Job::start($app, Job::PUBLISH, 'kliens', ['rev' => $rev]);
+    $job->run(0, $db);   // prepare: history recorded, staging in site/
+    editJson($app->varDir . "/jobs/{$job->id}/job.json", fn ($d) => ['heartbeat' => time() - Job::PAUSED_AFTER - 5] + $d);   // the page was left
+
+    $entry = (new History($app))->all()[0];
+    check(!empty($entry['pending']) && !isset($entry['build']) && !History::isLive($entry), 'recorded as pending');
+    $list = (new SiteUpdates($app, $db))->list();
+    check($list['updates'][0]['status'] === 'pending', 'list_site_updates says pending: ' . json_encode($list['updates'][0]));
+    $u = $list['unfinished_publish'];
+    check($u['what'] === 'publish' && $u['state'] === 'paused' && $u['started_by'] === ['name' => 'kliens', 'type' => 'person'], json_encode($u));
+    contains($u['note'], 'Continue');
+
+    $token = (new Tokens($app->varDir . '/tokens.json'))->create('Claude test');
+    $mcp = new McpServer($app, $db);
+    $info = json_decode(call_tool($mcp, $token, 'describe_site')['content'][0]['text'], true);
+    check(($info['unfinished_publish']['state'] ?? '') === 'paused', 'describe_site reports it');
+
+    $history = $bence->handle(admin_req('GET', 'history', [], ['headers' => ['accept' => 'text/html']]));
+    contains($history->body, 'Not live yet');
+    $one = $bence->handle(admin_req('GET', 'history-entry', [], ['query' => ['id' => $entry['id']], 'headers' => ['accept' => 'text/html']]));
+    contains($one->body, 'The publish was not finished');
+    contains($bence->handle(admin_req('GET', 'dashboard', [], ['headers' => ['accept' => 'text/html']]))->body, 'Not live yet');
+
+    // Updates says why it waits, and the update itself is refused (admin and php lou update)
+    $page = $bence->handle(admin_req('GET', 'updates', [], ['headers' => ['accept' => 'text/html']]));
+    contains($page->body, 'Finish the publish first.');
+    contains($page->body, 'r=job&amp;job=' . $job->id);
+    $updater = new Updater($app, null, false);
+    foreach (['download' => fn () => $updater->download(), 'apply' => fn () => $updater->apply('/nonexistent/lou.zip')] as $what => $fn) {
+        try {
+            $fn();
+            check(false, "$what must wait for the publish");
+        } catch (LouException $e) {
+            contains($e->getMessage(), 'Continue or cancel it first');
+        }
+    }
+
+    // cancelled: the changes stay in site/ and are still not live; the next build takes them live
+    $job->cancel();
+    check(!History::isLive((new History($app))->all()[0]), 'still pending after cancel');
+    check((new SiteUpdates($app, $db))->list()['unfinished_publish'] === null, 'no unfinished publish now');
+    check(!str_contains($bence->handle(admin_req('GET', 'updates', [], ['headers' => ['accept' => 'text/html']]))->body, 'Finish the publish first.'), 'Updates no longer waits');
+    (new Builder($app))->build(outDir: $app->varDir . '/elsewhere');   // a build into another folder is not the live site
+    check(!History::isLive((new History($app))->all()[0]), 'an export does not settle it');
+    $r = (new Builder($app))->build();
+    $entry = (new History($app))->all()[0];
+    check(History::isLive($entry) && $entry['build'] === $r['id'] && isset($entry['live_at']), 'live with the next build: ' . json_encode($entry));
+    check((new SiteUpdates($app, $db))->list()['updates'][0]['status'] === 'live', 'list_site_updates says live');
+    contains((string) file_get_contents($app->outputDir() . '/en/about-us/index.html'), 'Chunked title');
+});
+
+test('jobs: a finished publish is live in history at once, with its build', function () {
+    [$app, $db, , , $rev] = job_with_change();
+    $job = Job::start($app, Job::PUBLISH, 'kliens', ['rev' => $rev]);
+    $job->run(INF, $db);
+    $entry = (new History($app))->all()[0];
+    check(History::isLive($entry) && $entry['build'] === Job::load($app, $job->id)->result()['result']['id'], json_encode($entry));
+    check((new SiteUpdates($app, $db))->list()['updates'][0]['status'] === 'live', 'live for assistants');
+});
+
+test('jobs: the progress page asks before leaving while it runs', function () {
+    $js = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.js');
+    contains($js, "if (jobRunning) { e.preventDefault(); e.returnValue = ''; }");
+    contains($js, 'if (d.finished) { jobRunning = false;');
 });

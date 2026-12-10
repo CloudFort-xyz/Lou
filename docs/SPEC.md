@@ -566,6 +566,19 @@ result page as before.
   cancelled after its prepare step has already put the changes into
   `site/`, so they go live with the next publish or rebuild (the message
   says so). A failure ends the job with its error, shown in the admin.
+- While the progress page runs a job, leaving it asks first (`beforeunload`),
+  because the work pauses when nobody drives it.
+- A publish's history entry is recorded in prepare with `pending: true`.
+  Every live build that swaps into the output folder calls
+  `History::settle()`, which marks pending entries live (adds `build` and
+  `live_at`). So History, the dashboard and the MCP `list_site_updates`
+  (`status: pending|live`) never call an unfinished publish live, and a
+  cancelled publish turns live with the next build, just as its changes do.
+  `describe_site` and `list_site_updates` also report `unfinished_publish`
+  (running or paused, with a note telling the assistant to ask for Continue).
+- Lou updates (Updates page, `php lou update`) are refused while a job is
+  unfinished, and the Updates page says so with a Continue link: the update's
+  rebuild could not run past it anyway.
 - `php lou jobs` shows the unfinished job, `php lou jobs run` finishes it
   without a time limit, `php lou jobs cancel` cancels it.
 - Settings that rebuild the site still build in one request (they are

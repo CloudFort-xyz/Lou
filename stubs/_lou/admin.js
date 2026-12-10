@@ -43,23 +43,28 @@
   // A publish or rebuild in progress (Lou\Build\Job): ask for the next part until it is done, moving the bar.
   // One request at a time; when the connection drops, wait 2, 4, 8, then every 10 seconds and try again
   // (the work is saved on the server between parts). Without JavaScript the page reloads itself instead.
+  // While it runs, leaving the page asks first: the work pauses then, and the live site waits until someone continues.
   var job = document.querySelector('[data-job]');
   if (job) {
     var jobBar = job.querySelector('progress'), jobPercent = job.querySelector('.job-percent'), jobStep = job.querySelector('.job-step');
-    var jobWait = 0;
+    var jobWait = 0, jobRunning = true;
+    window.addEventListener('beforeunload', function (e) { if (jobRunning) { e.preventDefault(); e.returnValue = ''; } });
+    job.querySelectorAll('form').forEach(function (f) {   // Cancel (after its confirm) leaves on purpose
+      f.addEventListener('submit', function (e) { if (!e.defaultPrevented) jobRunning = false; });
+    });
     var jobNext = function () {
       var fd = new FormData();
       fd.append('job', job.dataset.job);
       fetch(self + '?r=job-step', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Lou-CSRF': csrf } })
         .then(function (r) { return r.json(); })
         .then(function (d) {
-          if (!d.ok) { jobStep.textContent = d.message || t('Failed'); return; }
+          if (!d.ok) { jobRunning = false; jobStep.textContent = d.message || t('Failed'); return; }
           jobWait = 0;
           jobBar.value = d.percent;
           jobBar.textContent = d.percent + '%';
           jobPercent.textContent = d.percent + '%';
           jobStep.textContent = d.label;
-          if (d.finished) { window.location.href = d.url; return; }
+          if (d.finished) { jobRunning = false; window.location.href = d.url; return; }
           jobNext();
         })
         .catch(function () {
