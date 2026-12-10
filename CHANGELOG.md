@@ -15,9 +15,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
   Lou can be added only with `'local_plugins' => true` in `.env.php`, and uploading one asks for your password
   again. See "Plugins" in docs/SPEC.md (8.6).
 - **Forms is the first plugin.** Contact forms, the Forms page and `php lou retry|submissions` now come with
-  the Forms plugin. Updating changes nothing for a site that
-  has forms: Lou turns the plugin on by itself, from the copy that comes with the release. Sites without forms
-  no longer have a form endpoint at all.
+  the Forms plugin. Updating changes nothing for a site that has forms: Lou turns the plugin on by itself, from
+  the copy that comes with the release. Sites without forms no longer have a form endpoint at all.
 - **Newsletter is a plugin too.** Newsletter sign-ups (the `subscribe` action for Mailchimp, MailerLite or a
   webhook) and the Subscribers page come with the Newsletter plugin, which needs Forms. A site with a subscribe
   action or stored subscribers gets it turned on by itself when it updates.
