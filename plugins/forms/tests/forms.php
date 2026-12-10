@@ -212,28 +212,6 @@ test('forms: reCAPTCHA v3 enforces the minimum score', function () {
     check($p->handle(post(contact_data(['g-recaptcha-response' => 't'])))->status === 200, 'good score accepted');
 });
 
-test('forms: Mailchimp subscribe upserts a pending member', function () {
-    $nl = ['fields' => ['email' => 'required|email', 'name' => 'max:100'], 'actions' => [['store'], ['subscribe', 'provider' => 'mailchimp', 'list' => 'L1']]];
-    [$p, $db, $http] = forms_setup(['newsletter' => $nl], ['mailchimp_key' => 'abc123-us21']);
-    $p->handle(post(['form' => 'newsletter', 'lang' => 'hu', 'email' => 'Kati@Example.com', 'name' => 'Kiss Kati']));
-    $r = $http->requests[0];
-    check($r['method'] === 'PUT', 'PUT expected');
-    check($r['url'] === 'https://us21.api.mailchimp.com/3.0/lists/L1/members/' . md5('kati@example.com'), $r['url']);
-    check($r['headers']['Authorization'] === 'Basic ' . base64_encode('lou:abc123-us21'), 'auth');
-    $b = json_decode((string) $r['body'], true);
-    check($b['status_if_new'] === 'pending' && $b['merge_fields'] === ['FNAME' => 'Kiss', 'LNAME' => 'Kati'] && $b['language'] === 'hu', (string) $r['body']);
-    check($db->run('SELECT status FROM subscribers')->fetchColumn() === 'synced', 'subscriber synced');
-});
-
-test('forms: MailerLite subscribe adds to the group', function () {
-    $nl = ['fields' => ['email' => 'required|email'], 'actions' => [['store'], ['subscribe', 'provider' => 'mailerlite', 'group' => '42']]];
-    [$p, , $http] = forms_setup(['newsletter' => $nl], ['mailerlite_key' => 'ml-key']);
-    $p->handle(post(['form' => 'newsletter', 'lang' => 'en', 'email' => 'a@b.com']));
-    $r = $http->requests[0];
-    check($r['url'] === 'https://connect.mailerlite.com/api/subscribers' && $r['headers']['Authorization'] === 'Bearer ml-key', 'request');
-    check(json_decode((string) $r['body'], true) === ['email' => 'a@b.com', 'groups' => ['42']], (string) $r['body']);
-});
-
 test('forms: webhooks are signed when a secret is set', function () {
     $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     $contact['actions'] = [['store'], ['webhook', 'webhook' => 'zap']];
@@ -390,4 +368,52 @@ test('forms: captcha widget needs a site key', function () {
     (new Builder(new App($root)))->build();
     $html = file_get_contents("$root/public/kapcsolat/index.html");
     contains($html, 'class="cf-turnstile" data-sitekey="0x4AAA" data-language="hu"');
+});
+
+/** A field type for the extension test: wants "OK", stores it with the submission id. */
+final class TestCodeField implements Lou\Plugin\Forms\FieldType
+{
+    public function maxBytes(array $rules): int
+    {
+        return (int) ($rules[0] ?? 0);
+    }
+
+    public function validate(string $field, array $rules, Request $req): array
+    {
+        $v = (string) ($req->post[$field] ?? '');
+        return [$v, $v === 'OK' ? null : ['form.error.required', []]];
+    }
+
+    public function store(Lou\Plugin\Forms\FormRun $run, string $field, mixed $value): string
+    {
+        return "$value#{$run->id}";
+    }
+}
+
+final class TestCountAction implements Lou\Plugin\Forms\Action
+{
+    public static int $runs = 0;
+
+    public function run(Lou\Plugin\Forms\FormRun $run, array $action): void
+    {
+        self::$runs++;
+        check($run->data['code'] === "OK#{$run->id}" && $action['note'] === 'x', 'the action sees the stored values');
+    }
+}
+
+test('forms: other plugins add field types and actions', function () {
+    $form = ['fields' => ['email' => 'required|email', 'code' => 'code|200000'], 'actions' => [['store'], ['count', 'note' => 'x']]];
+    [, $db, $http, $mailer, $app, $env] = forms_setup(['contact' => $form]);
+    $p = FormProcessor::withExtensions($app, $db, new Integrations($app, $env, $http), [['name' => 'count', 'class' => TestCountAction::class], ['name' => 'bad', 'class' => 'stdClass']],
+        [['name' => 'code', 'class' => TestCodeField::class]]);
+    $r = $p->handle(post(['form' => 'contact', 'lang' => 'en', 'email' => 'a@example.com', 'code' => 'nope']));
+    check($r->status === 422 && isset(json_decode($r->body, true)['errors']['code']), $r->body);
+    $r = $p->handle(post(['form' => 'contact', 'lang' => 'en', 'email' => 'a@example.com', 'code' => 'OK']));
+    check($r->status === 200, $r->body);
+    $row = $db->run('SELECT id, data, status FROM submissions')->fetch();
+    check(json_decode($row['data'], true)['code'] === "OK#{$row['id']}" && $row['status'] === 'ok' && TestCountAction::$runs === 1, json_encode($row));
+    $big = new Request('POST', [], ['form' => 'contact'], ['accept' => 'application/json', 'host' => 'example.com'], '203.0.113.7', 150000);
+    check($p->handle($big)->status !== 413, 'a field type raises the size limit');
+    $small = new Request('POST', [], ['form' => 'other'], ['accept' => 'application/json', 'host' => 'example.com'], '203.0.113.7', 150000);
+    check($p->handle($small)->status === 413, 'other forms keep the limit');
 });

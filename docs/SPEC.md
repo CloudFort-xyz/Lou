@@ -956,7 +956,8 @@ definition up. Unknown ids are rejected.
 ```
 
 - **Actions** run in order: `store` (SQLite), `email` (Mailer),
-  `subscribe` (NewsletterProvider) and `webhook` (generic JSON POST). If an
+  `webhook` (generic JSON POST), and actions other plugins add: `subscribe`
+  comes with the Newsletter plugin (Mailchimp, MailerLite or a webhook). If an
   action after `store` fails, the submission is kept and marked for retry,
   and the admin shows the failure.
 - **Routing:** an `email` action can pick its recipients from a field, e.g.
@@ -1065,7 +1066,7 @@ keys that change touched are put back.
   - Media (every uploaded file, see "Media" below)
   - Review (with the number of staged changes)
   - History: Changes, Undo a publish
-  - Forms (the form submissions inbox, route `submissions`), Subscribers
+  - Forms (the form submissions inbox, route `submissions`; Forms plugin), Subscribers (Newsletter plugin)
   - Users: All users, AI assistants
   - Theme: Themes (design zip upload and the theme library, see 6), Custom CSS
   - Backups: All backups, Create backup, Restore a backup
@@ -1967,11 +1968,21 @@ only, with a badge for problems nobody has marked as seen).
 
 Features that not every site needs, and that add attack surface, are
 **plugins**. A disabled plugin adds nothing: no address on the public site, no
-admin page, no command, no code that runs. The first official plugin is
-**Forms** (section 7: the submit endpoint, `$v->forms->…`, `forms.js`, the
-Forms and Subscribers pages, `php lou retry|submissions`). Lou itself keeps
-the mailer, the spam checks (`captcha.js`, proof of work, rate limits) and the
-database tables.
+admin page, no command, no code that runs. Official plugins: **Forms**
+(section 7: the submit endpoint, `$v->forms->…`, `forms.js`, the Forms page,
+`php lou retry|submissions`) and **Newsletter** (needs Forms: the `subscribe`
+action and the Subscribers page). Lou itself keeps the mailer, the spam checks
+(`captcha.js`, proof of work, rate limits) and the database tables.
+
+**Forms extension points.** Other plugins extend Forms with
+`$r->extend('forms.action', ['name' => …, 'class' => …])` (a
+`Lou\Plugin\Forms\Action`: runs after the submission is stored, gets a
+`FormRun` with its id, form, language and data; a failure marks it for
+`php lou retry`) and `$r->extend('forms.field', …)` (a `FieldType`: a field
+whose rules start with its name, e.g. `'cv' => 'file|types:pdf'`, is checked
+by `validate()` before anything is stored, may raise the request size limit
+with `maxBytes()`, and `store()` keeps it once the submission has its id; its
+return value is what the submission stores).
 
 ```
 plugins/<id>/            official plugins (signed by Lou), installed from Settings → Plugins
@@ -2011,7 +2022,9 @@ default. A local plugin can only empty tables named after it.
 with Lou's release key, into the rolling `plugins` GitHub release, together
 with `plugins.json` and its signature. The admin downloads that list (it must
 be signed, and a list older than one already seen is refused), offers
-installs and updates, and checks each zip's checksum and signature. A zip can
+installs and updates (the daily update check fetches it too: Updates lists
+plugin updates, Settings → Plugins shows a badge), and checks each zip's
+checksum and signature. The web installer asks which plugins to turn on. A zip can
 also be uploaded: signed by Lou it is an official plugin; unsigned it is
 accepted only with local plugins switched on in `.env.php`, after the admin
 types their password (and two-step code) again, and Settings → Plugins then
@@ -2020,8 +2033,10 @@ warns that local plugins are allowed.
 **Updates of Lou.** Release zips carry a copy of each official plugin in
 `starters/plugins/`. The first time Lou looks at its plugins (no `plugins` key
 in `var/settings.json`) it turns on what the site already uses (Forms: forms
-in `site/config.php` or stored submissions), installing it from that copy, so
-updating from 0.10 changes nothing for a site. Later updates and deploys
+in `site/config.php` or stored submissions; Newsletter: a `subscribe` action or
+stored subscribers), installing it from that copy, so updating changes nothing
+for a site. Each feature that becomes a plugin is looked at once
+(`plugins_seen` in `var/settings.json`). Later updates and deploys
 replace installed official plugins with a newer copy that came with Lou, never
 an older one.
 

@@ -14,6 +14,6 @@ final class SubmitEndpoint implements Endpoint
 {
     public function handle(Context $ctx, Request $req): Response
     {
-        return (new FormProcessor($ctx->app, $ctx->db(), $ctx->integrations()))->handle($req);
+        return FormProcessor::forContext($ctx)->handle($req);
     }
 }

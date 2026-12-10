@@ -522,6 +522,8 @@ test('installer: needs the setup key, builds the site, creates the admin last an
     check(glob("$root/var/builds/before-*") === [], 'the installer is not kept as a build to roll back to');
     check((new Users("$root/var/users.json"))->verify('bence', 'jelszo-12345') === 'admin', 'admin created');
     check(Fs::readJson("$root/var/settings.json")['base_url'] === 'https://www.pelda.hu', 'address saved');
+    check((Fs::readJson("$root/var/settings.json")['plugins']['forms']['enabled'] ?? false) === true && is_file("$root/plugins/forms/plugin.json")
+        && is_file("$root/public/_app/submit.php"), 'the starter site uses forms, so Forms is installed and on');
     check(!isset(Fs::readJson("$root/var/settings.json")['mail']['from']), 'log mode installs without a sender address');
     check(!is_file($i->keyFile()) && $i->installed(), 'key removed, installer locked');
     try {

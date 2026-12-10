@@ -61,7 +61,8 @@ return [
         ['route' => 'backup-restore', 'label' => $t->plain('Restore a backup')],
         ['route' => 'backup-cleanup', 'label' => $t->plain('Clean up backups')],
     ]],
-    ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
+    ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'count' => (int) ($pluginUpdateCount ?? 0),
+        'title' => $t->plain('{n} plugin update|{n} plugin updates', ['n' => (int) ($pluginUpdateCount ?? 0)]), 'children' => [
         ['route' => 'settings', 'label' => $t->plain('General')],
         ['route' => 'email', 'label' => $t->plain('Email')],
         ['route' => 'search-engines', 'label' => $t->plain('Search engines')],
@@ -70,7 +71,8 @@ return [
         ['route' => 'security', 'label' => $t->plain('Security')],
         ['route' => 'mcp', 'label' => $t->plain('MCP')],
         ['route' => 'spam-protection', 'label' => $t->plain('Spam protection')],
-        ['route' => 'plugins', 'label' => $t->plain('Plugins'), 'match' => ['plugin', 'plugin-remove']],
+        ['route' => 'plugins', 'label' => $t->plain('Plugins'), 'match' => ['plugin', 'plugin-remove'], 'count' => (int) ($pluginUpdateCount ?? 0),
+            'title' => $t->plain('{n} plugin update|{n} plugin updates', ['n' => (int) ($pluginUpdateCount ?? 0)])],
     ]],
     '-',
     ['route' => 'profile', 'label' => $t->plain('Profile'), 'icon' => 'user'],

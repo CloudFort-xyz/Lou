@@ -333,3 +333,25 @@ test('plugins: release zips carry a copy of each official plugin, without its te
     check(!is_dir("$dir/" . Release::DIR . '/starters/plugins/forms/tests'), 'no tests');
     check(!is_file("$dir/" . Release::DIR . '/stubs/_lou/submit.php'), 'no submit stub in core');
 });
+
+test('plugins: the installer offers the plugins that came with Lou, and Updates lists plugin updates', function () {
+    check(isset(Plugins::seeds(install())['forms']), 'forms is a seed');
+    [$admin, , $app] = admin_setup();
+    $m = Plugins::of($app)->get('forms');
+    Fs::writeJson($app->varDir . '/plugin-index.json', ['generated' => gmdate('c'), 'plugins' => ['forms' => ['name' => 'Forms', 'versions' => [
+        ['version' => '9.0.0', 'lou' => '>=0.1 <99.0', 'sha256' => str_repeat('a', 64), 'url' => 'https://github.com/Lou-CMS/Lou/releases/download/plugins/x.zip'],
+    ]]]]);
+    $html = ['headers' => ['accept' => 'text/html']];
+    $updates = $admin->handle(admin_req('GET', 'updates', [], $html))->body;
+    contains($updates, 'Plugin updates');
+    contains($updates, "Forms: $m->version → 9.0.0");
+    $plugins = $admin->handle(admin_req('GET', 'plugins', [], $html))->body;
+    contains($plugins, '9.0.0 available');
+    contains($plugins, '1 plugin update');
+});
+
+test('plugins: right after an update from 0.10, a cached old AdminApp still finds its traits', function () {
+    // 0.10's AdminApp used Routes\SubmissionRoutes; PHP's opcode cache can serve it for a moment after the update
+    check(trait_exists(Lou\Admin\Routes\SubmissionRoutes::class) && (new ReflectionClass(Lou\Admin\Routes\SubmissionRoutes::class))->getMethods() === [], 'empty stand-in trait');
+    contains((string) file_get_contents(dirname(__DIR__, 2) . '/src/Setup/Deployer.php'), 'self::clearOpcache();');
+});

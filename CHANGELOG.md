@@ -14,10 +14,18 @@ text of its GitHub release (`php lou release-notes --version=X`).
   `php lou plugin list|install|enable|disable|remove` does the same from the command line. Plugins not made by
   Lou can be added only with `'local_plugins' => true` in `.env.php`, and uploading one asks for your password
   again. See "Plugins" in docs/SPEC.md (8.6).
-- **Forms is the first plugin.** Contact forms, newsletter sign-ups, the Forms and Subscribers pages and
-  `php lou retry|submissions` now come with the Forms plugin (1.0.0). Updating changes nothing for a site that
+- **Forms is the first plugin.** Contact forms, the Forms page and `php lou retry|submissions` now come with
+  the Forms plugin. Updating changes nothing for a site that
   has forms: Lou turns the plugin on by itself, from the copy that comes with the release. Sites without forms
   no longer have a form endpoint at all.
+- **Newsletter is a plugin too.** Newsletter sign-ups (the `subscribe` action for Mailchimp, MailerLite or a
+  webhook) and the Subscribers page come with the Newsletter plugin, which needs Forms. A site with a subscribe
+  action or stored subscribers gets it turned on by itself when it updates.
+- **Forms can be extended by plugins.** Plugins can add form actions and field types (`forms.action`,
+  `forms.field`), which is how Newsletter adds `subscribe` and how file uploads will come.
+- **Plugin updates and the installer.** The daily update check also fetches Lou's plugin list: Dashboard →
+  Updates lists newer plugin versions, and Settings → Plugins shows a badge. The web installer asks which plugins
+  to turn on (a site that already uses one gets it either way).
 
 ### Changed
 
@@ -28,6 +36,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### Fixed
 
+- **No error right after updating.** Updating could leave one request failing ("Trait … not found") while PHP's
+  opcode cache still held old files. Lou now clears that cache as soon as new code is in place.
 - **Entry form: the required `*` sits next to the field name.** With help text or a "the same in every
   language" note, the asterisk and the note had each dropped onto a row of their own.
 - **Entry form uses wide screens.** The entry and page fields form is wider, and on wide screens short fields
