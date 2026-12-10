@@ -383,3 +383,29 @@ test('review: each changed page links straight to itself in the preview', functi
     Workspace::staging($app)->touch();
     check(!str_contains($admin->handle(admin_req('GET', 'review', [], $html))->body, 'Changed pages:'), 'no links while stale');
 });
+
+test('theme library: a theme preview waits for a running build before it puts its site folder together', function () {
+    if (!function_exists('proc_open')) {
+        return;
+    }
+    [, , $app] = admin_setup();
+    $library = new ThemeLibrary($app);
+    $id = $library->keepActive('acme', 'bence');
+    $previews = new Previews($app);
+    $previews->stable('theme', "theme:$id", 'bence');
+    $folder = $library->dir() . "/$id/preview-site";
+    check(is_file("$folder/templates/layout.php"), 'put together for the first build');
+
+    // another request is building from that folder (it holds the build lock) while this one rebuilds the preview
+    Fs::write("$folder/in-use.txt", 'x');
+    $code = '$h = fopen($argv[1], "c"); flock($h, LOCK_EX); echo "locked\n"; usleep(800000);'
+        . ' echo is_file($argv[2]) ? "kept" : "deleted"; flock($h, LOCK_UN);';
+    $proc = proc_open([PHP_BINARY, '-r', $code, $app->varDir . '/build.lock', "$folder/in-use.txt"], [1 => ['pipe', 'w']], $pipes);
+    check(trim((string) fgets($pipes[1])) === 'locked', 'the other build holds the lock');
+    $previews->markStale();
+    check($previews->rebuildStale(30.0) === 0, 'rebuilt once the other build is done');
+    $seen = trim((string) stream_get_contents($pipes[1]));
+    proc_close($proc);
+    check($seen === 'kept', 'the folder stayed in place during the other build, but was ' . $seen);
+    check(!is_file("$folder/in-use.txt") && is_file("$folder/templates/layout.php"), 'and was put together again afterwards');
+});
