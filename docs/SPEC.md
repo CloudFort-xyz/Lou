@@ -601,6 +601,9 @@ Deploy options:
   `release.json` and its Ed25519 signature (public key in
   `src/Setup/release-key.pub`), swap in the code with the Deployer, and ask
   for one rebuild (`var/live.json` records the Lou version of each build).
+  Admins can also rebuild the live site by hand at any time (Dashboard →
+  At a glance, or Updates → Rebuild the live site; CLI `php lou build`): a
+  Rebuild job from what is published, staging not included.
   Unsigned or wrongly signed uploads are refused unless `.env.php` sets
   `'allow_unsigned_updates' => true` (FTP/SSH only, so a stolen admin login
   can't), and even then only after a security warning and typing the

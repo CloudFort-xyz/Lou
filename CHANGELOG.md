@@ -3,6 +3,15 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### New
+
+- **Rebuild the live site by hand.** Admins can rebuild the whole live site at any time, not only after a Lou
+  update: Dashboard → At a glance and Updates → Rebuild the live site both have the button. It builds every page
+  again from what is published (nothing new goes live) with the usual progress bar. Right after an update,
+  Updates shows the "Rebuild now" prompt at the top. `php lou build` does the same from the command line.
+
 ## 0.11.0
 
 ### New

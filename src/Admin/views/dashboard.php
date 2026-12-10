@@ -23,6 +23,13 @@
       <?php endforeach ?>
     </ul>
     <p class="muted"><?= $live ? $t('Live build published {!time}.', ['time' => $time($live['at'])]) : $t('The live site has not been published from the admin yet.') ?></p>
+    <?php if ($role === 'admin'): ?>
+    <form method="post" action="<?= $self ?>?r=rebuild" class="widget-actions">
+      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+      <button class="btn" type="submit"<?= !empty($activeJob) ? ' disabled' : '' ?>><?= $t('Rebuild the live site') ?></button>
+      <a class="muted" href="<?= $self ?>?r=updates#rebuild"><?= $t('What does this do?') ?></a>
+    </form>
+    <?php endif ?>
   </section>
 
   <section class="widget">
