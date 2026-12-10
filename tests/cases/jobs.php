@@ -272,3 +272,34 @@ test('jobs: the progress page asks before leaving while it runs', function () {
     contains($js, "if (jobRunning) { e.preventDefault(); e.returnValue = ''; }");
     contains($js, 'if (d.finished) { jobRunning = false;');
 });
+
+test('jobs: admins can rebuild the live site by hand from Dashboard and Updates, not only after a Lou update', function () {
+    [$app, $db, $bence, $kliens] = workflow_setup();
+    $html = ['headers' => ['accept' => 'text/html']];
+    $form = '?r=rebuild" class=';
+
+    $dash = $bence->handle(admin_req('GET', 'dashboard', [], $html))->body;
+    contains($dash, $form);
+    contains($dash, 'Rebuild the live site');
+    check(!str_contains($kliens->handle(admin_req('GET', 'dashboard', [], $html))->body, '?r=rebuild"'), 'editors get no rebuild button');
+
+    $updates = $bence->handle(admin_req('GET', 'updates', [], $html))->body;
+    contains($updates, 'id="rebuild"');
+    contains($updates, 'php lou build');
+    check(!str_contains($updates, 'Rebuild the site once so it uses the new version.'), 'no update prompt while the build is current');
+
+    $live = $app->varDir . '/live.json';
+    Fs::writeJson($live, ['lou' => '0.0.1'] + Fs::readJson($live));   // as if Lou was just updated
+    $updates = $bence->handle(admin_req('GET', 'updates', [], $html))->body;
+    contains($updates, 'Rebuild the site once so it uses the new version.');
+    check(substr_count($updates, $form) === 2, 'the prompt at the top and the Rebuild section');
+
+    $before = (string) Fs::readJson($live)['build'];
+    $r = $bence->handle(admin_req('POST', 'rebuild'));
+    check($r->status === 200, 'the rebuild starts');
+    while (($job = Job::active($app)) !== null) {
+        $job->run(Job::budget(), $db);
+    }
+    check(!Updater::needsRebuild($app) && (string) Fs::readJson($live)['build'] !== $before, 'a new live build with this Lou version');
+    check($kliens->handle(admin_req('POST', 'rebuild'))->status >= 400, 'an editor cannot start one');
+});

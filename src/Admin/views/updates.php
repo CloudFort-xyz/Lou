@@ -6,6 +6,10 @@
   <?php if ($updated): ?>
     <div class="alert alert-ok"><?= $t('Updated from {from} to {to} on {!time}.', ['from' => $updated['from'], 'to' => $updated['to'], 'time' => $time((string) $updated['at'])]) ?><?= empty($updated['signed']) ? ' ' . $t('The zip was not signed.') : '' ?></div>
   <?php endif ?>
+  <?php if ($needsBuild): ?>
+    <div class="notice notice-warn"><strong><?= $t('Rebuild the site once so it uses the new version.') ?></strong>
+      <form method="post" action="<?= $self ?>?r=rebuild" class="inline"><input type="hidden" name="_csrf" value="<?= $e($csrf) ?>"><button class="btn btn-primary" type="submit"<?= $jobWaiting ? ' disabled aria-describedby="update-job"' : '' ?>><?= $t('Rebuild now') ?></button></form></div>
+  <?php endif ?>
   <?php if ($blocked): ?>
     <p><?= $e($blocked) ?></p>
   <?php else: ?>
@@ -57,13 +61,21 @@
     </details>
   <?php endif ?>
 
-  <?php if ($needsBuild): ?>
-    <h3><?= $t('Rebuild') ?></h3>
-    <form method="post" action="<?= $self ?>?r=rebuild" class="inline">
-      <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-      <button class="btn btn-primary" type="submit"><?= $t('Rebuild the site with {version}', ['version' => $version]) ?></button>
-    </form>
-  <?php endif ?>
+</section>
+
+<section class="widget settings-section" id="rebuild">
+  <h2><?= $t('Rebuild the live site') ?></h2>
+  <p class="muted"><?= $t('Builds every page of the live site again from what is already published. Nothing new is published and no content changes. Use it after a Lou update, after files were changed on the server (for example over FTP), or when a page looks out of date.') ?></p>
+  <form method="post" action="<?= $self ?>?r=rebuild" class="inline">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <button class="btn" type="submit"<?= $jobWaiting ? ' disabled aria-describedby="update-job"' : '' ?>><?= $t('Rebuild the live site') ?></button>
+  </form>
+  <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
+    <p class="muted"><?= $t('Lou renders every page from <code>site/</code> (content, templates, settings) into a new folder and swaps it in only when it is finished, so visitors never see a half-built site. Big sites are built in parts with a progress bar. If the page is left, the rebuild waits and can be continued from any admin page.') ?></p>
+    <p class="muted"><?= $t('Changes waiting for review are not included: they go live when they are published on Review. Preview links are rebuilt after it.') ?></p>
+    <p class="muted"><?= $t('The same from the command line, in the install folder:') ?></p>
+    <?= Lou\Admin\CopyField::text('rebuild-cli', 'php lou build', $t('Copy {what}', ['what' => 'php lou build']), $t('Copy')) ?>
+  </details>
 </section>
 
 <?php if (!empty($pluginUpdates)): ?>
