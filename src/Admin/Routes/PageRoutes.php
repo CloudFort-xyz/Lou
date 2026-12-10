@@ -42,16 +42,12 @@ trait PageRoutes
             }
         }
         $staging = Workspace::staging($this->app);
-        $since = gmdate('Y-m-d', $this->time() - 7 * 86400);
         $live = is_file($this->app->varDir . '/live.json') ? Fs::readJson($this->app->varDir . '/live.json') : null;
         return $this->page($this->tr('Dashboard'), 'dashboard', [
             'site'        => $site,
             'pageCount'   => count($ids),
-            'submissions' => (int) $this->db->run('SELECT COUNT(*) FROM submissions')->fetchColumn(),
-            'recentCount' => (int) $this->db->run('SELECT COUNT(*) FROM submissions WHERE created_at >= ?', [$since])->fetchColumn(),
-            'latest'      => Users::atLeast($this->role(), 'editor')
-                ? $this->db->run('SELECT id, form, lang, status, created_at, data, read_at FROM submissions ORDER BY id DESC LIMIT 5')->fetchAll() : [],
-            'subscribers' => (int) $this->db->run('SELECT COUNT(*) FROM subscribers')->fetchColumn(),
+            // Forms: submissions at a glance and the latest ones (Registry::dashboard())
+            'pluginDashboard' => $this->pluginDashboard(),
             'stagingOpen' => $staging->exists(),
             'stagingSubs' => $staging->exists() ? count($staging->meta()['submissions']) : 0,
             'history'     => array_slice((new History($this->app))->all(), 0, 5),

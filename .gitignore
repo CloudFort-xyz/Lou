@@ -4,3 +4,4 @@
 /site.old-*/
 .DS_Store
 /dist/
+/local-plugins/

@@ -103,6 +103,13 @@ final class Database
             UPDATE submissions SET read_at = created_at;
             CREATE INDEX submissions_unread ON submissions (id) WHERE read_at IS NULL;
             SQL,
+        // each plugin's own schema version (Lou\Plugin\Plugins::migrate()): user_version stays core's
+        4 => <<<SQL
+            CREATE TABLE IF NOT EXISTS plugin_schema (
+                plugin       TEXT PRIMARY KEY,
+                version      INTEGER NOT NULL
+            );
+            SQL,
     ];
 
     public readonly \PDO $pdo;

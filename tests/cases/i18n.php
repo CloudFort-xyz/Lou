@@ -19,6 +19,20 @@ function i18n_keys(): array
             $keys[stripcslashes(substr($lit, 1, -1))] = basename($f);
         }
     }
+    // the official plugins' admin pages (their texts are in Lou's translation files) and their side menu items
+    $plugins = dirname(__DIR__, 2) . '/plugins';
+    foreach ([...glob("$plugins/*/views/*.php"), ...glob("$plugins/*/src/*.php")] as $f) {
+        preg_match_all('/(?:\$t(?:->plain)?|->tr)\(\s*(\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*")/', (string) file_get_contents($f), $m);
+        foreach ($m[1] as $lit) {
+            $keys[stripcslashes(substr($lit, 1, -1))] = basename($f);
+        }
+    }
+    foreach (glob("$plugins/*/Plugin.php") as $f) {
+        preg_match_all('/->menuItem\(\s*\'[^\']*\',\s*\'([^\']*)\'(?:[^;]*?\'(\{[^\']*)\'\))?/s', (string) file_get_contents($f), $m);
+        foreach ([...$m[1], ...array_filter($m[2])] as $text) {
+            $keys[$text] = 'Plugin.php';
+        }
+    }
     foreach (i18n_js_keys() as $text => $js) {
         $keys[$text] = $js;
     }
@@ -59,7 +73,7 @@ function i18n_keys(): array
         'src/App.php', 'src/Admin/AdminApp.php', 'src/Admin/EntryForm.php', 'src/Content/ContentStore.php', 'src/Content/PageMaker.php', 'src/Content/History.php',
         'src/Content/Workspace.php', 'src/Bridge/Tokens.php', 'src/Bridge/SiteUpdates.php', 'src/Bridge/OAuth.php', 'src/Bridge/PathPolicy.php',
         'src/Support/QrCode.php', 'src/Backup/Backup.php', 'src/Setup/Release.php', 'src/Setup/SiteArchive.php', 'src/Setup/ThemeLibrary.php',
-        'src/Setup/Updater.php', 'src/Mail/MailSettings.php', 'src/Mail/PhpMailerMailer.php', 'src/Newsletter/MailchimpProvider.php',
+        'src/Setup/Updater.php', 'src/Mail/MailSettings.php', 'src/Mail/PhpMailerMailer.php', 'plugins/newsletter/src/MailchimpProvider.php', 'plugins/newsletter/src/Subscribe.php',
         'src/Integrations.php', 'src/Build/Maintenance.php', 'src/Build/Redirects.php', 'src/Build/Job.php'] as $f) {
         preg_match_all('/new LouException\(\s*\'((?:[^\'\\\\]|\\\\.)*)\'\s*[,)]/', (string) file_get_contents(dirname(__DIR__, 2) . '/' . $f), $m);
         foreach ($m[1] as $lit) {
@@ -169,7 +183,7 @@ test('i18n: the admin scripts show no English text without t()', function () {
 
 test('i18n: visitor-facing fallback texts have every key and placeholder in every language', function () {
     $sets = [
-        'Forms\\Strings' => Lou\Forms\Strings::DEFAULTS,
+        'Forms\\Strings' => Lou\Plugin\Forms\Strings::DEFAULTS,
         'ErrorPages' => Lou\Build\ErrorPages::DEFAULTS,
         'Maintenance' => Lou\Build\Maintenance::DEFAULTS,
         'SearchIndex' => Lou\Build\SearchIndex::STRINGS,
@@ -193,13 +207,13 @@ test('i18n: form messages fall back to Lou\'s Hungarian, and the site\'s own str
     $root = install();
     $app = new App($root);
     Fs::write($app->siteDir . '/content/strings/hu.json', '{}'); // a site without form texts of its own
-    $hu = new Lou\Forms\Strings($app, 'hu');
+    $hu = new Lou\Plugin\Forms\Strings($app, 'hu');
     check($hu->get('form.back') === 'Vissza', $hu->get('form.back'));
     check($hu->get('form.error.required', ['field' => 'Név']) === 'A(z) Név mező kitöltése kötelező.', $hu->get('form.error.required', ['field' => 'Név']));
-    check((new Lou\Forms\Strings($app, 'fr'))->get('form.back') === 'Back', 'other languages get English');
+    check((new Lou\Plugin\Forms\Strings($app, 'fr'))->get('form.back') === 'Back', 'other languages get English');
     Fs::write($app->siteDir . '/content/strings/hu.json', (string) json_encode(['form.back' => 'Vissza az űrlaphoz']));
-    check((new Lou\Forms\Strings($app, 'hu'))->get('form.back') === 'Vissza az űrlaphoz', 'the site\'s strings win');
-    check((new Lou\Forms\Strings($app, 'hu'))->get('form.error') === 'Kérjük, ellenőrizze a megjelölt mezőket.', 'and the rest still falls back');
+    check((new Lou\Plugin\Forms\Strings($app, 'hu'))->get('form.back') === 'Vissza az űrlaphoz', 'the site\'s strings win');
+    check((new Lou\Plugin\Forms\Strings($app, 'hu'))->get('form.error') === 'Kérjük, ellenőrizze a megjelölt mezőket.', 'and the rest still falls back');
 });
 
 test('i18n: translating escapes values, picks plural forms and falls back to English', function () {

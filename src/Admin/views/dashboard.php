@@ -18,11 +18,9 @@
     <ul class="glance">
       <li><a href="<?= $self ?>?r=pages"><?= $t('<strong>{n}</strong> page|<strong>{n}</strong> pages', ['n' => $pageCount]) ?></a>
         <small class="muted"><?= $t('in {languages}', ['languages' => implode(', ', array_map('strtoupper', $site->languages()))]) ?></small></li>
-      <?php if ($canPublish): ?>
-      <li><a href="<?= $self ?>?r=submissions"><?= $t('<strong>{n}</strong> form submission|<strong>{n}</strong> form submissions', ['n' => $submissions]) ?></a>
-        <small class="muted"><?= $t('{n} in the last 7 days', ['n' => $recentCount]) ?></small></li>
-      <li><a href="<?= $self ?>?r=subscribers"><?= $t('<strong>{n}</strong> newsletter subscriber|<strong>{n}</strong> newsletter subscribers', ['n' => $subscribers]) ?></a></li>
-      <?php endif ?>
+      <?php foreach ($pluginDashboard['glance'] as $line): ?>
+      <li><?= $line /* a plugin's own escaped HTML (Registry::dashboard()) */ ?></li>
+      <?php endforeach ?>
     </ul>
     <p class="muted"><?= $live ? $t('Live build published {!time}.', ['time' => $time($live['at'])]) : $t('The live site has not been published from the admin yet.') ?></p>
   </section>
@@ -43,24 +41,9 @@
     </p>
   </section>
 
-  <?php if ($canPublish): ?>
-  <section class="widget">
-    <h2><?= $t('Latest submissions') ?></h2>
-    <?php if (!$latest): ?>
-      <p class="muted"><?= $t('No form submissions yet.') ?></p>
-    <?php else: ?>
-      <ul class="feed">
-        <?php foreach ($latest as $r): $d = json_decode($r['data'], true) ?: []; ?>
-          <li><a href="<?= $self ?>?r=submission&amp;id=<?= (int) $r['id'] ?>"><?= $e(($d['name'] ?? '') !== '' ? $d['name'] : ($d['email'] ?? '#' . $r['id'])) ?></a>
-            <small class="muted"><?= $e($r['form']) ?> · <?= $time($r['created_at']) ?></small>
-            <?php if ($r['read_at'] === null): ?><span class="badge badge-new"><?= $t('New') ?></span><?php endif ?>
-            <?php if ($r['status'] !== 'ok'): ?><span class="badge badge-warn"><?= $t($r['status']) ?></span><?php endif ?></li>
-        <?php endforeach ?>
-      </ul>
-      <p><a href="<?= $self ?>?r=submissions"><?= $t('All submissions') ?></a></p>
-    <?php endif ?>
-  </section>
-  <?php endif ?>
+  <?php foreach ($pluginDashboard['widgets'] as $widget): ?>
+  <?= $widget /* a plugin's own escaped HTML (Registry::dashboard()) */ ?>
+  <?php endforeach ?>
 
   <section class="widget">
     <h2><?= $t('Recently published') ?></h2>

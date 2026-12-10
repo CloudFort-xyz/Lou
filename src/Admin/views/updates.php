@@ -65,3 +65,15 @@
     </form>
   <?php endif ?>
 </section>
+
+<?php if (!empty($pluginUpdates)): ?>
+<section class="widget settings-section">
+  <h2><?= $t('Plugin updates') ?></h2>
+  <ul>
+    <?php foreach ($pluginUpdates as $p): ?>
+      <li><?= $t('{name}: {from} → {to}', ['name' => $p['name'], 'from' => $p['from'], 'to' => $p['to']]) ?></li>
+    <?php endforeach ?>
+  </ul>
+  <p><a class="btn btn-primary" href="<?= $self ?>?r=plugins"><?= $t('Update on the Plugins page') ?></a></p>
+</section>
+<?php endif ?>

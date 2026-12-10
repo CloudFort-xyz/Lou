@@ -803,3 +803,9 @@ fieldset.form-protection p{margin:0}
 .problem-facts dt{color:var(--muted)}.problem-facts dd{margin:0;overflow-wrap:anywhere}
 .problem-detail{max-height:18rem;margin:.4rem 0}
 .problem-delete{margin:0 0 0 auto;font-size:13px}.problem-delete .link-danger{color:var(--err)}
+
+/* Settings → Plugins: the action buttons are the same width, Enable/Disable always in the first slot */
+.plugin-actions { display: flex; justify-content: flex-start; gap: .5rem; width: 21.5rem; }
+.cell-actions .plugin-actions > * + * { margin-left: 0; }
+.plugin-actions .btn { flex: none; width: 10.5rem; justify-content: center; }
+@media (max-width: 40rem) { .plugin-actions { width: auto; flex-wrap: wrap; } }

@@ -6,7 +6,7 @@
  * @var Lou\Admin\I18n $t
  * @var int $staged
  * @var bool $updateAvailable
- * @var int $unreadSubmissions
+ * @var list<array<string, mixed>> $pluginMenu items from Lou\Plugin\Registry::menuItem()
  * @var int $newProblems
  * @var list<array{id: string, label: string, singular: string, taxonomies: array<string, string>}> $collectionMenu
  */
@@ -43,9 +43,8 @@ return [
         ['route' => 'history', 'label' => $t->plain('Changes'), 'match' => ['history-entry']],
         ['route' => 'builds', 'label' => $t->plain('Undo a publish'), 'role' => 'admin'],
     ]],
-    '-',
-    ['route' => 'submissions', 'label' => $t->plain('Forms'), 'icon' => 'inbox', 'role' => 'editor', 'match' => ['submission'], 'count' => (int) ($unreadSubmissions ?? 0), 'title' => $t->plain('{n} unread', ['n' => (int) ($unreadSubmissions ?? 0)])],
-    ['route' => 'subscribers', 'label' => $t->plain('Subscribers'), 'icon' => 'mail', 'role' => 'editor'],
+    // what enabled plugins add (Forms: submissions with an unread badge, subscribers), between two lines
+    ...(!empty($pluginMenu) ? ['-', ...$pluginMenu] : []),
     '-',
     // assistants are listed under Users: they are the site's other editors
     ['route' => 'users', 'label' => $t->plain('Users'), 'icon' => 'users', 'role' => 'admin', 'children' => [
@@ -62,7 +61,8 @@ return [
         ['route' => 'backup-restore', 'label' => $t->plain('Restore a backup')],
         ['route' => 'backup-cleanup', 'label' => $t->plain('Clean up backups')],
     ]],
-    ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'children' => [
+    ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'count' => (int) ($pluginUpdateCount ?? 0),
+        'title' => $t->plain('{n} plugin update|{n} plugin updates', ['n' => (int) ($pluginUpdateCount ?? 0)]), 'children' => [
         ['route' => 'settings', 'label' => $t->plain('General')],
         ['route' => 'email', 'label' => $t->plain('Email')],
         ['route' => 'search-engines', 'label' => $t->plain('Search engines')],
@@ -71,6 +71,8 @@ return [
         ['route' => 'security', 'label' => $t->plain('Security')],
         ['route' => 'mcp', 'label' => $t->plain('MCP')],
         ['route' => 'spam-protection', 'label' => $t->plain('Spam protection')],
+        ['route' => 'plugins', 'label' => $t->plain('Plugins'), 'match' => ['plugin', 'plugin-remove'], 'count' => (int) ($pluginUpdateCount ?? 0),
+            'title' => $t->plain('{n} plugin update|{n} plugin updates', ['n' => (int) ($pluginUpdateCount ?? 0)])],
     ]],
     '-',
     ['route' => 'profile', 'label' => $t->plain('Profile'), 'icon' => 'user'],

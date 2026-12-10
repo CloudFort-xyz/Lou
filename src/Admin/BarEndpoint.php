@@ -17,7 +17,8 @@ use Lou\Support\Fs;
 use Lou\Support\Html;
 
 /**
- * Entry point used by public/<endpoint_dir>/bar.php (see AdminBar). Visitors never reach it: the web server only
+ * What <endpoint_dir>/bar.php serves (see AdminBar): the Admin bar plugin's endpoint hands requests here, and run() is
+ * what the bar.php of sites built before the bar became a plugin calls, until their next build. Visitors never reach it: the web server only
  * sends page requests here when they carry the admin bar cookie. It answers three things:
  *
  *   - a page of the live site: the same static file, with the bar added when the cookie is valid (otherwise the

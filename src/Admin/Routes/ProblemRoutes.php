@@ -42,6 +42,7 @@ trait ProblemRoutes
             'reporting' => $reporting + ['reported_at' => $this->problemLog()->summary()['reported_at'], 'saved' => isset($this->req->query['saved'])],
             'repo'      => $this->updater()->repo(),
             'mailReady' => ($this->app->config['mail']['transport'] ?? 'smtp') === 'log' || trim((string) ($this->app->config['mail']['from'] ?? '')) !== '',
+            'deprecated' => \Lou\Plugin\Deprecations::find($this->app),
         ]);
     }
 

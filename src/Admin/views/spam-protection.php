@@ -24,6 +24,7 @@ foreach ($forms as $id => $f) {
 <div class="page-head"><h1><?= $t('Spam protection') ?></h1><?php require __DIR__ . '/_fold-all.php' ?></div>
 
 <div class="fold-cards">
+<?php if ($formsOn): // the Forms plugin's part: only while it is enabled ?>
 <?= FoldCard::open('forms', $t('Forms and sign-ups'), $formSummary ? implode(' · ', $formSummary) : $t('The site has no forms.')) ?>
   <p class="muted"><?= $t('Every form on the site is always protected by a hidden trap field that only programs fill in, a minimum time to fill it in, a check that it was sent from this site, and a limit on how often one visitor can send it. When spam still gets through, add a security check to that form here.') ?></p>
   <form method="post" action="<?= $self ?>?r=spam-protection" class="stack stack-wide">
@@ -72,6 +73,7 @@ foreach ($forms as $id => $f) {
     <p><button class="btn btn-primary" type="submit"><?= $t('Save spam protection') ?></button></p>
   </form>
 <?= FoldCard::close() ?>
+<?php endif ?>
 
 <?= FoldCard::open('keys', $t('Captcha services'), implode(' · ', array_map(
     static fn (string $type, array $s): string => $e($s[0]) . ': ' . ($keysReady[$type] ? $t('Ready') : $t('Not set up')),

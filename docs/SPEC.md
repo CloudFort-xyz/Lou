@@ -48,10 +48,13 @@ lou/                      ← repository / install root (NOT web-accessible)
 ├── lou                   ← CLI: php lou build | serve | …
 ├── src/                  ← Lou core (namespace Lou\)
 ├── vendor-bundled/       ← bundled single libraries (PHPMailer), no Composer needed
+├── plugins/              ← installed official plugins, e.g. plugins/forms (see 8.6); in the repository
+│                           their source, in release zips copies under starters/plugins/
 ├── stubs/                ← files copied verbatim into every build
 │   ├── .htaccess         ← security headers, caching, PHP lockdown (+ generated redirects)
-│   └── _lou/             ← the endpoint folder (see 7): submit.php, admin.php, mcp.php, oauth.php,
-│                           forms.js, error.css, the admin's and editor's CSS/JS, its own .htaccess
+│   └── _lou/             ← the endpoint folder (see 7): admin.php, mcp.php, oauth.php, error.css,
+│                           the admin's and editor's CSS/JS, its own .htaccess, and enabled plugins'
+│                           stubs and files (Forms: submit.php, forms.js; see 8.6)
 ├── site/                 ← THE SITE (what clients and LLMs change)
 │   ├── config.php        ← site settings, languages, forms (no secrets)
 │   ├── menu.json         ← menu structure (page ids only)
@@ -875,6 +878,9 @@ opts in with one helper; pages without it load nothing extra.
 
 ## 7. Runtime endpoint for the site (`/_lou/submit`)
 
+Forms come with the **Forms plugin** (section 8.6): while it is disabled the
+endpoint folder has no `submit` stub and templates can't use `$v->forms`.
+
 **The endpoint folder.** `_lou/` in this document stands for the endpoint
 folder, set by `endpoint_dir` in `var/settings.json` (a server setting only;
 `site/config.php` can't change it). The web installer gives new installs the
@@ -963,7 +969,8 @@ definition up. Unknown ids are rejected.
 ```
 
 - **Actions** run in order: `store` (SQLite), `email` (Mailer),
-  `subscribe` (NewsletterProvider) and `webhook` (generic JSON POST). If an
+  `webhook` (generic JSON POST), and actions other plugins add: `subscribe`
+  comes with the Newsletter plugin (Mailchimp, MailerLite or a webhook). If an
   action after `store` fails, the submission is kept and marked for retry,
   and the admin shows the failure.
 - **Routing:** an `email` action can pick its recipients from a field, e.g.
@@ -997,7 +1004,7 @@ definition up. Unknown ids are rejected.
   works once (its signature is kept in `rate_limits`). The format is ALTCHA's
   original SHA-256 one. Strength (largest `n`): light 20 000, normal 100 000,
   strong 500 000 (Spam protection page). Forms get the puzzle with their
-  timestamp token and solve it while the visitor types; `formFields()` adds
+  timestamp token and solve it while the visitor types; `$v->forms->fields()` adds
   the hidden field and `scripts()` loads `captcha.js` before `forms.js`. It
   stops scripts that don't run JavaScript and makes each post cost CPU time;
   it doesn't stop a real browser driven by a spammer, which is what Turnstile
@@ -1072,7 +1079,7 @@ keys that change touched are put back.
   - Media (every uploaded file, see "Media" below)
   - Review (with the number of staged changes)
   - History: Changes, Undo a publish
-  - Forms (the form submissions inbox, route `submissions`), Subscribers
+  - Forms (the form submissions inbox, route `submissions`; Forms plugin), Subscribers (Newsletter plugin)
   - Users: All users, AI assistants
   - Theme: Themes (design zip upload and the theme library, see 6), Custom CSS
   - Backups: All backups, Create backup, Restore a backup
@@ -1840,11 +1847,17 @@ An optional bar at the top of the live site for people signed in to the
 admin, with links to the dashboard, **Edit this page** (the editor on the
 page and language being viewed), **Review** (with the number of staged and
 drafted changes) and the profile, plus the maintenance and MCP states.
-Off by default: **Settings → Admin bar** turns it on for the site
-(`admin_bar` in `var/settings.json`), and each user can hide it under
-**Profile** (`prefs.admin_bar = "off"`). `Admin\AdminBar`,
-`Admin\BarEndpoint`, `views/site-bar.php`, `stubs/_lou/bar.css`. No
-script: the menu is a `<details>`.
+Off by default: **Settings → Admin bar** turns it on for the site, and each
+user can hide it under **Profile** (`prefs.admin_bar = "off"`). The switch is
+the official plugin `admin-bar` (8.6; Settings → Plugins does the same): it
+owns the public files `<endpoint>/bar.php` (a plugin stub) and `bar.css`
+(`plugins/admin-bar/public/`), so with the bar off neither exists. The
+Settings switch installs the copy that came with Lou if needed, and writes or
+removes both files and the `.htaccess` region at once, without a build. The
+logic stays in core, because admin pages and logout set and clear the cookie:
+`Admin\AdminBar`, `Admin\BarEndpoint`, `views/site-bar.php`. Sites that had the
+old `admin_bar` setting on get the plugin enabled once on update
+(`Plugin\Bootstrap`). No script: the menu is a `<details>`.
 
 - **Visitors get nothing.** Live pages stay the same static files, with no
   script, no link to the admin and nothing that names Lou. While the bar is
@@ -1970,6 +1983,89 @@ only, with a badge for problems nobody has marked as seen).
     it on GitHub and sends it, or not. The same text has a Copy button, for
     sending it to whoever looks after the site.
 
+### 8.6 Plugins
+
+Features that not every site needs, and that add attack surface, are
+**plugins**. A disabled plugin adds nothing: no address on the public site, no
+admin page, no command, no code that runs. Official plugins: **Forms**
+(section 7: the submit endpoint, `$v->forms->…`, `forms.js`, the Forms page,
+`php lou retry|submissions`), **Newsletter** (needs Forms: the `subscribe`
+action and the Subscribers page) and **Admin bar** (8.4: `bar.php` and
+`bar.css`). Lou itself keeps the mailer, the spam checks
+(`captcha.js`, proof of work, rate limits) and the database tables.
+
+**Forms extension points.** Other plugins extend Forms with
+`$r->extend('forms.action', ['name' => …, 'class' => …])` (a
+`Lou\Plugin\Forms\Action`: runs after the submission is stored, gets a
+`FormRun` with its id, form, language and data; a failure marks it for
+`php lou retry`) and `$r->extend('forms.field', …)` (a `FieldType`: a field
+whose rules start with its name, e.g. `'cv' => 'file|types:pdf'`, is checked
+by `validate()` before anything is stored, may raise the request size limit
+with `maxBytes()`, and `store()` keeps it once the submission has its id; its
+return value is what the submission stores).
+
+```
+plugins/<id>/            official plugins (signed by Lou), installed from Settings → Plugins
+local-plugins/<id>/      plugins not made by Lou; only read with 'local_plugins' => true in .env.php
+  plugin.json            id, name, version, lou (e.g. ">=0.11 <1.0"), requires, summary,
+                         exposes {public_endpoints, stores_visitor_data, outside_services}, data {tables, var}
+  Plugin.php             <namespace>\Plugin implements Lou\Plugin\Plugin: register(Registry $r)
+  src/                   <namespace>\X → src/X.php (Lou\Plugin\<Id>\ official, LouLocal\<Id>\ local)
+  public/                files the build copies into the endpoint folder (Registry::asset())
+  views/  lang/  tests/  admin views; tests are left out of zips
+var/settings.json        "plugins": {"forms": {"enabled": true, "settings": {…}}}
+```
+
+**What a plugin can add** is a fixed list (`Lou\Plugin\Registry`): public
+endpoints (`<endpoint folder>/<name>`, a stub written by live builds that
+checks `var/settings.json` before loading any plugin code, so a stub left
+behind answers 404 once the plugin is off), assets, a template helper object
+(`$v-><id>`), deprecated aliases for old `$v` methods, database migrations
+(`plugin_schema` table), admin routes (after Lou's own, which they can't
+replace; login, role and CSRF are checked first) with side menu items and
+badges, dashboard lines, a part of the assistants' guide and `describe_site`
+keys, CLI commands, a usage check, and extension points for other plugins.
+Plugin code gets a `Context` (the install, its own settings, the database,
+mailer and outside services) or an `AdminContext`, never the admin or the
+builder.
+
+**Enabling and disabling** (admins only; Settings → Plugins or
+`php lou plugin enable|disable <id>`) save the setting and rebuild the live
+site; a failed rebuild puts the setting back. Disabling is refused while the
+live site uses the plugin (Forms: templates calling its helpers), with the
+files named. Removing needs the plugin disabled first and asks whether to keep
+its data (settings, rows of its tables) or delete it, with a backup first by
+default. A local plugin can only empty tables named after it.
+
+**Delivery.** Each plugin has its own version. The Plugins workflow builds
+`lou-plugin-<id>-<version>.zip` for every version not published yet, signed
+with Lou's release key, into the rolling `plugins` GitHub release, together
+with `plugins.json` and its signature. The admin downloads that list (it must
+be signed, and a list older than one already seen is refused), offers
+installs and updates (the daily update check fetches it too: Updates lists
+plugin updates, Settings → Plugins shows a badge), and checks each zip's
+checksum and signature. The web installer asks which plugins to turn on. A zip can
+also be uploaded: signed by Lou it is an official plugin; unsigned it is
+accepted only with local plugins switched on in `.env.php`, after the admin
+types their password (and two-step code) again, and Settings → Plugins then
+warns that local plugins are allowed.
+
+**Updates of Lou.** Release zips carry a copy of each official plugin in
+`starters/plugins/`. The first time Lou looks at its plugins (no `plugins` key
+in `var/settings.json`) it turns on what the site already uses (Forms: forms
+in `site/config.php` or stored submissions; Newsletter: a `subscribe` action or
+stored subscribers; Admin bar: the old `admin_bar` setting on), installing it from that copy, so updating changes nothing
+for a site. Each feature that becomes a plugin is looked at once
+(`plugins_seen` in `var/settings.json`). Later updates and deploys
+replace installed official plugins with a newer copy that came with Lou, never
+an older one.
+
+**Deprecations.** `$v->formAttrs()`, `$v->formFields()` and `$v->captcha()`
+still work and call `$v->forms->attrs()`, `->fields()` and `->captcha()`.
+Live builds warn about them, and Site health, Review and Settings → Plugins
+list where they are, with a prompt to paste into an assistant. They will be
+removed in a later version.
+
 ## 9. LLM bridge
 
 Goal: **any** assistant can restructure the site, and nothing goes live
@@ -1994,11 +2090,18 @@ without approval.
 
 ### On and off (Settings → MCP)
 
-- **Off by default.** While it is off, `mcp.php`, `oauth.php` and the
-  `/.well-known/oauth-*` addresses answer every request with the live
-  site's own `404.html`, like an address that doesn't exist, so the public
-  site doesn't reveal that it has an assistant bridge. Nothing is deleted:
-  tokens, grants and app credentials work again once it is back on.
+- **Off by default.** While it is off, `mcp.php` and `oauth.php` are not in
+  the endpoint folder at all (`oauth.php` also not while signing in is off):
+  live builds leave them out, and turning it on or off, or changing that
+  option, writes or deletes them at once, without a build
+  (`McpSwitch::stubs()`). When the time limit runs out, the first request that
+  reads the switch (an admin page, or a request to a stub still there)
+  deletes them. Until then, and before the switch was first read on an
+  install, a stub answers every request (also the `/.well-known/oauth-*`
+  addresses) with the live site's own `404.html`, like an address that
+  doesn't exist, so the public site doesn't reveal that it has an assistant
+  bridge. Nothing else is deleted: tokens, grants and app credentials work
+  again once it is back on.
 - An admin turns it on for 1 hour, 4 hours, 1 day, 7 days or until turned
   off (Settings → MCP, the AI assistants page, or "turn on MCP" next to
   Create token / Create app credentials), and off in one click from the

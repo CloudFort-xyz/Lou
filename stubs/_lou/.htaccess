@@ -25,10 +25,10 @@
     </FilesMatch>
 </IfModule>
 <IfModule mod_rewrite.c>
-    # Forms post to <folder>/submit, without .php, so built pages don't show what runs the site.
-    # submit.php keeps answering too, for pages and templates that still name it.
     RewriteEngine On
-    RewriteRule ^submit$ submit.php [L,QSA]
+    # Enabled plugins' endpoints answer without .php (e.g. forms post to <folder>/submit), so built pages don't show
+    # what runs the site. <name>.php keeps answering too. Filled in by the build (Lou\Build\Builder::pluginFiles()).
+    # LOU:PLUGIN_ENDPOINTS
     # The folder itself shows the site's 404 page, not the web server's "Forbidden"
     RewriteRule ^$ - [R=404,L]
     # The admin's secret address. Any name of that shape goes to admin.php, which answers with the site's 404 page

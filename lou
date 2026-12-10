@@ -9,7 +9,6 @@ use Lou\Build\Builder;
 use Lou\Build\Job;
 use Lou\Db\Database;
 use Lou\Env;
-use Lou\Forms\FormProcessor;
 use Lou\Integrations;
 use Lou\Admin\Users;
 use Lou\LouException;
@@ -109,11 +108,6 @@ function lou_prompt_password(): string
     return $p;
 }
 
-function lou_forms(App $app): FormProcessor
-{
-    return new FormProcessor($app, new Database($app->databaseFile()), new Integrations($app, Env::load($app)));
-}
-
 function lou_report_build(array $r): void
 {
     echo "Built {$r['pages']} pages into {$r['output']} (build {$r['id']})\n";
@@ -147,7 +141,7 @@ $cmd = $pos[0] ?? 'help';
 $root = isset($opt['root']) && is_string($opt['root']) ? $opt['root'] : __DIR__;
 
 // warnings and fatal errors of commands that work on an install go to its problem log (Dashboard → Site health)
-if (!in_array($cmd, ['help', 'version', 'check', 'deploy', 'release', 'release-notes', 'release-key'], true) && is_dir("$root/var")) {
+if (!in_array($cmd, ['help', 'version', 'check', 'deploy', 'release', 'release-notes', 'release-key', 'release-plugins'], true) && is_dir("$root/var")) {
     Lou\Problems\ErrorHandler::install($root, 'cli');
 }
 
@@ -313,27 +307,62 @@ try {
             lou_report_build((new Builder(new App($root)))->build());
             break;
 
-        case 'retry':
-            $r = lou_forms($app)->retry();
-            echo "Retried {$r['retried']} partial submissions, {$r['fixed']} now complete\n";
+        case 'plugin':
+            // Settings → Plugins from the command line
+            $sub = $pos[1] ?? 'list';
+            $id = (string) ($pos[2] ?? '');
+            $manager = new Lou\Plugin\Manager($app);
+            $plugins = Lou\Plugin\Plugins::of($app);
+            if ($sub === 'list') {
+                foreach ($plugins->installed() as $m) {
+                    echo str_pad($m->id, 16) . str_pad($m->version, 10) . ($plugins->isEnabled($m->id) ? 'enabled' : 'disabled') . ($m->official ? '' : '  (local)') . "\n";
+                }
+                foreach ($plugins->problems() as $what => $why) {
+                    echo "! $what: $why\n";
+                }
+                if (!$plugins->installed()) {
+                    echo "No plugins installed. Official ones: php lou plugin install forms\n";
+                }
+            } elseif ($sub === 'install' && $id !== '') {
+                $m = is_file($id) ? $manager->installZip($id) : $manager->installFromIndex($id);
+                echo "Installed $m->name $m->version" . ($plugins->isEnabled($m->id) ? '' : " (disabled: php lou plugin enable $m->id)") . "\n";
+            } elseif ($sub === 'enable' && $id !== '') {
+                $m = $manager->enable($id);
+                echo "$m->name is enabled and the live site was rebuilt\n";
+            } elseif ($sub === 'disable' && $id !== '') {
+                $m = $manager->disable($id, isset($opt['with-dependents']));
+                echo "$m->name is disabled and the live site was rebuilt\n";
+            } elseif ($sub === 'remove' && $id !== '') {
+                $manager->remove($id, isset($opt['delete-data']));
+                echo "Removed $id" . (isset($opt['delete-data']) ? ' and its data' : ' (its data was kept)') . "\n";
+            } else {
+                throw new LouException('Usage: php lou plugin list|install ID-OR-ZIP|enable ID|disable ID [--with-dependents]|remove ID [--delete-data]');
+            }
             break;
 
-        case 'submissions':
-            $db = new Database($app->databaseFile());
-            $where = isset($opt['form']) && is_string($opt['form']) ? ' WHERE form = ' . $db->pdo->quote($opt['form']) : '';
-            $rows = $db->run("SELECT id, form, lang, status, created_at, data FROM submissions$where ORDER BY id")->fetchAll();
-            $out = fopen('php://output', 'w');
-            $keys = [];
-            foreach ($rows as $r) {
-                $keys += array_flip(array_keys(json_decode($r['data'], true) ?: []));
+        case 'release-plugins':
+            // the release workflow: a signed zip per plugin in plugins/ and the signed index (Lou\Plugin\Index)
+            $out = is_string($opt['out'] ?? null) ? $opt['out'] : 'dist';
+            $key = getenv('LOU_SIGNING_KEY') ?: null;
+            $old = is_string($opt['old-index'] ?? null) && is_file($opt['old-index']) ? json_decode((string) file_get_contents($opt['old-index']), true) : null;
+            $zips = [];
+            foreach (glob(__DIR__ . '/plugins/*/plugin.json') ?: [] as $json) {
+                $m = Lou\Plugin\Manifest::fromDir(dirname($json), true);
+                // a published version is never built again: its zip and checksum stay as they are
+                if (in_array($m->version, array_column((array) ($old['plugins'][$m->id]['versions'] ?? []), 'version'), true)) {
+                    echo "$m->id $m->version is already published\n";
+                    continue;
+                }
+                $zips[] = $z = Lou\Plugin\Package::build(dirname($json), $out, $key ? (string) $key : null);
+                echo "Built $z\n";
             }
-            $keys = array_keys($keys);
-            fputcsv($out, ['id', 'form', 'lang', 'status', 'created_at', ...$keys], ',', '"', '');
-            foreach ($rows as $r) {
-                $d = json_decode($r['data'], true) ?: [];
-                // neutralise spreadsheet formulas (CSV injection)
-                $cell = fn ($k) => preg_match('/^[=+\-@\t\r]/', (string) ($d[$k] ?? '')) ? "'" . $d[$k] : (string) ($d[$k] ?? '');
-                fputcsv($out, [$r['id'], $r['form'], $r['lang'], $r['status'], $r['created_at'], ...array_map($cell, $keys)], ',', '"', '');
+            if (is_string($opt['index-base'] ?? null) && ($zips || $old === null)) {
+                $index = Lou\Plugin\Index::build($zips, is_array($old) ? $old : null, $opt['index-base'], $key ? (string) $key : null);
+                file_put_contents("$out/plugins.json", $index['json']);
+                if (isset($index['sig'])) {
+                    file_put_contents("$out/plugins.json.sig", $index['sig']);
+                }
+                echo "Built $out/plugins.json\n";
             }
             break;
 
@@ -593,6 +622,17 @@ try {
             break;
 
         default:
+            // commands of enabled plugins (Forms: retry, submissions)
+            if ($cmd !== 'help' && is_dir("$root/var")) {
+                $plugins = Lou\Plugin\Plugins::of($app);
+                $command = $plugins->registry()->commands()[$cmd] ?? null;
+                if ($command !== null) {
+                    exit((int) ($command['run'])($plugins->context($command['plugin']), array_slice($argv, 2)));
+                }
+                if (in_array($cmd, ['retry', 'submissions'], true)) {
+                    throw new LouException("'$cmd' comes with the Forms plugin, which is not enabled (php lou plugin enable forms)");
+                }
+            }
             $ver = App::VERSION;
             echo <<<TXT
             Lou {$ver}
@@ -615,8 +655,12 @@ try {
               restore FILE [--password=PW] [--parts=LIST] [--exclude=LIST] [--no-db]
                                               Restore a backup (current state is backed up first), then rebuild.
                                               Parts the backup doesn't hold, or that are left out, stay as they are
-              retry                           Re-run failed actions (email, newsletter, webhook) of stored submissions
-              submissions [--form=ID]         Export submissions as CSV to stdout
+              release-plugins --out=DIR [--index-base=URL --old-index=FILE]
+                                              Build signed zips of new plugin versions in plugins/ and the
+                                              signed plugin list (release workflow; key in LOU_SIGNING_KEY)
+              plugin list|install|enable|disable|remove ID
+                                              Manage plugins (Settings → Plugins). install takes an official
+                                              plugin's id or a zip; remove --delete-data also deletes its data
               user list|add NAME [--role=admin|editor|contributor] [--email=…] [--lang=hu]
               user invite NAME --email=… [--role=…]|signout NAME|2fa-reset NAME|remove NAME
                                               Manage admin users (add prompts for the password;
@@ -657,6 +701,8 @@ try {
               problems [show|seen|clear]      The problem log (Dashboard → Site health): list it, mark every
                                               problem as seen, or delete it
               version                         Show the version
+
+            Enabled plugins add their own commands (Forms: retry, submissions [--form=ID]).
 
             Global: --root=DIR to run against another install.
 

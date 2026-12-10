@@ -17,7 +17,7 @@ More screenshots are in [docs/screenshots](docs/screenshots): Review, redirects 
 ## What's in it
 
 - **Static builder.** Pages in every configured language, pretty URLs, automatic 301 redirects when a page moves, `sitemap.xml`, error pages (403, 404, 500, 503) in the site's own design, and atomic swaps so visitors never see a half-built site.
-- **Forms.** One submit endpoint for every form, SQLite storage, SMTP via bundled PHPMailer, Mailchimp/MailerLite/webhook newsletter sign-ups, layered spam protection with optional Turnstile or reCAPTCHA, and progressive-enhancement JS.
+- **Forms.** One submit endpoint for every form, SQLite storage, SMTP via bundled PHPMailer, Mailchimp/MailerLite/webhook newsletter sign-ups (the Forms and Newsletter plugins), layered spam protection with optional Turnstile or reCAPTCHA, and progressive-enhancement JS.
 - **Admin and inline editor** (at a secret address in the endpoint folder): click-to-edit text, rich text and images in a live preview, undo/redo, repeatable items and pages, Site details for shared texts, drafts, Review, History with undo, shareable preview and live viewer links.
 - **Users.** Admin, editor and contributor roles, email invites, password reset, optional or required two-step login (TOTP), per-user language and time zone.
 - **LLM bridge.** An MCP server (`mcp.php`, plus a REST/OpenAPI fallback) that lets any assistant edit its own draft, build a private preview and submit it for review. Assistants sign in with OAuth or use a bridge token. Nothing goes live until a person publishes it.
@@ -83,7 +83,7 @@ public/        build output = web root, gitignored
 
 - `site/content/pages/<page-id>/<lang>.json` is one file per page per language. The page id never changes, and the `slug` is per language.
 - Templates are plain PHP using `$v`: `$v->text('hero.title')`, `$v->url('contact')`, `$v->t('form.send')`, `$v->editable('hero.title')`.
-- Forms: define them under `forms` in `site/config.php`, then use `<form<?= $v->formAttrs('contact') ?>><?= $v->formFields('contact') ?> … <?= $v->captcha('contact') ?></form>`.
+- Forms: define them under `forms` in `site/config.php`, then use `<form<?= $v->forms->attrs('contact') ?>><?= $v->forms->fields('contact') ?> … <?= $v->forms->captcha('contact') ?></form>` (forms come with the Forms plugin, Settings → Plugins).
 
 ## Drafts, staging and history
 

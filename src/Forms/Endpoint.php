@@ -4,26 +4,16 @@ declare(strict_types=1);
 
 namespace Lou\Forms;
 
-use Lou\App;
-use Lou\Db\Database;
-use Lou\Env;
-use Lou\Http\Request;
-use Lou\Http\Response;
-use Lou\Integrations;
+use Lou\Plugin\Stub;
 
-/** Entry point used by public/<endpoint_dir>/submit.php. */
+/**
+ * What submit.php in the endpoint folder ran before Forms became a plugin (Lou 0.10 and earlier). An old submit.php
+ * stays until the next live build after an update, so this hands it to the Forms plugin, or answers 404 when it is off.
+ */
 final class Endpoint
 {
     public static function run(string $root): void
     {
-        \Lou\Problems\ErrorHandler::install($root, 'forms');
-        try {
-            $app = new App($root);
-            $processor = new FormProcessor($app, new Database($app->databaseFile()), new Integrations($app, Env::load($app)));
-            $processor->handle(Request::fromGlobals())->send();
-        } catch (\Throwable $e) {
-            (new \Lou\Problems\ProblemLog($root))->exception('forms', $e);
-            Response::json(500, ['ok' => false, 'message' => 'Server error'])->send();
-        }
+        Stub::run($root, 'forms', 'submit');
     }
 }

@@ -5,6 +5,41 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ## Unreleased
 
+### New
+
+- **Plugins.** Features that not every site needs can now be plugins, and a disabled plugin adds nothing to the
+  public site: no address, no page, no code that runs. Settings → Plugins installs official plugins from Lou's
+  signed plugin list (or from a zip), enables, disables, updates and removes them. Disabling is refused while the
+  live site still uses the plugin, and removing asks whether to keep its data, with a backup first.
+  `php lou plugin list|install|enable|disable|remove` does the same from the command line. Plugins not made by
+  Lou can be added only with `'local_plugins' => true` in `.env.php`, and uploading one asks for your password
+  again. See "Plugins" in docs/SPEC.md (8.6).
+- **Forms is the first plugin.** Contact forms, the Forms page and
+  `php lou retry|submissions` now come with the Forms plugin. Updating changes nothing for a site that
+  has forms: Lou turns the plugin on by itself, from the copy that comes with the release. Sites without forms
+  no longer have a form endpoint at all.
+
+- **Newsletter is a plugin too.** Newsletter sign-ups (the `subscribe` action for Mailchimp, MailerLite or a
+  webhook) and the Subscribers page come with the Newsletter plugin, which needs Forms. A site with a subscribe
+  action or stored subscribers gets it turned on by itself when it updates.
+- **The admin bar is a plugin.** Settings → Admin bar still turns it on and off, now by enabling or disabling the
+  Admin bar plugin. While it is off, the site has no `bar.php` or `bar.css` at all. Sites with the bar on keep it.
+- **No assistant endpoints while MCP is off.** `mcp.php` and `oauth.php` are now removed from the live site while
+  Settings → MCP is off (and `oauth.php` while signing in is off), instead of answering with the 404 page. Turning
+  MCP on puts them back at once; when its time is up, they go on the next request.
+- **Forms can be extended by plugins.** Plugins can add form actions and field types (`forms.action`,
+  `forms.field`), which is how Newsletter adds `subscribe` and how file uploads will come.
+- **Plugin updates and the installer.** The daily update check also fetches Lou's plugin list: Dashboard →
+  Updates lists newer plugin versions, and Settings → Plugins shows a badge. The web installer asks which plugins
+  to turn on (a site that already uses one gets it either way).
+
+### Changed
+
+- **New form helpers: `$v->forms->attrs()`, `$v->forms->fields()` and `$v->forms->captcha()`.** The old
+  `$v->formAttrs()`, `$v->formFields()` and `$v->captcha()` still work, but are deprecated and will be removed
+  in a later version. The build warns about them, and Site health, Review and Settings → Plugins show where they
+  are, with a prompt you can paste into your AI assistant to update the templates.
+
 ### Fixed
 
 - **An unfinished publish no longer looks published.** If you leave the progress page, a publish pauses until
@@ -14,6 +49,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **No Lou update while a publish is waiting.** Updates shows "Finish the publish first" with a Continue link, and
   the update (also `php lou update`) waits until the publish is continued or cancelled.
 - **The progress page asks before you leave it**, because leaving pauses the publish.
+- **No error right after updating.** Updating could leave one request failing ("Trait … not found") while PHP's
+  opcode cache still held old files. Lou now clears that cache as soon as new code is in place.
 - **Entry form: the required `*` sits next to the field name.** With help text or a "the same in every
   language" note, the asterisk and the note had each dropped onto a row of their own.
 - **Entry form uses wide screens.** The entry and page fields form is wider, and on wide screens short fields

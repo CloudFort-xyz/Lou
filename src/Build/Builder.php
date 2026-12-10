@@ -6,6 +6,7 @@ namespace Lou\Build;
 
 use Lou\Admin\AdminAccess;
 use Lou\Admin\AdminBar;
+use Lou\Bridge\McpSwitch;
 use Lou\App;
 use Lou\Content\Embeds;
 use Lou\Content\History;
@@ -15,6 +16,8 @@ use Lou\Content\Site;
 use Lou\Http\CurlHttpClient;
 use Lou\Http\HttpClient;
 use Lou\LouException;
+use Lou\Plugin\Plugins;
+use Lou\Plugin\Stub;
 use Lou\Support\FileHashes;
 use Lou\Support\Fs;
 use Lou\Support\Html;
@@ -108,6 +111,10 @@ final class Builder
         }
         if ($live) {
             array_push($warnings, ...self::legacyFormNames($this->app->siteDir));
+            // $v->formFields() and friends moved to $v->forms->… (Forms plugin): they still work, for now
+            if (($deprecated = \Lou\Plugin\Deprecations::warning(\Lou\Plugin\Deprecations::find($this->app))) !== null) {
+                $warnings[] = $deprecated;
+            }
         }
         $redirectsFile = $this->app->siteDir . '/redirects.json';
         $entries = is_file($redirectsFile) ? Fs::readJson($redirectsFile) : [];
@@ -236,10 +243,18 @@ final class Builder
                     (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
                 Fs::copyDir($this->app->stubsDir . '/_lou', $endpoints);
                 SiteIcon::write($this->app, (string) ($state['homeHtml'] ?? ''), $tmp);   // the site's own icon for the admin's tabs
+                // assistants' endpoints only while Settings → MCP lets them in (McpSwitch writes and deletes them when it changes)
+                $mcpStubs = (new McpSwitch($this->app))->stubs();
+                foreach (['mcp', 'oauth'] as $name) {
+                    if (!in_array($name, $mcpStubs, true)) {
+                        @unlink("$endpoints/$name.php");
+                    }
+                }
                 foreach (glob($endpoints . '/*.php') ?: [] as $stub) {
                     // endpoint stubs require Lou core from outside the web root
                     Fs::write($stub, str_replace('__LOU_ROOT__', var_export($this->app->root, true), (string) file_get_contents($stub)));
                 }
+                $this->pluginFiles($endpoints);
                 (new ErrorPages($site))->write($tmp, ErrorPages::css($this->app));
                 $maintenance = new Maintenance($this->app);
                 $maintenance->heal();
@@ -507,6 +522,38 @@ final class Builder
             }
             return null;
         };
+    }
+
+    /**
+     * The enabled plugins' part of the endpoint folder: a stub per endpoint, their assets, and a rewrite line each in the
+     * folder's .htaccess so <name> answers without .php. Disabled plugins get nothing here, so their addresses are 404s.
+     */
+    private function pluginFiles(string $endpoints): void
+    {
+        $plugins = Plugins::of($this->app);
+        $registry = $plugins->registry();
+        $rewrites = [];
+        foreach ($registry->endpoints() as $name => $e) {
+            if (is_file("$endpoints/$name.php")) {
+                throw new LouException("Plugin {$e['plugin']}'s endpoint '$name' would replace one of Lou's own files");
+            }
+            Fs::write("$endpoints/$name.php", Stub::source($this->app->root, $e['plugin'], $name));
+            $rewrites[] = "    RewriteRule ^$name\$ $name.php [L,QSA]";
+        }
+        foreach ($registry->assets() as $file => $a) {
+            $src = $plugins->get($a['plugin'])?->dir . "/public/$file";
+            if (!is_file($src)) {
+                throw new LouException("Plugin {$a['plugin']} has no public/$file");
+            }
+            if (is_file("$endpoints/$file")) {
+                throw new LouException("Plugin {$a['plugin']}'s file $file would replace one of Lou's own files");
+            }
+            Fs::copyFile($src, "$endpoints/$file");
+        }
+        $htaccess = "$endpoints/.htaccess";
+        if (is_file($htaccess)) {
+            Fs::write($htaccess, str_replace('    # LOU:PLUGIN_ENDPOINTS', implode("\n", $rewrites), (string) file_get_contents($htaccess)));
+        }
     }
 
     /**

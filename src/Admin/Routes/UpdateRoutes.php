@@ -38,6 +38,8 @@ trait UpdateRoutes
             'checkError' => null,
             // an unfinished publish or rebuild: updating waits for it (Updater refuses), the page says why
             'jobWaiting' => \Lou\Build\Job::active($this->app),
+            // official plugins with a newer version in the last fetched plugin list (Settings → Plugins updates them)
+            'pluginUpdates' => $this->pluginUpdates(),
         ]);
     }
 
@@ -45,6 +47,7 @@ trait UpdateRoutes
     {
         try {
             $this->updater()->check();
+            $this->fetchPluginList();
         } catch (LouException $e) {
             return $this->rGetUpdates(['checkError' => $this->trError($e)]);
         }
@@ -54,8 +57,38 @@ trait UpdateRoutes
     /** The background check admin.js asks for when the page says one is due (at most once a day). */
     private function rPostUpdateAuto(): Response
     {
-        $this->updater()->autoCheck($this->time());
+        if ($this->updater()->autoCheck($this->time()) !== null) {
+            $this->fetchPluginList();   // the plugin list once a day too, for plugin updates
+        }
         return Response::json(200, ['ok' => true, 'available' => $this->updater()->available()]);
+    }
+
+    /** Fetches Lou's plugin list when plugins are installed; a failure (offline, GitHub down) leaves the last one. */
+    private function fetchPluginList(): void
+    {
+        if (!$this->plugins()->installed()) {
+            return;
+        }
+        try {
+            $this->pluginManager()->index()->fetch();
+        } catch (\Throwable) {
+        }
+    }
+
+    /** @return array<string, array{name: string, from: string, to: string}> plugin updates found by the last plugin list */
+    private function pluginUpdates(): array
+    {
+        $out = [];
+        try {
+            foreach ($this->pluginManager()->offers()['updates'] as $id => $version) {
+                $m = $this->plugins()->get((string) $id);
+                if ($m !== null) {
+                    $out[(string) $id] = ['name' => $m->name, 'from' => $m->version, 'to' => $version];
+                }
+            }
+        } catch (\Throwable) {
+        }
+        return $out;
     }
 
     /** Download the release found by the last check and swap in its code. The rebuild runs on the next request. */

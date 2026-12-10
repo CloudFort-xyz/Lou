@@ -92,6 +92,17 @@ final class Deployer
                 }
                 $copied[] = $item;
             }
+            // the official plugins go along as seed copies, like in a release zip (Lou\Plugin\Plugins::seedDir())
+            foreach (glob("$source/plugins/*/plugin.json") ?: [] as $json) {
+                $id = basename(dirname($json));
+                foreach (\Lou\Plugin\Package::files(dirname($json)) as $rel) {
+                    Fs::ensureDir(dirname("$stage/starters/plugins/$id/$rel"));
+                    copy(dirname($json) . "/$rel", "$stage/starters/plugins/$id/$rel");
+                }
+                if (!in_array('starters', $copied, true)) {
+                    $copied[] = 'starters';
+                }
+            }
             foreach ($copied as $item) {
                 $this->swap("$stage/$item", "$target/$item");
             }
@@ -99,6 +110,16 @@ final class Deployer
             Fs::removeDir($stage);
         }
         @chmod("$target/lou", 0755);
+        self::clearOpcache();
+        // official plugins the install has get the newer version that came with this code (never an older one: a
+        // plugin updated from the plugin list may be ahead of it)
+        foreach (glob("$target/plugins/*/plugin.json") ?: [] as $json) {
+            $id = basename(dirname($json));
+            $seed = "$target/starters/plugins/$id/plugin.json";
+            if (is_file($seed) && version_compare((string) (Fs::readJson($seed)['version'] ?? '0'), (string) (Fs::readJson($json)['version'] ?? '0'), '>')) {
+                \Lou\Plugin\Store::swapIn(new \Lou\App($target), "$target/starters/plugins/$id", $id, true);
+            }
+        }
 
         $seeded = false;
         $design = ['updated' => [], 'deleted' => [], 'skipped' => []];
@@ -219,5 +240,17 @@ final class Deployer
             throw new LouException("Cannot move $new to $dest");
         }
         is_dir($old) ? Fs::removeDir($old) : unlink($old);
+    }
+
+    /**
+     * PHP's opcode cache keeps compiled files by path and only looks at them again every few seconds (or never, on
+     * some hosts). After new code is swapped in, a request could run old cached files together with new ones, or
+     * look for a file that is gone. Clear it right away.
+     */
+    public static function clearOpcache(): void
+    {
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
     }
 }

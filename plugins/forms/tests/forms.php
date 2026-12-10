@@ -6,8 +6,8 @@ use Lou\App;
 use Lou\Build\Builder;
 use Lou\Db\Database;
 use Lou\Env;
-use Lou\Forms\FormProcessor;
-use Lou\Forms\Token;
+use Lou\Plugin\Forms\FormProcessor;
+use Lou\Plugin\Forms\Token;
 use Lou\Http\HttpClient;
 use Lou\Http\Request;
 use Lou\Integrations;
@@ -149,7 +149,7 @@ test('forms: min-time token rejects fast or forged submissions', function () {
 });
 
 test('forms: require_token rejects posts without a token', function () {
-    [$p, $db] = forms_setup(['contact' => ['require_token' => true] + (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact']]);
+    [$p, $db] = forms_setup(['contact' => ['require_token' => true] + (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact']]);
     $p->handle(post(contact_data()));
     check(count_rows($db, 'submissions') === 0, 'stored without token');
 });
@@ -175,7 +175,7 @@ test('forms: rate limit per visitor and form', function () {
 });
 
 test('forms: turnstile is verified server-side', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     [$p, $db, $http] = forms_setup(['contact' => ['captcha' => 'turnstile'] + $contact], ['turnstile_secret' => 'ts-secret']);
     $http->responses = [['status' => 200, 'body' => '{"success":false}']];
     $res = $p->handle(post(contact_data(['cf-turnstile-response' => 'tok'])));
@@ -191,7 +191,7 @@ test('forms: turnstile is verified server-side', function () {
 });
 
 test('forms: to_by routes the email by a field value, falling back to to', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     $contact['fields']['topic'] = 'in:quote,job,other';
     $contact['actions'] = [['email', 'to' => ['info@example.com'], 'subject' => 'x',
         'to_by' => ['field' => 'topic', 'map' => ['job' => 'hr@example.com', 'quote' => ['sales@example.com', 'boss@example.com']]]]];
@@ -204,7 +204,7 @@ test('forms: to_by routes the email by a field value, falling back to to', funct
 });
 
 test('forms: reCAPTCHA v3 enforces the minimum score', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     [$p, , $http] = forms_setup(['contact' => ['captcha' => 'recaptcha'] + $contact], ['recaptcha_secret' => 's']);
     $http->responses = [['status' => 200, 'body' => '{"success":true,"score":0.2,"action":"submit"}']];
     check($p->handle(post(contact_data(['g-recaptcha-response' => 't'])))->status === 422, 'low score rejected');
@@ -212,30 +212,8 @@ test('forms: reCAPTCHA v3 enforces the minimum score', function () {
     check($p->handle(post(contact_data(['g-recaptcha-response' => 't'])))->status === 200, 'good score accepted');
 });
 
-test('forms: Mailchimp subscribe upserts a pending member', function () {
-    $nl = ['fields' => ['email' => 'required|email', 'name' => 'max:100'], 'actions' => [['store'], ['subscribe', 'provider' => 'mailchimp', 'list' => 'L1']]];
-    [$p, $db, $http] = forms_setup(['newsletter' => $nl], ['mailchimp_key' => 'abc123-us21']);
-    $p->handle(post(['form' => 'newsletter', 'lang' => 'hu', 'email' => 'Kati@Example.com', 'name' => 'Kiss Kati']));
-    $r = $http->requests[0];
-    check($r['method'] === 'PUT', 'PUT expected');
-    check($r['url'] === 'https://us21.api.mailchimp.com/3.0/lists/L1/members/' . md5('kati@example.com'), $r['url']);
-    check($r['headers']['Authorization'] === 'Basic ' . base64_encode('lou:abc123-us21'), 'auth');
-    $b = json_decode((string) $r['body'], true);
-    check($b['status_if_new'] === 'pending' && $b['merge_fields'] === ['FNAME' => 'Kiss', 'LNAME' => 'Kati'] && $b['language'] === 'hu', (string) $r['body']);
-    check($db->run('SELECT status FROM subscribers')->fetchColumn() === 'synced', 'subscriber synced');
-});
-
-test('forms: MailerLite subscribe adds to the group', function () {
-    $nl = ['fields' => ['email' => 'required|email'], 'actions' => [['store'], ['subscribe', 'provider' => 'mailerlite', 'group' => '42']]];
-    [$p, , $http] = forms_setup(['newsletter' => $nl], ['mailerlite_key' => 'ml-key']);
-    $p->handle(post(['form' => 'newsletter', 'lang' => 'en', 'email' => 'a@b.com']));
-    $r = $http->requests[0];
-    check($r['url'] === 'https://connect.mailerlite.com/api/subscribers' && $r['headers']['Authorization'] === 'Bearer ml-key', 'request');
-    check(json_decode((string) $r['body'], true) === ['email' => 'a@b.com', 'groups' => ['42']], (string) $r['body']);
-});
-
 test('forms: webhooks are signed when a secret is set', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     $contact['actions'] = [['store'], ['webhook', 'webhook' => 'zap']];
     [$p, , $http] = forms_setup(['contact' => $contact], ['webhooks' => ['zap' => 'https://hooks.example/zap'], 'webhook_secret' => 'whs']);
     $p->handle(post(contact_data()));
@@ -247,7 +225,7 @@ test('forms: webhooks are signed when a secret is set', function () {
 });
 
 test('forms: failed actions keep the submission and retry only what failed', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     $contact['actions'] = [['store'], ['webhook', 'webhook' => 'zap'], ['email', 'to' => ['info@example.com']]];
     [$p, $db, $http, $mailer] = forms_setup(['contact' => $contact], ['webhooks' => ['zap' => 'https://hooks.example/zap']]);
     $mailer->fail = true;
@@ -315,7 +293,7 @@ test('fingerprints: forms post without .php, and endpoint responses drop X-Power
     $root = install();
     (new Builder(new App($root)))->build();
     $endpointRules = (string) file_get_contents("$root/public/_lou/.htaccess");
-    check((bool) preg_match('/RewriteEngine On\s+RewriteRule \^submit\$ submit\.php \[L,QSA\]/', $endpointRules), 'the endpoint folder rewrites submit to submit.php');
+    check(str_contains($endpointRules, "\n    RewriteRule ^submit\$ submit.php [L,QSA]\n"), 'the endpoint folder rewrites submit to submit.php');
     contains($endpointRules, 'Require all granted');
     $rootRules = (string) file_get_contents("$root/public/.htaccess");
     contains($rootRules, 'Header unset X-Powered-By');
@@ -390,4 +368,52 @@ test('forms: captcha widget needs a site key', function () {
     (new Builder(new App($root)))->build();
     $html = file_get_contents("$root/public/kapcsolat/index.html");
     contains($html, 'class="cf-turnstile" data-sitekey="0x4AAA" data-language="hu"');
+});
+
+/** A field type for the extension test: wants "OK", stores it with the submission id. */
+final class TestCodeField implements Lou\Plugin\Forms\FieldType
+{
+    public function maxBytes(array $rules): int
+    {
+        return (int) ($rules[0] ?? 0);
+    }
+
+    public function validate(string $field, array $rules, Request $req): array
+    {
+        $v = (string) ($req->post[$field] ?? '');
+        return [$v, $v === 'OK' ? null : ['form.error.required', []]];
+    }
+
+    public function store(Lou\Plugin\Forms\FormRun $run, string $field, mixed $value): string
+    {
+        return "$value#{$run->id}";
+    }
+}
+
+final class TestCountAction implements Lou\Plugin\Forms\Action
+{
+    public static int $runs = 0;
+
+    public function run(Lou\Plugin\Forms\FormRun $run, array $action): void
+    {
+        self::$runs++;
+        check($run->data['code'] === "OK#{$run->id}" && $action['note'] === 'x', 'the action sees the stored values');
+    }
+}
+
+test('forms: other plugins add field types and actions', function () {
+    $form = ['fields' => ['email' => 'required|email', 'code' => 'code|200000'], 'actions' => [['store'], ['count', 'note' => 'x']]];
+    [, $db, $http, $mailer, $app, $env] = forms_setup(['contact' => $form]);
+    $p = FormProcessor::withExtensions($app, $db, new Integrations($app, $env, $http), [['name' => 'count', 'class' => TestCountAction::class], ['name' => 'bad', 'class' => 'stdClass']],
+        [['name' => 'code', 'class' => TestCodeField::class]]);
+    $r = $p->handle(post(['form' => 'contact', 'lang' => 'en', 'email' => 'a@example.com', 'code' => 'nope']));
+    check($r->status === 422 && isset(json_decode($r->body, true)['errors']['code']), $r->body);
+    $r = $p->handle(post(['form' => 'contact', 'lang' => 'en', 'email' => 'a@example.com', 'code' => 'OK']));
+    check($r->status === 200, $r->body);
+    $row = $db->run('SELECT id, data, status FROM submissions')->fetch();
+    check(json_decode($row['data'], true)['code'] === "OK#{$row['id']}" && $row['status'] === 'ok' && TestCountAction::$runs === 1, json_encode($row));
+    $big = new Request('POST', [], ['form' => 'contact'], ['accept' => 'application/json', 'host' => 'example.com'], '203.0.113.7', 150000);
+    check($p->handle($big)->status !== 413, 'a field type raises the size limit');
+    $small = new Request('POST', [], ['form' => 'other'], ['accept' => 'application/json', 'host' => 'example.com'], '203.0.113.7', 150000);
+    check($p->handle($small)->status === 413, 'other forms keep the limit');
 });
