@@ -348,6 +348,12 @@ test('plugins: the installer offers the plugins that came with Lou, and Updates 
     $plugins = $admin->handle(admin_req('GET', 'plugins', [], $html))->body;
     contains($plugins, '9.0.0 available');
     contains($plugins, '1 plugin update');
+    // plugins not installed yet: name, version and description, nothing else (the description says what it adds)
+    Fs::writeJson($app->varDir . '/plugin-index.json', ['generated' => gmdate('c'), 'plugins' => ['acme-extra' => ['name' => 'Acme extra', 'summary' => 'Adds acme things.',
+        'exposes' => ['stores_visitor_data' => true], 'versions' => [['version' => '1.0.0', 'lou' => '>=0.1 <99.0', 'sha256' => str_repeat('a', 64), 'url' => 'https://github.com/Lou-CMS/Lou/releases/download/plugins/y.zip']]]]]);
+    $plugins = $admin->handle(admin_req('GET', 'plugins', [], $html))->body;
+    contains($plugins, 'Adds acme things.');
+    check(!str_contains($plugins, '<th>Adds</th>'), 'no "Adds" column');
 });
 
 test('plugins: right after an update from 0.10, a cached old AdminApp still finds its traits', function () {
