@@ -48,6 +48,7 @@ $sel = static fn (string $a, string $b): string => $a === $b ? ' selected' : '';
     $adminBar['on'] ? [$t('On'), 'ok'] : [$t('Off'), 'muted'], $adminBar['saved']) ?>
   <?php if ($adminBar['saved']): ?><div class="alert alert-ok"><?= $adminBar['on'] ? $t('The admin bar is on. Reload a page of the live site to see it.') : $t('The admin bar is off.') ?></div><?php endif ?>
   <p class="muted"><?= $t('While you are signed in, pages of the live site show a slim bar at the top with links to edit that page, to Review and to the dashboard. Visitors never see it: their pages stay exactly the same.') ?></p>
+  <p class="muted"><?= $t('The bar is the Admin bar plugin: this switch enables or disables it, as Settings → Plugins does.') ?></p>
   <?php if ($adminBar['on'] && $adminBar['domain'] === null): ?>
     <p class="muted"><?= $t('The admin has its own address, so the bar shows up after you open the site with the site link at the top of the admin.') ?></p>
   <?php endif ?>

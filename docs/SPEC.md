@@ -1834,11 +1834,17 @@ An optional bar at the top of the live site for people signed in to the
 admin, with links to the dashboard, **Edit this page** (the editor on the
 page and language being viewed), **Review** (with the number of staged and
 drafted changes) and the profile, plus the maintenance and MCP states.
-Off by default: **Settings → Admin bar** turns it on for the site
-(`admin_bar` in `var/settings.json`), and each user can hide it under
-**Profile** (`prefs.admin_bar = "off"`). `Admin\AdminBar`,
-`Admin\BarEndpoint`, `views/site-bar.php`, `stubs/_lou/bar.css`. No
-script: the menu is a `<details>`.
+Off by default: **Settings → Admin bar** turns it on for the site, and each
+user can hide it under **Profile** (`prefs.admin_bar = "off"`). The switch is
+the official plugin `admin-bar` (8.6; Settings → Plugins does the same): it
+owns the public files `<endpoint>/bar.php` (a plugin stub) and `bar.css`
+(`plugins/admin-bar/public/`), so with the bar off neither exists. The
+Settings switch installs the copy that came with Lou if needed, and writes or
+removes both files and the `.htaccess` region at once, without a build. The
+logic stays in core, because admin pages and logout set and clear the cookie:
+`Admin\AdminBar`, `Admin\BarEndpoint`, `views/site-bar.php`. Sites that had the
+old `admin_bar` setting on get the plugin enabled once on update
+(`Plugin\Bootstrap`). No script: the menu is a `<details>`.
 
 - **Visitors get nothing.** Live pages stay the same static files, with no
   script, no link to the admin and nothing that names Lou. While the bar is
@@ -1970,8 +1976,9 @@ Features that not every site needs, and that add attack surface, are
 **plugins**. A disabled plugin adds nothing: no address on the public site, no
 admin page, no command, no code that runs. Official plugins: **Forms**
 (section 7: the submit endpoint, `$v->forms->…`, `forms.js`, the Forms page,
-`php lou retry|submissions`) and **Newsletter** (needs Forms: the `subscribe`
-action and the Subscribers page). Lou itself keeps the mailer, the spam checks
+`php lou retry|submissions`), **Newsletter** (needs Forms: the `subscribe`
+action and the Subscribers page) and **Admin bar** (8.4: `bar.php` and
+`bar.css`). Lou itself keeps the mailer, the spam checks
 (`captcha.js`, proof of work, rate limits) and the database tables.
 
 **Forms extension points.** Other plugins extend Forms with
@@ -2034,7 +2041,7 @@ warns that local plugins are allowed.
 `starters/plugins/`. The first time Lou looks at its plugins (no `plugins` key
 in `var/settings.json`) it turns on what the site already uses (Forms: forms
 in `site/config.php` or stored submissions; Newsletter: a `subscribe` action or
-stored subscribers), installing it from that copy, so updating changes nothing
+stored subscribers; Admin bar: the old `admin_bar` setting on), installing it from that copy, so updating changes nothing
 for a site. Each feature that becomes a plugin is looked at once
 (`plugins_seen` in `var/settings.json`). Later updates and deploys
 replace installed official plugins with a newer copy that came with Lou, never
@@ -2070,11 +2077,18 @@ without approval.
 
 ### On and off (Settings → MCP)
 
-- **Off by default.** While it is off, `mcp.php`, `oauth.php` and the
-  `/.well-known/oauth-*` addresses answer every request with the live
-  site's own `404.html`, like an address that doesn't exist, so the public
-  site doesn't reveal that it has an assistant bridge. Nothing is deleted:
-  tokens, grants and app credentials work again once it is back on.
+- **Off by default.** While it is off, `mcp.php` and `oauth.php` are not in
+  the endpoint folder at all (`oauth.php` also not while signing in is off):
+  live builds leave them out, and turning it on or off, or changing that
+  option, writes or deletes them at once, without a build
+  (`McpSwitch::stubs()`). When the time limit runs out, the first request that
+  reads the switch (an admin page, or a request to a stub still there)
+  deletes them. Until then, and before the switch was first read on an
+  install, a stub answers every request (also the `/.well-known/oauth-*`
+  addresses) with the live site's own `404.html`, like an address that
+  doesn't exist, so the public site doesn't reveal that it has an assistant
+  bridge. Nothing else is deleted: tokens, grants and app credentials work
+  again once it is back on.
 - An admin turns it on for 1 hour, 4 hours, 1 day, 7 days or until turned
   off (Settings → MCP, the AI assistants page, or "turn on MCP" next to
   Create token / Create app credentials), and off in one click from the

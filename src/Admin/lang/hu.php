@@ -2059,6 +2059,7 @@ return [
     'A bar at the top of the live site for people signed in to the admin.' => 'Sáv az élő oldal tetején az adminba bejelentkezetteknek.',
     'The admin bar is on. Reload a page of the live site to see it.' => 'Az admin sáv be van kapcsolva. Töltsd újra az élő oldal egy lapját, hogy lásd.',
     'The admin bar is off.' => 'Az admin sáv ki van kapcsolva.',
+    'The bar is the Admin bar plugin: this switch enables or disables it, as Settings → Plugins does.' => 'A sáv az Admin sáv bővítmény: ez a kapcsoló engedélyezi vagy letiltja, ahogy a Beállítások → Bővítmények oldal is.',
     'While you are signed in, pages of the live site show a slim bar at the top with links to edit that page, to Review and to the dashboard. Visitors never see it: their pages stay exactly the same.' => 'Amíg be vagy jelentkezve, az élő oldal lapjainak tetején egy keskeny sáv jelenik meg, linkekkel az adott lap szerkesztéséhez, a Jóváhagyáshoz és a Vezérlőpulthoz. A látogatók sosem látják: az ő lapjaik pontosan ugyanazok maradnak.',
     'The admin has its own address, so the bar shows up after you open the site with the site link at the top of the admin.' => 'Az adminnak saját címe van, ezért a sáv akkor jelenik meg, ha az oldalt az admin tetején lévő oldal-linkkel nyitod meg.',
     'You have hidden it for yourself.' => 'Magadnak elrejtetted.',

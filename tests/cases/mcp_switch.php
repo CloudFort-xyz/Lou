@@ -279,3 +279,30 @@ test('mcp: php lou mcp shows, turns on for a while, and turns off', function () 
     exec("$lou off$root", $out4, $code4);
     check($code4 === 0 && ($out4[0] ?? '') === 'MCP is off' && !(new McpSwitch($app))->on(), implode("\n", $out4));
 });
+
+test('mcp: mcp.php and oauth.php are on the live site only while MCP is on, and go when the time is up', function () {
+    [$app, $db] = mcp_setup();
+    $dir = $app->outputDir() . '/_lou';
+    $has = static fn (string $n): bool => is_file("$dir/$n.php");
+    check($has('mcp') && $has('oauth'), 'not decided yet on a fresh build: both stay and answer 404');
+    (new McpSwitch($app, $db))->disable('bence');
+    check(!$has('mcp') && !$has('oauth'), 'off: deleted at once');
+    (new Builder(new App($app->root)))->build();
+    check(!$has('mcp') && !$has('oauth'), 'and live builds leave them out');
+    check($has('admin') && $has('maintenance'), 'the other stubs stay');
+
+    $t0 = 1_800_000_000;
+    (new McpSwitch($app, $db, $t0))->enable(3600, 'bence');
+    check($has('mcp') && $has('oauth'), 'on: written at once, without a build');
+    contains((string) file_get_contents("$dir/mcp.php"), 'Lou\Bridge\Endpoint::run(' . var_export($app->root, true) . ')', 'pointing at Lou core');
+    (new Builder(new App($app->root)))->build();
+    check($has('mcp') && $has('oauth'), 'builds keep them while on');
+    (new McpSwitch($app, $db, $t0))->configure(['oauth' => false], 'bence');
+    check($has('mcp') && !$has('oauth'), 'signing in off: no oauth.php');
+    (new McpSwitch($app, $db, $t0))->configure(['oauth' => true], 'bence');
+    check($has('oauth'), 'back');
+
+    $token = (new Tokens($app->varDir . '/tokens.json'))->create('Claude');
+    check(mcp_call($app, $db, $token, now: $t0 + 3600)->status === 404, 'the first request after the time is up gets 404');
+    check(!$has('mcp') && !$has('oauth'), 'and deletes both');
+});

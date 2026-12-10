@@ -73,7 +73,7 @@ final class Registry
     }
 
     /** Lou's own stubs and files in the endpoint folder. */
-    public const CORE_STUBS = ['admin', 'bar', 'maintenance', 'mcp', 'oauth', 'p', 'site-icon', 'icon'];
+    public const CORE_STUBS = ['admin', 'maintenance', 'mcp', 'oauth', 'p', 'site-icon', 'icon'];
 
     /** A file from the plugin's public/ folder, copied into the endpoint folder by live builds. */
     public function asset(string $file): void

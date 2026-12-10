@@ -14,6 +14,8 @@ use Lou\Build\Maintenance;
 use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\Http\Response;
+use Lou\Plugin\Plugins;
+use Lou\Plugin\Stub;
 use Lou\Support\Fs;
 
 /** A built install with a real site address and two users. @return array{0: App, 1: Database} */
@@ -74,14 +76,14 @@ function bar_htaccess(App $app): string
     return (string) file_get_contents($app->outputDir() . '/.htaccess');
 }
 
-test('admin bar: off by default, no rule in .htaccess, no cookie from the admin, the stub is in the endpoint folder', function () {
+test('admin bar: off by default, no rule in .htaccess, no cookie from the admin, no bar.php or bar.css on the site', function () {
     [$app, $db] = bar_setup();
     $ht = bar_htaccess($app);
     contains($ht, AdminBar::START);
     contains($ht, '# (the admin bar is off)');
     check(!str_contains($ht, 'bar.php'), 'no rule while off');
-    check(is_file($app->outputDir() . '/_lou/bar.php') && is_file($app->outputDir() . '/_lou/bar.css'), 'stub and css are published');
-    contains((string) file_get_contents($app->outputDir() . '/_lou/bar.php'), var_export($app->root, true), 'stub points at Lou core');
+    check(!is_file($app->outputDir() . '/_lou/bar.php') && !is_file($app->outputDir() . '/_lou/bar.css'), 'the plugin is off: no public files');
+    check(!is_dir($app->root . '/plugins/admin-bar'), 'and not installed');
     $r = bar_admin($app, $db)->handle(bar_get('dashboard'));
     check($r->status === 200 && bar_cookies($r) === [], 'no cookie while the bar is off');
 });
@@ -93,6 +95,10 @@ test('admin bar: switching it on rewrites only its region of the live .htaccess,
     $r = bar_admin($app, $db)->handle(bar_post('admin-bar', ['admin_bar' => 'on']));
     check($r->status === 303 && str_contains($r->headers['Location'], 'bar-saved=1'), 'saved');
     check((new AdminBar($app))->enabled(), 'on');
+    check(Plugins::of($app)->isEnabled('admin-bar') && is_file($app->root . '/plugins/admin-bar/plugin.json'), 'the plugin came with Lou and is enabled');
+    $stub = (string) file_get_contents($app->outputDir() . '/_lou/bar.php');
+    contains($stub, "Lou\\Plugin\\Stub::run(" . var_export($app->root, true) . ", 'admin-bar', 'bar')", 'the plugin stub, pointing at Lou core');
+    check(is_file($app->outputDir() . '/_lou/bar.css'), 'and its stylesheet');
     $ht = bar_htaccess($app);
     contains($ht, 'RewriteCond %{HTTP_COOKIE} (^|;\s*)ebt=' . AdminBar::TOKEN_RE . '(;|$)');
     // only a cookie of the token's exact shape reaches PHP: a stray "ab=1" or "ebt=1" of another tool never does
@@ -112,6 +118,8 @@ test('admin bar: switching it on rewrites only its region of the live .htaccess,
     contains(bar_htaccess($app), '_lou/bar.php [L]', 'a publish keeps the rule');
     bar_admin($app, $db)->handle(bar_post('admin-bar', ['admin_bar' => 'off']));
     check(bar_htaccess($app) === $before, 'off restores the file exactly');
+    check(!is_file($app->outputDir() . '/_lou/bar.php') && !is_file($app->outputDir() . '/_lou/bar.css'), 'off removes the public files at once');
+    check(!(new AdminBar(new App($app->root)))->enabled() && Plugins::of(new App($app->root))->get('admin-bar') !== null, 'the plugin stays installed, disabled');
     check(AdminBar::replaceRegion("no region\n", 'x') === null, 'older builds have no region');
 });
 
@@ -302,4 +310,25 @@ test('admin bar: nginx and Caddy snippets send cookie-carrying page requests to 
     contains($bar->caddy(), 'header_regexp Cookie (^|;\s*)ebt=' . AdminBar::TOKEN_RE . '(;|$)');
     contains($bar->caddy(), 'rewrite @adminbar /_lou/bar.php');
     contains($bar->caddy(), 'not path /_lou/* /assets/*');
+});
+
+test('admin bar: sites that had the old switch on get the plugin enabled once, and the switch goes', function () {
+    [$app] = bar_setup(['admin_bar' => true]);
+    $s = Fs::readJson($app->varDir . '/settings.json');
+    check(($s['plugins']['admin-bar']['enabled'] ?? null) === true && !isset($s['admin_bar']), json_encode($s));
+    check(in_array('admin-bar', $s['plugins_seen'], true), 'looked at once');
+    check(is_file($app->outputDir() . '/_lou/bar.php') && is_file($app->outputDir() . '/_lou/bar.css'), 'the build writes its files');
+    // after that, the old switch alone turns nothing on
+    [$off] = bar_setup(['admin_bar' => true, 'plugins_seen' => ['admin-bar']]);
+    check(!(new AdminBar($off))->enabled(), 'off without the plugin');
+});
+
+test('admin bar: the plugin endpoint serves the bar, and answers 404 once the plugin is disabled', function () {
+    [$app, $db] = bar_setup(['admin_bar' => true]);
+    $r = bar_admin($app, $db)->handle(bar_get('dashboard'));
+    $cookie = explode(';', bar_cookies($r)[0])[0];
+    $page = Stub::handle($app, 'admin-bar', 'bar', bar_page('/', $cookie));
+    check($page->status === 200 && str_contains($page->body, '_lou/bar.css'), 'the bar through the plugin');
+    bar_admin($app, $db)->handle(bar_post('admin-bar', ['admin_bar' => 'off']));
+    check(!Plugins::stubAllows($app->root, 'admin-bar'), 'a stub left behind answers 404');
 });
