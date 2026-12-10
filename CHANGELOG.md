@@ -12,6 +12,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   again from what is published (nothing new goes live) with the usual progress bar. Right after an update,
   Updates shows the "Rebuild now" prompt at the top. `php lou build` does the same from the command line.
 
+## 0.11.1
+
+### Fixed
+
+- **Theme previews no longer fail with "layout.php not found".** When two preview rebuilds overlapped, one could
+  delete the folder the other was putting together. Theme previews now wait for each other, like other builds.
+
 ## 0.11.0
 
 ### New
