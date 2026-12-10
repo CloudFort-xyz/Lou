@@ -3,6 +3,13 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## 0.11.1
+
+### Fixed
+
+- **Theme previews no longer fail with "layout.php not found".** When two preview rebuilds overlapped, one could
+  delete the folder the other was putting together. Theme previews now wait for each other, like other builds.
+
 ## 0.11.0
 
 ### New
