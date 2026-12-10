@@ -2,7 +2,7 @@
     "id": "forms",
     "name": "Forms",
     "version": "1.0.0",
-    "lou": ">=0.10.1 <1.0",
+    "lou": ">=0.11 <1.0",
     "summary": "Contact forms and newsletter sign-ups on the public site: spam checks, stored submissions, email, newsletter services and webhooks.",
     "exposes": {
         "public_endpoints": ["submit"],

@@ -3,7 +3,7 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.11.0
 
 ### New
 
@@ -32,6 +32,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   language" note, the asterisk and the note had each dropped onto a row of their own.
 - **Entry form uses wide screens.** The entry and page fields form is wider, and on wide screens short fields
   (one-line text, dates, numbers, choices) sit two to a row. Text boxes, images, lists and groups stay full width.
+
+### Upgrading
+
+- After updating, rebuild the site once (the admin offers "Rebuild now") so the form endpoint comes
+  from the Forms plugin.
+- Templates using `$v->formAttrs()`, `$v->formFields()` or `$v->captcha()` keep working but get a build
+  warning; switch them to `$v->forms->attrs()`, `->fields()` and `->captcha()` when convenient.
 
 ## 0.10.1
 
