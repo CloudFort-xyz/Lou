@@ -6,8 +6,8 @@ use Lou\App;
 use Lou\Build\Builder;
 use Lou\Db\Database;
 use Lou\Env;
-use Lou\Forms\FormProcessor;
-use Lou\Forms\Token;
+use Lou\Plugin\Forms\FormProcessor;
+use Lou\Plugin\Forms\Token;
 use Lou\Http\HttpClient;
 use Lou\Http\Request;
 use Lou\Integrations;
@@ -149,7 +149,7 @@ test('forms: min-time token rejects fast or forged submissions', function () {
 });
 
 test('forms: require_token rejects posts without a token', function () {
-    [$p, $db] = forms_setup(['contact' => ['require_token' => true] + (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact']]);
+    [$p, $db] = forms_setup(['contact' => ['require_token' => true] + (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact']]);
     $p->handle(post(contact_data()));
     check(count_rows($db, 'submissions') === 0, 'stored without token');
 });
@@ -175,7 +175,7 @@ test('forms: rate limit per visitor and form', function () {
 });
 
 test('forms: turnstile is verified server-side', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     [$p, $db, $http] = forms_setup(['contact' => ['captcha' => 'turnstile'] + $contact], ['turnstile_secret' => 'ts-secret']);
     $http->responses = [['status' => 200, 'body' => '{"success":false}']];
     $res = $p->handle(post(contact_data(['cf-turnstile-response' => 'tok'])));
@@ -191,7 +191,7 @@ test('forms: turnstile is verified server-side', function () {
 });
 
 test('forms: to_by routes the email by a field value, falling back to to', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     $contact['fields']['topic'] = 'in:quote,job,other';
     $contact['actions'] = [['email', 'to' => ['info@example.com'], 'subject' => 'x',
         'to_by' => ['field' => 'topic', 'map' => ['job' => 'hr@example.com', 'quote' => ['sales@example.com', 'boss@example.com']]]]];
@@ -204,7 +204,7 @@ test('forms: to_by routes the email by a field value, falling back to to', funct
 });
 
 test('forms: reCAPTCHA v3 enforces the minimum score', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     [$p, , $http] = forms_setup(['contact' => ['captcha' => 'recaptcha'] + $contact], ['recaptcha_secret' => 's']);
     $http->responses = [['status' => 200, 'body' => '{"success":true,"score":0.2,"action":"submit"}']];
     check($p->handle(post(contact_data(['g-recaptcha-response' => 't'])))->status === 422, 'low score rejected');
@@ -235,7 +235,7 @@ test('forms: MailerLite subscribe adds to the group', function () {
 });
 
 test('forms: webhooks are signed when a secret is set', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     $contact['actions'] = [['store'], ['webhook', 'webhook' => 'zap']];
     [$p, , $http] = forms_setup(['contact' => $contact], ['webhooks' => ['zap' => 'https://hooks.example/zap'], 'webhook_secret' => 'whs']);
     $p->handle(post(contact_data()));
@@ -247,7 +247,7 @@ test('forms: webhooks are signed when a secret is set', function () {
 });
 
 test('forms: failed actions keep the submission and retry only what failed', function () {
-    $contact = (require dirname(__DIR__, 2) . '/site/config.php')['forms']['contact'];
+    $contact = (require dirname(__DIR__, 3) . '/site/config.php')['forms']['contact'];
     $contact['actions'] = [['store'], ['webhook', 'webhook' => 'zap'], ['email', 'to' => ['info@example.com']]];
     [$p, $db, $http, $mailer] = forms_setup(['contact' => $contact], ['webhooks' => ['zap' => 'https://hooks.example/zap']]);
     $mailer->fail = true;
@@ -315,7 +315,7 @@ test('fingerprints: forms post without .php, and endpoint responses drop X-Power
     $root = install();
     (new Builder(new App($root)))->build();
     $endpointRules = (string) file_get_contents("$root/public/_lou/.htaccess");
-    check((bool) preg_match('/RewriteEngine On\s+RewriteRule \^submit\$ submit\.php \[L,QSA\]/', $endpointRules), 'the endpoint folder rewrites submit to submit.php');
+    check(str_contains($endpointRules, "\n    RewriteRule ^submit\$ submit.php [L,QSA]\n"), 'the endpoint folder rewrites submit to submit.php');
     contains($endpointRules, 'Require all granted');
     $rootRules = (string) file_get_contents("$root/public/.htaccess");
     contains($rootRules, 'Header unset X-Powered-By');

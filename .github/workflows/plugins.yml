@@ -1,0 +1,53 @@
+name: Plugins
+# Publishes the official plugins (plugins/<id>/) to the rolling "plugins" release: one signed zip per plugin version
+# (lou-plugin-<id>-<version>.zip) and the signed list Settings → Plugins reads (plugins.json + plugins.json.sig).
+# Runs when a plugin changes on main. Only versions not published yet are built: bump "version" in a plugin's
+# plugin.json to publish it. Release zips of Lou also carry a copy of each plugin (starters/plugins/).
+on:
+  push:
+    branches: [main]
+    paths: ['plugins/**', '.github/workflows/plugins.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugins
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: zip, pdo_sqlite, dom, intl, mbstring, sodium
+          coverage: none
+      - name: Tests
+        run: php tests/run.php
+      - name: Get the published list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p old dist
+          if gh release view plugins > /dev/null 2>&1; then
+            gh release download plugins --pattern plugins.json --dir old || true
+          else
+            gh release create plugins --title "Lou plugins" --notes "Official Lou plugins. Install them from Settings → Plugins in the admin." --latest=false
+          fi
+      - name: Build new plugin versions and the list
+        env:
+          LOU_SIGNING_KEY: ${{ secrets.LOU_SIGNING_KEY }}
+        run: |
+          if [ -z "$LOU_SIGNING_KEY" ]; then echo "::error::LOU_SIGNING_KEY is not set"; exit 1; fi
+          php lou release-plugins --out=dist --index-base="https://github.com/$GITHUB_REPOSITORY/releases/download/plugins" --old-index=old/plugins.json
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # zips first, then the list that points at them
+          if ls dist/*.zip > /dev/null 2>&1; then gh release upload plugins dist/*.zip; fi
+          if [ -f dist/plugins.json ]; then gh release upload plugins dist/plugins.json dist/plugins.json.sig --clobber; fi

@@ -456,7 +456,11 @@ test('slugs and file names are transliterated to ASCII', function () {
     check(Lou\Support\Str::fileName('Árvíz KÉP.JPG') === 'arviz-kep.jpg', Lou\Support\Str::fileName('Árvíz KÉP.JPG'));
 });
 
-foreach (glob(__DIR__ . '/cases/*.php') ?: [] as $case) {
+// the official plugins' classes (their own tests sit in plugins/<id>/tests/)
+foreach (glob(dirname(__DIR__) . '/plugins/*/plugin.json') ?: [] as $json) {
+    Lou\Plugin\Plugins::autoload(Lou\Plugin\Manifest::fromDir(dirname($json), true));
+}
+foreach ([...(glob(__DIR__ . '/cases/*.php') ?: []), ...(glob(dirname(__DIR__) . '/plugins/*/tests/*.php') ?: [])] as $case) {
     require $case;
 }
 

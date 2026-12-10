@@ -19,6 +19,20 @@ function i18n_keys(): array
             $keys[stripcslashes(substr($lit, 1, -1))] = basename($f);
         }
     }
+    // the official plugins' admin pages (their texts are in Lou's translation files) and their side menu items
+    $plugins = dirname(__DIR__, 2) . '/plugins';
+    foreach ([...glob("$plugins/*/views/*.php"), ...glob("$plugins/*/src/*.php")] as $f) {
+        preg_match_all('/(?:\$t(?:->plain)?|->tr)\(\s*(\'(?:[^\'\\\\]|\\\\.)*\'|"(?:[^"\\\\]|\\\\.)*")/', (string) file_get_contents($f), $m);
+        foreach ($m[1] as $lit) {
+            $keys[stripcslashes(substr($lit, 1, -1))] = basename($f);
+        }
+    }
+    foreach (glob("$plugins/*/Plugin.php") as $f) {
+        preg_match_all('/->menuItem\(\s*\'[^\']*\',\s*\'([^\']*)\'(?:[^;]*?\'(\{[^\']*)\'\))?/s', (string) file_get_contents($f), $m);
+        foreach ([...$m[1], ...array_filter($m[2])] as $text) {
+            $keys[$text] = 'Plugin.php';
+        }
+    }
     foreach (i18n_js_keys() as $text => $js) {
         $keys[$text] = $js;
     }
@@ -169,7 +183,7 @@ test('i18n: the admin scripts show no English text without t()', function () {
 
 test('i18n: visitor-facing fallback texts have every key and placeholder in every language', function () {
     $sets = [
-        'Forms\\Strings' => Lou\Forms\Strings::DEFAULTS,
+        'Forms\\Strings' => Lou\Plugin\Forms\Strings::DEFAULTS,
         'ErrorPages' => Lou\Build\ErrorPages::DEFAULTS,
         'Maintenance' => Lou\Build\Maintenance::DEFAULTS,
         'SearchIndex' => Lou\Build\SearchIndex::STRINGS,
@@ -193,13 +207,13 @@ test('i18n: form messages fall back to Lou\'s Hungarian, and the site\'s own str
     $root = install();
     $app = new App($root);
     Fs::write($app->siteDir . '/content/strings/hu.json', '{}'); // a site without form texts of its own
-    $hu = new Lou\Forms\Strings($app, 'hu');
+    $hu = new Lou\Plugin\Forms\Strings($app, 'hu');
     check($hu->get('form.back') === 'Vissza', $hu->get('form.back'));
     check($hu->get('form.error.required', ['field' => 'Név']) === 'A(z) Név mező kitöltése kötelező.', $hu->get('form.error.required', ['field' => 'Név']));
-    check((new Lou\Forms\Strings($app, 'fr'))->get('form.back') === 'Back', 'other languages get English');
+    check((new Lou\Plugin\Forms\Strings($app, 'fr'))->get('form.back') === 'Back', 'other languages get English');
     Fs::write($app->siteDir . '/content/strings/hu.json', (string) json_encode(['form.back' => 'Vissza az űrlaphoz']));
-    check((new Lou\Forms\Strings($app, 'hu'))->get('form.back') === 'Vissza az űrlaphoz', 'the site\'s strings win');
-    check((new Lou\Forms\Strings($app, 'hu'))->get('form.error') === 'Kérjük, ellenőrizze a megjelölt mezőket.', 'and the rest still falls back');
+    check((new Lou\Plugin\Forms\Strings($app, 'hu'))->get('form.back') === 'Vissza az űrlaphoz', 'the site\'s strings win');
+    check((new Lou\Plugin\Forms\Strings($app, 'hu'))->get('form.error') === 'Kérjük, ellenőrizze a megjelölt mezőket.', 'and the rest still falls back');
 });
 
 test('i18n: translating escapes values, picks plural forms and falls back to English', function () {

@@ -5,6 +5,27 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ## Unreleased
 
+### New
+
+- **Plugins.** Features that not every site needs can now be plugins, and a disabled plugin adds nothing to the
+  public site: no address, no page, no code that runs. Settings → Plugins installs official plugins from Lou's
+  signed plugin list (or from a zip), enables, disables, updates and removes them. Disabling is refused while the
+  live site still uses the plugin, and removing asks whether to keep its data, with a backup first.
+  `php lou plugin list|install|enable|disable|remove` does the same from the command line. Plugins not made by
+  Lou can be added only with `'local_plugins' => true` in `.env.php`, and uploading one asks for your password
+  again. See "Plugins" in docs/SPEC.md (8.6).
+- **Forms is the first plugin.** Contact forms, newsletter sign-ups, the Forms and Subscribers pages and
+  `php lou retry|submissions` now come with the Forms plugin (1.0.0). Updating changes nothing for a site that
+  has forms: Lou turns the plugin on by itself, from the copy that comes with the release. Sites without forms
+  no longer have a form endpoint at all.
+
+### Changed
+
+- **New form helpers: `$v->forms->attrs()`, `$v->forms->fields()` and `$v->forms->captcha()`.** The old
+  `$v->formAttrs()`, `$v->formFields()` and `$v->captcha()` still work, but are deprecated and will be removed
+  in a later version. The build warns about them, and Site health, Review and Settings → Plugins show where they
+  are, with a prompt you can paste into your AI assistant to update the templates.
+
 ### Fixed
 
 - **Entry form: the required `*` sits next to the field name.** With help text or a "the same in every

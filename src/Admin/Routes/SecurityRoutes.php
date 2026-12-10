@@ -209,6 +209,7 @@ trait SecurityRoutes
                 'fields' => array_keys((array) ($this->app->config['forms'][$id]['fields'] ?? [])),
             ];
         }
+        $extra += ['formsOn' => $this->plugins()->isActive('forms')];
         $env = Env::load($this->app);
         $keys = [];
         foreach (Protection::EXTERNAL as $type) {

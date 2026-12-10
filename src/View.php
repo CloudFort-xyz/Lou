@@ -6,8 +6,6 @@ namespace Lou;
 
 use Lou\Build\Feeds;
 use Lou\Build\SearchIndex;
-use Lou\Captcha\ProofOfWork;
-use Lou\Captcha\Protection;
 use Lou\Content\Embeds;
 use Lou\Content\Entry;
 use Lou\Content\Fields;
@@ -16,6 +14,7 @@ use Lou\Content\Seo;
 use Lou\Content\Site;
 use Lou\Content\Term;
 use Lou\Content\Visibility;
+use Lou\Plugin\Plugins;
 use Lou\Support\Arr;
 use Lou\Support\Html;
 
@@ -31,8 +30,6 @@ final class View
     public const MODE_EDIT = 'edit';       // admin editor preview: adds data-lou-field markers
 
     private ?string $layout = null;
-    private bool $needsFormsJs = false;
-    private bool $needsCaptchaJs = false;
     private bool $needsSearchJs = false;
     private bool $needsEmbedJs = false;
     private int $searchBoxes = 0;
@@ -371,80 +368,73 @@ final class View
         return $out;
     }
 
-    // ------------------------------------------------------------ forms
+    // ------------------------------------------------------------ plugins
+
+    /** @var array<string, object> */
+    private array $pluginHelpers = [];
+    /** @var array<string, true> script URLs plugins asked for, in order */
+    private array $pluginScripts = [];
 
     /**
-     * Hidden fields every form needs (form id, language, token slot, honeypot). Use inside <form{formAttrs}>.
-     * The honeypot is hidden with the hidden attribute, so it needs no CSS.
+     * An enabled plugin's template helpers: $v->forms->fields('contact'). A plugin that is off (or not installed) stops
+     * the build with a message that says so.
      */
-    public function formFields(string $formId): string
+    public function __get(string $name): object
     {
-        if (!isset($this->site->app->config['forms'][$formId])) {
-            throw new LouException("Template uses unknown form '$formId' (define it under 'forms' in site/config.php)");
+        if (isset($this->pluginHelpers[$name])) {
+            return $this->pluginHelpers[$name];
         }
-        $this->needsFormsJs = true;
-        $pow = '';
-        if ($this->protection()->formCaptcha($formId) === 'builtin') {
-            // the built-in spam check needs no widget: forms.js fills this in while the visitor types
-            $this->needsCaptchaJs = true;
-            $pow = '<input type="hidden" name="' . ProofOfWork::FIELD . '" value="">';
+        $plugins = Plugins::of($this->site->app);
+        $class = $plugins->registry()->helperClass($name);
+        $ctx = $plugins->context($name);
+        if ($class === null || $ctx === null) {
+            throw new LouException(self::pluginOff($plugins, $name, "\$v->$name"));
         }
-        return '<input type="hidden" name="form" value="' . Html::escape($formId) . '">'
-            . '<input type="hidden" name="lang" value="' . Html::escape($this->page->lang) . '">'
-            . '<input type="hidden" name="_token" value="">' . $pow
-            . '<div hidden><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>';
-    }
-
-    private function protection(): Protection
-    {
-        return new Protection($this->site->app);
+        return $this->pluginHelpers[$name] = new $class($this, $ctx);
     }
 
     /**
-     * Captcha widget for the form, if an outside one (Turnstile, reCAPTCHA) is set for it. Prints nothing otherwise: the
-     * built-in check has no widget (formFields() adds its field). Templates call it in every form, so the admin can
-     * switch a form's check on Settings → Spam protection without a template change.
+     * Deprecated helper names that moved into a plugin ($v->formFields() → $v->forms->fields()). They still work; the
+     * build, Site health and Review point them out (Lou\Plugin\Deprecations).
+     * @param list<mixed> $args
      */
-    public function captcha(string $formId): string
+    public function __call(string $name, array $args): mixed
     {
-        $type = $this->protection()->formCaptcha($formId);
-        if ($type === null || $type === 'builtin') {
-            return '';
+        $plugins = Plugins::of($this->site->app);
+        $old = $plugins->registry()->deprecatedHelpers()[$name] ?? null;
+        if ($old === null) {
+            $known = ['formAttrs' => 'forms', 'formFields' => 'forms', 'captcha' => 'forms'];
+            if (isset($known[$name])) {
+                throw new LouException(self::pluginOff($plugins, $known[$name], "\$v->$name()"));
+            }
+            throw new LouException("Unknown template helper \$v->$name()");
         }
-        $key = $this->protection()->siteKey($type);
-        if ($key === '') {
-            throw new LouException("Form '$formId' uses captcha '$type' but its site key is not set (Settings → Spam protection, or captcha.$type.site_key in site/config.php)");
-        }
-        $this->needsFormsJs = true;
-        return match ($type) {
-            'turnstile' => '<div class="cf-turnstile" data-sitekey="' . Html::escape($key) . '" data-language="' . Html::escape($this->page->lang) . '"></div>'
-                . '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>',
-            'recaptcha' => '<input type="hidden" name="g-recaptcha-response" value="">'
-                . '<script src="https://www.google.com/recaptcha/api.js?render=' . rawurlencode($key) . '" async defer></script>',
-            default     => throw new LouException("Unknown captcha '$type'"),
-        };
+        return $this->__get($old['plugin'])->{$old['method']}(...$args);
     }
 
-    /** Attributes for the <form> tag: method, action and data hooks for forms.js. */
-    public function formAttrs(string $formId): string
+    private static function pluginOff(Plugins $plugins, string $id, string $what): string
     {
-        $attrs = ' method="post" action="' . Html::escape($this->site->app->endpoint('submit')) . '" data-form';
-        if ($this->protection()->formCaptcha($formId) === 'recaptcha') {
-            $attrs .= ' data-recaptcha="' . Html::escape($this->protection()->siteKey('recaptcha')) . '"';
-        }
-        return $attrs;
+        $m = $plugins->get($id);
+        return $m === null
+            ? "Templates use $what, but the plugin '$id' is not installed (Settings → Plugins)"
+            : "Templates use $what, but the $m->name plugin is " . ($plugins->isEnabled($id) ? 'not working: ' . ($plugins->problems()[$id] ?? 'see Settings → Plugins') : 'disabled (Settings → Plugins)');
+    }
+
+    /** For plugins' helpers: load this script (endpoint-folder URL) at the end of the page, once, in the order asked. */
+    public function needScript(string $url): void
+    {
+        $this->pluginScripts[$url] = true;
     }
 
     /**
-     * Script tags needed by the page: forms.js only on pages with forms, search.js only on pages with a search box or
-     * results. Call at the end of the layout.
+     * Script tags needed by the page: plugins' scripts (forms.js) only on pages that use them, search.js only on pages
+     * with a search box or results. Call at the end of the layout.
      */
     public function scripts(): string
     {
         $out = '';
-        if ($this->needsFormsJs) {
-            $out .= $this->needsCaptchaJs ? '<script src="' . Html::escape($this->site->app->endpoint('captcha.js')) . '" defer></script>' : '';
-            $out .= '<script src="' . Html::escape($this->site->app->endpoint('forms.js')) . '" defer></script>';
+        foreach (array_keys($this->pluginScripts) as $url) {
+            $out .= '<script src="' . Html::escape($url) . '" defer></script>';
         }
         if ($this->needsSearchJs) {
             $out .= '<script src="' . Html::escape($this->site->app->endpoint('search.js')) . '" defer></script>';

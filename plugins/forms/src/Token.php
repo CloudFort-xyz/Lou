@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Lou\Forms;
+namespace Lou\Plugin\Forms;
 
 /**
  * Signed timestamp tokens for the minimum-fill-time check.
