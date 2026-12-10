@@ -14,10 +14,12 @@ use Lou\Content\Fields;
  */
 return static function (array $def, string $field, mixed $value, string $name, string $path) use (&$render, $e, $t, $thumb, $pages, $linked, $uiLang): string {
     $label = $e(Fields::label($def, $field, $uiLang)) . (!empty($def['required']) ? ' <span class="req" title="' . $t('required') . '">*</span>' : '');
+    $shared = ($def['translate'] ?? true) === false ? ' <small class="muted shared-note">' . $t('the same in every language') . '</small>' : '';
+    // one grid item for the name, the * and the note: in a grid label (.stack label) each would get its own row
+    $head = '<span class="field-label">' . $label . $shared . '</span>';
     $help = $def['help'] ?? null;
     $help = is_array($help) ? (string) ($help[$uiLang] ?? $help['en'] ?? reset($help)) : (string) ($help ?? '');
     $helpHtml = $help !== '' ? '<small class="muted">' . $e($help) . '</small>' : '';
-    $shared = ($def['translate'] ?? true) === false ? ' <small class="muted shared-note">' . $t('the same in every language') . '</small>' : '';
     $file = 'file__' . str_replace('.', '__', $path);
     $req = !empty($def['required']) ? ' required' : '';
     $str = is_scalar($value) ? (string) $value : '';
@@ -27,25 +29,25 @@ return static function (array $def, string $field, mixed $value, string $name, s
         . $t('Choose from Media') . '</button> <span class="muted" id="' . $id . '-name"></span></p>';
     switch ($def['type']) {
         case 'text':
-            return '<label>' . $label . $shared . $helpHtml . '<input name="' . $e($name) . '" value="' . $e($str) . '"' . (isset($def['max']) ? ' maxlength="' . (int) $def['max'] . '"' : '') . $req . '></label>';
+            return '<label>' . $head . $helpHtml . '<input name="' . $e($name) . '" value="' . $e($str) . '"' . (isset($def['max']) ? ' maxlength="' . (int) $def['max'] . '"' : '') . $req . '></label>';
         case 'url':
-            return '<label>' . $label . $shared . $helpHtml . '<input name="' . $e($name) . '" value="' . $e($str) . '" inputmode="url" placeholder="https://"' . $req . '></label>';
+            return '<label>' . $head . $helpHtml . '<input name="' . $e($name) . '" value="' . $e($str) . '" inputmode="url" placeholder="https://"' . $req . '></label>';
         case 'email':
-            return '<label>' . $label . $shared . $helpHtml . '<input type="email" name="' . $e($name) . '" value="' . $e($str) . '"' . $req . '></label>';
+            return '<label>' . $head . $helpHtml . '<input type="email" name="' . $e($name) . '" value="' . $e($str) . '"' . $req . '></label>';
         case 'textarea':
-            return '<label>' . $label . $shared . $helpHtml . '<textarea name="' . $e($name) . '" rows="4"' . (isset($def['max']) ? ' maxlength="' . (int) $def['max'] . '"' : '') . $req . '>' . $e($str) . '</textarea></label>';
+            return '<label>' . $head . $helpHtml . '<textarea name="' . $e($name) . '" rows="4"' . (isset($def['max']) ? ' maxlength="' . (int) $def['max'] . '"' : '') . $req . '>' . $e($str) . '</textarea></label>';
         case 'rich':
-            return '<label>' . $label . $shared . $helpHtml . '<textarea name="' . $e($name) . '" rows="10" class="rich-source" data-rich="1"' . $req . '>' . $e($str) . '</textarea></label>';
+            return '<label>' . $head . $helpHtml . '<textarea name="' . $e($name) . '" rows="10" class="rich-source" data-rich="1"' . $req . '>' . $e($str) . '</textarea></label>';
         case 'number':
             $attrs = '';
             foreach (['min', 'max', 'step'] as $k) {
                 $attrs .= isset($def[$k]) ? ' ' . $k . '="' . $e((string) $def[$k]) . '"' : '';
             }
-            return '<label>' . $label . $shared . $helpHtml . '<input type="number" name="' . $e($name) . '" value="' . $e($str) . '"' . ($attrs ?: ' step="any"') . $req . '></label>';
+            return '<label>' . $head . $helpHtml . '<input type="number" name="' . $e($name) . '" value="' . $e($str) . '"' . ($attrs ?: ' step="any"') . $req . '></label>';
         case 'date':
-            return '<label>' . $label . $shared . $helpHtml . '<input type="date" name="' . $e($name) . '" value="' . $e($str) . '"' . $req . '></label>';
+            return '<label>' . $head . $helpHtml . '<input type="date" name="' . $e($name) . '" value="' . $e($str) . '"' . $req . '></label>';
         case 'datetime':
-            return '<label>' . $label . $shared . $helpHtml . '<input type="datetime-local" name="' . $e($name) . '" value="' . $e(substr($str, 0, 16)) . '"' . $req . '></label>';
+            return '<label>' . $head . $helpHtml . '<input type="datetime-local" name="' . $e($name) . '" value="' . $e(substr($str, 0, 16)) . '"' . $req . '></label>';
         case 'boolean':
             return '<label class="check"><input type="hidden" name="' . $e($name) . '" value="0"><input type="checkbox" name="' . $e($name) . '" value="1"' . ($value === true ? ' checked' : '') . '> ' . $label . $shared . $helpHtml . '</label>';
         case 'select':
@@ -59,7 +61,7 @@ return static function (array $def, string $field, mixed $value, string $name, s
                 }
                 return $out . ($options === [] ? '<p class="muted">' . $t('Nothing to choose from yet.') . '</p>' : '') . '</fieldset>';
             }
-            $out = '<label>' . $label . $shared . $helpHtml . '<select name="' . $e($name) . '"' . $req . '><option value="">—</option>';
+            $out = '<label>' . $head . $helpHtml . '<select name="' . $e($name) . '"' . $req . '><option value="">—</option>';
             foreach ($options as $k => $l) {
                 $out .= '<option value="' . $e((string) $k) . '"' . ((string) $k === $str ? ' selected' : '') . '>' . $e($l) . '</option>';
             }
@@ -99,7 +101,7 @@ return static function (array $def, string $field, mixed $value, string $name, s
             }
             return $out . '</fieldset>';
         case 'html':
-            return '<label>' . $label . $shared . $helpHtml . '<textarea name="' . $e($name) . '" rows="12" class="snippet-input" spellcheck="false" autocapitalize="off"' . $req . '>' . $e($str) . '</textarea>'
+            return '<label>' . $head . $helpHtml . '<textarea name="' . $e($name) . '" rows="12" class="snippet-input" spellcheck="false" autocapitalize="off"' . $req . '>' . $e($str) . '</textarea>'
                 . '<small class="muted">' . $t('HTML. Scripts, styles, frames and forms are removed when saved.') . '</small></label>';
         case 'oembed':
             $v = is_array($value) ? $value : ['url' => $str];

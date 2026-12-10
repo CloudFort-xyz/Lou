@@ -48,7 +48,7 @@ $title = (string) ($data['title'] ?? '');
   <?php if (count($languages) > 1 && $id === ''): ?>
     <p class="muted"><?= $t('You are writing the {lang} version. Other languages can be added after saving.', ['lang' => $langName($lang)]) ?></p>
   <?php endif ?>
-  <label><?= $t('Title') ?> <span class="req" title="<?= $t('required') ?>">*</span><input name="title" value="<?= $e($title) ?>" required maxlength="200"></label>
+  <label class="title-field"><span class="field-label"><?= $t('Title') ?> <span class="req" title="<?= $t('required') ?>">*</span></span><input name="title" value="<?= $e($title) ?>" required maxlength="200"></label>
 
   <?php foreach ($collection->fields->defs as $name => $def): ?>
     <?= $render($def, $name, $merged[$name] ?? null, "f[$name]", $name) ?>

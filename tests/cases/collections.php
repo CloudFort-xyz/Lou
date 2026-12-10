@@ -406,6 +406,22 @@ test('collections admin: the entry form shows every field and saves a new entry,
     check(!is_dir(draft_site($app) . '/content/entries/news/no-date'), 'no entry without its required date');
 });
 
+test('collections admin: a field name, its * and its note are one grid item, and the form widens on big screens', function () {
+    [$admin, $app] = entry_admin();
+    editJson($app->root . '/site/collections/news.json', function (array $c) {
+        $c['fields']['date']['help'] = 'The day it happened.';
+        return $c;
+    });
+    $body = html_get($admin, 'entry', ['collection' => 'news', 'id' => 'new-office', 'lang' => 'en'])->body;
+    // each part of a grid label (.stack label) gets its own row, so the * must not be a direct child of the label
+    contains($body, '<label class="title-field"><span class="field-label">Title <span class="req"');
+    check(preg_match('#<label><span class="field-label">Date <span class="req"[^>]*>\*</span> <small class="muted shared-note">[^<]+</small></span><small class="muted">The day it happened\.</small><input type="date"#', $body) === 1, 'date field markup');
+    check(preg_match('#<label>[^<]*<span class="req"#', $body) === 0, 'no bare * in a label');
+    $css = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.css');
+    contains($css, '.stack.entry-form{max-width:76rem}');
+    contains($css, '.entry-form>label:not(.check):not(.title-field):not(:has(textarea)){grid-column:auto}');
+});
+
 test('collections admin: image uploads, duplicate and delete work on the draft', function () {
     [$admin, $app] = entry_admin();
     $src = sys_get_temp_dir() . '/lou-up-' . bin2hex(random_bytes(3)) . '.png';
