@@ -23,13 +23,18 @@
       <?php endif ?>
     </details>
 
+    <?php if ($jobWaiting): /** @var Lou\Build\Job $jobWaiting */ ?>
+      <div class="notice notice-warn" id="update-job"><strong><?= $jobWaiting->kind() === Lou\Build\Job::REBUILD ? $t('Finish the rebuild first.') : $t('Finish the publish first.') ?></strong>
+        <?= $t('It isn\'t done yet, so the live site doesn\'t show it. Lou can be updated once it is finished or cancelled.') ?>
+        <a class="btn" href="<?= $self ?>?r=job&amp;job=<?= $e($jobWaiting->id) ?>"><?= $jobWaiting->paused() ? $t('Continue') : $t('Show progress') ?></a></div>
+    <?php endif ?>
     <?php if ($checkError): ?><div class="alert alert-error"><?= $e($checkError) ?></div><?php endif ?>
     <?php if ($check): ?>
       <?php if (!empty($check['newer']) && (string) $check['version'] !== $version && ($check['channel'] ?? 'stable') === $channel): ?>
         <div class="alert"><strong><?= $t('Lou {version} is available.', ['version' => $check['version']]) ?></strong> <a href="<?= $e($check['page']) ?>" target="_blank" rel="noopener"><?= $t('What’s new') ?></a></div>
         <form method="post" action="<?= $self ?>?r=update" class="inline" data-confirm="<?= $t('Update Lou to {version}? A backup first is a good idea.', ['version' => $check['version']]) ?>">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-          <button class="btn btn-primary" type="submit"><?= $t('Update to {version}', ['version' => $check['version']]) ?></button>
+          <button class="btn btn-primary" type="submit"<?= $jobWaiting ? ' disabled aria-describedby="update-job"' : '' ?>><?= $t('Update to {version}', ['version' => $check['version']]) ?></button>
         </form>
       <?php else: ?>
         <p><?= $t('You have the latest version (checked {!time}).', ['time' => $time((string) $check['checked'])]) ?></p>
@@ -47,7 +52,7 @@
       <label><?= $t('Release zip') ?> <input type="file" name="release" accept=".zip" required></label>
       <label class="check"><input type="checkbox" name="allow_older" value="1"> <?= $t('Allow an older version (going back after a bad update)') ?></label>
       <?php if ($unsignedAllowed): ?><p class="muted"><?= $t('Unsigned zips (test builds) are allowed on this install by <code>.env.php</code>. You’ll see a security warning and confirm before one is installed.') ?></p><?php endif ?>
-      <p><button class="btn" type="submit"><?= $t('Upload and update') ?></button></p>
+      <p><button class="btn" type="submit"<?= $jobWaiting ? ' disabled aria-describedby="update-job"' : '' ?>><?= $t('Upload and update') ?></button></p>
     </form>
     </details>
   <?php endif ?>

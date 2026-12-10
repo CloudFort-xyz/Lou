@@ -70,7 +70,8 @@
       <ul class="feed">
         <?php foreach ($history as $h): $first = $h['submissions'][0] ?? null; ?>
           <li><a href="<?= $self ?>?r=history-entry&amp;id=<?= $e($h['id']) ?>"><?= $first && $first['summary'] !== '' ? $e(mb_strimwidth($first['summary'], 0, 80, '…')) : $t('{n} changed file|{n} changed files', ['n' => count($h['files'])]) ?></a>
-            <small class="muted"><?= $t('{!time} by {name}', ['time' => $time($h['at']), 'name' => $h['by']]) ?><?= $first && $who($first['by']) !== $h['by'] ? $t(', from {name}', ['name' => $who($first['by'])]) : '' ?></small></li>
+            <small class="muted"><?= $t('{!time} by {name}', ['time' => $time($h['at']), 'name' => $h['by']]) ?><?= $first && $who($first['by']) !== $h['by'] ? $t(', from {name}', ['name' => $who($first['by'])]) : '' ?></small>
+            <?php if (!Lou\Content\History::isLive($h)): ?><span class="badge badge-warn"><?= $t('Not live yet') ?></span><?php endif ?></li>
         <?php endforeach ?>
       </ul>
       <p><a href="<?= $self ?>?r=history"><?= $t('Full history') ?></a></p>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Lou\Bridge;
 
 use Lou\App;
+use Lou\Build\Job;
 use Lou\Content\ChangeList;
 use Lou\Content\History;
 use Lou\Content\Workspace;
@@ -95,9 +96,10 @@ final class SiteUpdates
         if ($path === null) {
             $out['other_events'] = $this->events($limit, $since);
             $out['waiting_for_review'] = $this->waiting();
+            $out['unfinished_publish'] = self::unfinished($this->app);
         }
         $out['note'] = $updates
-            ? 'Call get_site_update with an id for the changed fields, and with diff: true for line diffs.'
+            ? 'Call get_site_update with an id for the changed fields, and with diff: true for line diffs. status "pending" means it was published in the admin but is not on the live site yet (see unfinished_publish).'
             : ($history->enabled() ? 'No published updates match.' : 'Publish history is turned off in config.php (\'history\' => false).');
         return $out;
     }
@@ -159,6 +161,12 @@ final class SiteUpdates
             'published_by' => self::actor($e['by'] ?? null),
             'submissions'  => $subs,
         ];
+        // live: on the live site. pending: published in the admin, but the publish didn't finish (paused, cancelled or
+        // failed after its first step), so the live site doesn't show it yet; the next publish or rebuild takes it live
+        $out['status'] = History::isLive($e) ? 'live' : 'pending';
+        if (isset($e['live_at'])) {
+            $out['live_at'] = $e['live_at'];
+        }
         if (isset($e['build'])) {
             $out['build'] = $e['build'];
         }
@@ -191,6 +199,31 @@ final class SiteUpdates
                 'detail' => mb_substr((string) $r['detail'], 0, 300)];
         }
         return $out;
+    }
+
+    /**
+     * The publish or rebuild that is not finished (Lou\Build\Job), for describe_site and list_site_updates, so an
+     * assistant can tell the user what to do instead of guessing why the live site didn't change. null when none.
+     */
+    public static function unfinished(App $app): ?array
+    {
+        $job = Job::active($app);
+        if ($job === null) {
+            return null;
+        }
+        $publish = $job->kind() === Job::PUBLISH;
+        return [
+            'what'       => $publish ? 'publish' : 'rebuild',
+            'started_by' => self::actor($job->by()),
+            'started_at' => gmdate('c', $job->started()),
+            'percent'    => $job->percent(),
+            'state'      => $job->paused() ? 'paused' : 'running',
+            'note'       => $job->paused()
+                ? 'The ' . ($publish ? 'publish' : 'rebuild') . ' was started in the admin but nobody is running it (the page was left), so the live site has not changed yet. '
+                    . 'Ask the user to open the admin and press Continue on the notice at the top (or Cancel). Do not submit the changes again. '
+                    . 'New publishes, rebuilds and Lou updates wait until it is continued or cancelled.'
+                : 'It is running in someone\'s browser right now; the live site changes when it reaches 100%. Wait for it.',
+        ];
     }
 
     private function waiting(): ?array

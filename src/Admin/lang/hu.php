@@ -2155,7 +2155,14 @@ return [
     'The not-found page can\'t be in the menu' => 'A „nem található” oldal nem kerülhet a menübe',
 
     // ------------------------------------------------------------------ publishing and rebuilding in parts (Lou\Build\Job)
-    'Your site stays as it is until the last step. You can leave this page: the work waits for you, and the admin offers to continue it.' => 'Az oldalad az utolsó lépésig változatlan marad. Elhagyhatod ezt az oldalt: a munka megvár, és az admin felajánlja a folytatását.',
+    'Keep this page open until it is done. Your site stays as it is until the last step. If you leave, the work pauses, and the admin offers to continue it.' => 'Hagyd nyitva ezt az oldalt, amíg el nem készül. Az oldalad az utolsó lépésig változatlan marad. Ha elhagyod, a munka megáll, és az admin felajánlja a folytatását.',
+    'Finish the publish first.' => 'Előbb fejezd be a közzétételt.',
+    'Finish the rebuild first.' => 'Előbb fejezd be az újraépítést.',
+    'It isn\'t done yet, so the live site doesn\'t show it. Lou can be updated once it is finished or cancelled.' => 'Még nem készült el, ezért az élő oldalon nem látszik. A Lou akkor frissíthető, ha befejeződött vagy leállítottad.',
+    'Not live yet' => 'Még nem élő',
+    'Not live yet.' => 'Még nem élő.',
+    'The publish was not finished, so the live site doesn\'t show these changes yet. They go live with the next publish or rebuild.' => 'A közzététel nem fejeződött be, ezért az élő oldalon még nem látszanak ezek a változások. A következő közzététellel vagy újraépítéssel élesednek.',
+    'Live since {!time}.' => 'Élesítve: {!time}.',
     'This page reloads itself until it is done.' => 'Ez az oldal magától újratöltődik, amíg el nem készül.',
     'Stop and throw away this unfinished build? The live site stays as it is.' => 'Leállítod és eldobod ezt a félkész verziót? Az élő oldal változatlan marad.',
     'Job <code>{id}</code>, started by {user} {!time}.' => 'Feladat: <code>{id}</code>, elindította: {user}, {!time}.',

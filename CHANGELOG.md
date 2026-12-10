@@ -3,6 +3,18 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## Unreleased
+
+### Fixed
+
+- **An unfinished publish no longer looks published.** If you leave the progress page, a publish pauses until
+  someone presses Continue. History and the dashboard now mark it "Not live yet" until a build really puts it on
+  the live site, and assistants see `status: "pending"` in `list_site_updates` plus an `unfinished_publish` note
+  in `describe_site`, so they can tell you to press Continue.
+- **No Lou update while a publish is waiting.** Updates shows "Finish the publish first" with a Continue link, and
+  the update (also `php lou update`) waits until the publish is continued or cancelled.
+- **The progress page asks before you leave it**, because leaving pauses the publish.
+
 ## 0.10.1
 
 ### Changed

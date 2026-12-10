@@ -36,6 +36,8 @@ trait UpdateRoutes
             'unsignedAllowed' => $u->signaturesChecked() && $u->unsignedAllowed(),
             'channel'    => $u->channel(),
             'checkError' => null,
+            // an unfinished publish or rebuild: updating waits for it (Updater refuses), the page says why
+            'jobWaiting' => \Lou\Build\Job::active($this->app),
         ]);
     }
 

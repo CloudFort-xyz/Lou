@@ -9,7 +9,7 @@ $pages = $job->pages();
 <section class="card wide job" data-job="<?= $e($job->id) ?>" data-job-done="<?= $e($resultUrl) ?>">
   <p class="job-bar"><progress max="100" value="<?= $job->percent() ?>"><?= $job->percent() ?>%</progress> <span class="job-percent"><?= $job->percent() ?>%</span></p>
   <p class="job-step" aria-live="polite"><?= $e($label) ?></p>
-  <p class="muted"><?= $t('Your site stays as it is until the last step. You can leave this page: the work waits for you, and the admin offers to continue it.') ?></p>
+  <p class="muted"><?= $t('Keep this page open until it is done. Your site stays as it is until the last step. If you leave, the work pauses, and the admin offers to continue it.') ?></p>
   <noscript><p class="muted"><?= $t('This page reloads itself until it is done.') ?></p></noscript>
   <form method="post" action="<?= $self ?>?r=job-cancel" class="inline" data-confirm="<?= $t('Stop and throw away this unfinished build? The live site stays as it is.') ?>">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">

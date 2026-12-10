@@ -36,9 +36,11 @@ final class History
 
     /**
      * Record a publish before it is applied. $changes: the staging workspace's changes; $newDir: where the new versions are.
+     * $pending: the changes are not on the live site yet (a sliced publish, Lou\Build\Job, records them in its first
+     * step); settle() marks the entry live when the next live build swaps in.
      * @param array{added: list<string>, modified: list<string>, deleted: list<string>} $changes
      */
-    public function record(array $changes, string $newDir, string $by, array $submissions): ?string
+    public function record(array $changes, string $newDir, string $by, array $submissions, bool $pending = false): ?string
     {
         if (!$this->enabled()) {
             return null;
@@ -69,7 +71,8 @@ final class History
         }
         $subs = array_map(fn ($s) => ['by' => $s['by'], 'summary' => $s['summary'], 'at' => $s['at'],
             'files' => array_values(array_filter((array) ($s['files'] ?? []), 'is_string'))], $submissions);
-        Fs::writeJson("$dir/entry.json", ['id' => $id, 'at' => gmdate('c'), 'by' => $by, 'submissions' => $subs, 'files' => $files]);
+        Fs::writeJson("$dir/entry.json", ['id' => $id, 'at' => gmdate('c'), 'by' => $by, 'submissions' => $subs, 'files' => $files]
+            + ($pending ? ['pending' => true] : []));
         $this->prune();
         return $id;
     }
@@ -81,7 +84,32 @@ final class History
         Fs::writeJson($this->dir() . "/$id/entry.json", $extra + $e);
     }
 
-    /** @return list<array{id: string, at: string, by: string, submissions: list<array>, files: array<string, string>, build?: string}> newest first */
+    /**
+     * A live build swapped in: every entry still waiting for one (a publish that was paused, cancelled or failed after
+     * its changes went into site/) is on the live site now. Records the build and when it went live.
+     * @return list<string> the entries settled
+     */
+    public function settle(string $build): array
+    {
+        $done = [];
+        foreach (glob($this->dir() . '/*/entry.json') ?: [] as $f) {
+            $e = Fs::readJson($f);
+            if (!empty($e['pending'])) {
+                unset($e['pending']);
+                Fs::writeJson($f, $e + ['build' => $build, 'live_at' => gmdate('c')]);
+                $done[] = (string) $e['id'];
+            }
+        }
+        return $done;
+    }
+
+    /** Whether an entry's changes have reached the live site (entries from before pending existed always have). */
+    public static function isLive(array $entry): bool
+    {
+        return empty($entry['pending']);
+    }
+
+    /** @return list<array{id: string, at: string, by: string, submissions: list<array>, files: array<string, string>, build?: string, live_at?: string, pending?: true}> newest first */
     public function all(?string $path = null): array
     {
         $out = [];
