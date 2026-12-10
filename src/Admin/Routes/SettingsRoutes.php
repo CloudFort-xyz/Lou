@@ -54,7 +54,7 @@ trait SettingsRoutes
     private function rPostAdminBar(): Response
     {
         $on = $this->req->input('admin_bar') === 'on';
-        $this->adminBar()->setEnabled($on);
+        $this->adminBar()->setEnabled($on);   // a LouException (no copy of the plugin) is shown like any other
         $this->db->audit('admin', 'settings', 'admin_bar ' . ($on ? 'on' : 'off'), $this->user());
         return Response::redirect($this->self() . '?r=settings&bar-saved=1#admin-bar');
     }

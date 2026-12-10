@@ -22,6 +22,11 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **Newsletter is a plugin too.** Newsletter sign-ups (the `subscribe` action for Mailchimp, MailerLite or a
   webhook) and the Subscribers page come with the Newsletter plugin, which needs Forms. A site with a subscribe
   action or stored subscribers gets it turned on by itself when it updates.
+- **The admin bar is a plugin.** Settings → Admin bar still turns it on and off, now by enabling or disabling the
+  Admin bar plugin. While it is off, the site has no `bar.php` or `bar.css` at all. Sites with the bar on keep it.
+- **No assistant endpoints while MCP is off.** `mcp.php` and `oauth.php` are now removed from the live site while
+  Settings → MCP is off (and `oauth.php` while signing in is off), instead of answering with the 404 page. Turning
+  MCP on puts them back at once; when its time is up, they go on the next request.
 - **Forms can be extended by plugins.** Plugins can add form actions and field types (`forms.action`,
   `forms.field`), which is how Newsletter adds `subscribe` and how file uploads will come.
 - **Plugin updates and the installer.** The daily update check also fetches Lou's plugin list: Dashboard →
