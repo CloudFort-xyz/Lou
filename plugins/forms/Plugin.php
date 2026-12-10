@@ -10,7 +10,8 @@ use Lou\Plugin\Registry;
 
 /**
  * Forms: everything visitors send to the site. The public endpoint (<endpoint folder>/submit), the template helpers
- * ($v->forms->attrs/fields/captcha), forms.js, the Forms and Subscribers admin pages and `php lou retry|submissions`.
+ * ($v->forms->attrs/fields/captcha), forms.js, the Forms admin page and `php lou retry|submissions`. Other plugins add
+ * actions and field types (extension points forms.action and forms.field).
  * Forms are defined under 'forms' in site/config.php; Lou keeps the mailer, the spam checks and the database.
  */
 final class Plugin implements \Lou\Plugin\Plugin
@@ -18,20 +19,23 @@ final class Plugin implements \Lou\Plugin\Plugin
     public function register(Registry $r): void
     {
         $r->endpoint('submit', SubmitEndpoint::class);
+        // other plugins add actions (Newsletter: subscribe) and field types (Form uploads: file):
+        // $r->extend('forms.action', ['name' => …, 'class' => <Action>]), $r->extend('forms.field', ['name' => …, 'class' => <FieldType>])
+        $r->extensionPoint('forms.action');
+        $r->extensionPoint('forms.field');
         $r->asset('forms.js');
         $r->viewHelpers(FormHelpers::class);
         // Lou 0.10 and earlier had these on $v itself; they keep working until the deprecation period ends
         $r->deprecatedViewHelpers(['formAttrs' => 'attrs', 'formFields' => 'fields', 'captcha' => 'captcha']);
-        // the submissions and subscribers tables came with Lou before Forms was a plugin, so Lou's schema keeps them
-        $r->dataTables(['submissions', 'subscribers']);
+        // the submissions table came with Lou before Forms was a plugin, so Lou's schema keeps it
+        $r->dataTables(['submissions']);
 
-        foreach ([['GET', 'submissions'], ['GET', 'submission'], ['GET', 'export'], ['GET', 'subscribers'], ['POST', 'submission-read'], ['POST', 'submissions-read-all']] as [$m, $route]) {
+        foreach ([['GET', 'submissions'], ['GET', 'submission'], ['GET', 'export'], ['POST', 'submission-read'], ['POST', 'submissions-read-all']] as [$m, $route]) {
             $r->adminRoute($m, $route, AdminPages::class, 'editor');
         }
         $r->adminRoute('POST', 'delete-submission', AdminPages::class, 'admin');
         $r->menuItem('submissions', 'Forms', 'inbox', 'editor', ['submission'],
             static fn (AdminContext $a): int => (int) $a->db->run('SELECT COUNT(*) FROM submissions WHERE read_at IS NULL')->fetchColumn(), '{n} unread');
-        $r->menuItem('subscribers', 'Subscribers', 'mail', 'editor');
         $r->dashboard(static function (AdminContext $a): array {
             if (!\Lou\Admin\Users::atLeast($a->role(), 'editor')) {
                 return [];
@@ -40,10 +44,9 @@ final class Plugin implements \Lou\Plugin\Plugin
             $vars = [
                 'submissions' => (int) $a->db->run('SELECT COUNT(*) FROM submissions')->fetchColumn(),
                 'recentCount' => (int) $a->db->run('SELECT COUNT(*) FROM submissions WHERE created_at >= ?', [$since])->fetchColumn(),
-                'subscribers' => (int) $a->db->run('SELECT COUNT(*) FROM subscribers')->fetchColumn(),
                 'latest'      => $a->db->run('SELECT id, form, lang, status, created_at, data, read_at FROM submissions ORDER BY id DESC LIMIT 5')->fetchAll(),
             ];
-            return ['glance' => [$a->render('_glance-submissions', $vars), $a->render('_glance-subscribers', $vars)], 'widgets' => [$a->render('_latest', $vars)]];
+            return ['glance' => [$a->render('_glance-submissions', $vars)], 'widgets' => [$a->render('_latest', $vars)]];
         });
 
         $r->guide(__DIR__ . '/guide.md');
@@ -51,7 +54,7 @@ final class Plugin implements \Lou\Plugin\Plugin
         $r->usage(static fn (Context $c): array => Usage::templates($c->app->siteDir . '/templates'));
 
         $r->cli('retry', 'Re-run failed actions (email, newsletter, webhook) of stored submissions', static function (Context $c, array $args): int {
-            $res = (new FormProcessor($c->app, $c->db(), $c->integrations()))->retry();
+            $res = FormProcessor::forContext($c)->retry();
             echo "Retried {$res['retried']} partial submissions, {$res['fixed']} now complete\n";
             return 0;
         });

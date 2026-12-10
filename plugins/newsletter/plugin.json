@@ -1,0 +1,15 @@
+{
+    "id": "newsletter",
+    "name": "Newsletter",
+    "version": "1.0.0",
+    "lou": ">=0.10.1 <1.0",
+    "requires": ["forms"],
+    "summary": "Newsletter sign-ups sent to Mailchimp, MailerLite or a webhook, with a list of subscribers in the admin.",
+    "exposes": {
+        "stores_visitor_data": true,
+        "outside_services": ["Mailchimp or MailerLite (if set up)", "Webhooks (if set up)"]
+    },
+    "data": {
+        "tables": ["subscribers"]
+    }
+}

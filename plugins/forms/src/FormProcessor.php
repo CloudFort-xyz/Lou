@@ -29,12 +29,42 @@ final class FormProcessor
     private const MAX_BODY = 65536;
     private const TOKEN_MAX_AGE = 7200;
 
+    /**
+     * @param array<string, Action>    $actions    actions other plugins add (forms.action), by name
+     * @param array<string, FieldType> $fieldTypes field types other plugins add (forms.field), by name
+     */
     public function __construct(
         private readonly App $app,
         private readonly Database $db,
         private readonly Integrations $integrations,
         private readonly ?int $now = null,
+        private readonly array $actions = [],
+        private readonly array $fieldTypes = [],
     ) {
+    }
+
+    /** The processor the endpoint and `php lou retry` use: with the enabled plugins' actions and field types. */
+    public static function forContext(\Lou\Plugin\Context $ctx, ?int $now = null): self
+    {
+        return self::withExtensions($ctx->app, $ctx->db(), $ctx->integrations(), $ctx->extensions('forms.action'), $ctx->extensions('forms.field'), $now);
+    }
+
+    /**
+     * A processor with what the enabled plugins add to forms (Registry::extend('forms.action' / 'forms.field')).
+     * @param list<mixed> $actions @param list<mixed> $fields
+     */
+    public static function withExtensions(App $app, Database $db, Integrations $integrations, array $actions, array $fields, ?int $now = null): self
+    {
+        $pick = static function (array $list, string $interface): array {
+            $out = [];
+            foreach ($list as $e) {
+                if (is_array($e) && is_string($e['name'] ?? null) && is_string($e['class'] ?? null) && is_subclass_of($e['class'], $interface)) {
+                    $out[$e['name']] = new $e['class']();
+                }
+            }
+            return $out;
+        };
+        return new self($app, $db, $integrations, $now, $pick($actions, Action::class), $pick($fields, FieldType::class));
     }
 
     public function handle(Request $req): Response
@@ -45,12 +75,11 @@ final class FormProcessor
         if ($req->method !== 'POST') {
             return new Response(405, '', ['Allow' => 'POST']);
         }
-        if ($req->contentLength > self::MAX_BODY) {
-            return new Response(413);
-        }
-
         $formId = $req->input('form');
         $def = $this->app->config['forms'][$formId] ?? null;
+        if ($req->contentLength > self::MAX_BODY + (is_array($def) ? $this->extraBytes($def) : 0)) {
+            return new Response(413);
+        }
         $lang = in_array($req->input('lang'), $this->app->config['languages'], true)
             ? $req->input('lang') : $this->app->config['default_language'];
         $t = new Strings($this->app, $lang);
@@ -89,7 +118,7 @@ final class FormProcessor
             }
         }
 
-        [$data, $errors] = Validator::validate((array) ($def['fields'] ?? []), $req->post);
+        [$data, $errors, $special] = $this->validate((array) ($def['fields'] ?? []), $req);
         if ($errors) {
             $messages = [];
             foreach ($errors as $field => [$key, $params]) {
@@ -100,7 +129,7 @@ final class FormProcessor
         }
 
         try {
-            $this->process($formId, $lang, $def, $data, $req);
+            $this->process($formId, $lang, $def, $data, $req, $special);
         } catch (\Throwable $e) {
             ProblemLog::for($this->app)->record('form-failed', 'forms', get_class($e) . ': ' . $e->getMessage(), ['form' => $formId],
                 ProblemLog::trace($e, $this->app->root), ProblemLog::relative($e->getFile(), $this->app->root) . ':' . $e->getLine());
@@ -113,7 +142,46 @@ final class FormProcessor
      * Store the submission, then run the remaining actions. Failures after storing are recorded
      * (status "partial") and can be retried with `php lou retry`.
      */
-    public function process(string $formId, string $lang, array $def, array $data, ?Request $req = null): int
+    /**
+     * Text fields go through Validator; a field whose rules start with a plugin's field type goes to that type.
+     * @return array{0: array<string, string>, 1: array<string, array{0: string, 1: array}>, 2: array<string, mixed>} [data, errors, field type values]
+     */
+    private function validate(array $fields, Request $req): array
+    {
+        $text = [];
+        $special = [];
+        $errors = [];
+        foreach ($fields as $field => $rules) {
+            $list = array_values(array_filter(explode('|', (string) $rules)));
+            if (isset($list[0], $this->fieldTypes[$list[0]])) {
+                [$value, $error] = $this->fieldTypes[$list[0]]->validate((string) $field, array_slice($list, 1), $req);
+                $special[(string) $field] = $value;
+                if ($error !== null) {
+                    $errors[(string) $field] = $error;
+                }
+            } else {
+                $text[$field] = $rules;
+            }
+        }
+        [$data, $textErrors] = Validator::validate($text, $req->post);
+        return [$data + array_fill_keys(array_keys($special), ''), $textErrors + $errors, $special];
+    }
+
+    /** What plugin field types let this form's posts add to the body size limit. */
+    private function extraBytes(array $def): int
+    {
+        $extra = 0;
+        foreach ((array) ($def['fields'] ?? []) as $rules) {
+            $list = array_values(array_filter(explode('|', (string) $rules)));
+            if (isset($list[0], $this->fieldTypes[$list[0]])) {
+                $extra += max(0, $this->fieldTypes[$list[0]]->maxBytes(array_slice($list, 1)));
+            }
+        }
+        return $extra;
+    }
+
+    /** @param array<string, mixed> $special values of plugin field types, kept by their store() once the id exists */
+    public function process(string $formId, string $lang, array $def, array $data, ?Request $req = null, array $special = []): int
     {
         $this->db->run(
             'INSERT INTO submissions (form, lang, data, status, results, ip_hash, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
@@ -121,6 +189,15 @@ final class FormProcessor
              $req ? $this->ipHash($req->ip) : null, $req ? mb_substr($req->header('user-agent'), 0, 300) : null, gmdate('c', $this->time())],
         );
         $id = (int) $this->db->pdo->lastInsertId();
+        if ($special) {
+            $run = new FormRun($this->app, $this->db, $this->integrations, $id, $formId, $lang, $data, $this->time());
+            $fields = (array) ($def['fields'] ?? []);
+            foreach ($special as $field => $value) {
+                $type = explode('|', (string) $fields[$field])[0];
+                $data[$field] = $this->fieldTypes[$type]->store($run, $field, $value);
+            }
+            $this->db->run('UPDATE submissions SET data = ? WHERE id = ?', [json_encode($data, JSON_UNESCAPED_UNICODE), $id]);
+        }
         $this->runActions($id, $formId, $lang, $def, $data, []);
         return $id;
     }
@@ -158,12 +235,14 @@ final class FormProcessor
                 continue;
             }
             try {
-                match ($type) {
-                    'email'     => $this->actionEmail($formId, $lang, $action, $data),
-                    'subscribe' => $this->actionSubscribe($lang, $action, $data),
-                    'webhook'   => $this->integrations->webhook((string) ($action['webhook'] ?? ''))
+                match (true) {
+                    $type === 'email'   => $this->actionEmail($formId, $lang, $action, $data),
+                    $type === 'webhook' => $this->integrations->webhook((string) ($action['webhook'] ?? ''))
                         ->post(['event' => 'submission', 'form' => $formId, 'lang' => $lang, 'id' => $id, 'data' => $data]),
-                    default     => throw new LouException("Unknown action '$type'"),
+                    isset($this->actions[$type]) => $this->actions[$type]->run(
+                        new FormRun($this->app, $this->db, $this->integrations, $id, $formId, $lang, $data, $this->time()), (array) $action),
+                    $type === 'subscribe' => throw new LouException("The action 'subscribe' needs the Newsletter plugin (Settings → Plugins)"),
+                    default => throw new LouException("Unknown action '$type'"),
                 };
                 $results[$i] = ['action' => $type, 'ok' => true];
             } catch (\Throwable $e) {
@@ -209,31 +288,6 @@ final class FormProcessor
         $replyTo = isset($data[$replyField]) && filter_var($data[$replyField], FILTER_VALIDATE_EMAIL) ? $data[$replyField] : null;
 
         $this->integrations->mailer()->send(new Message($to, $subject, $text, $replyTo, $data['name'] ?? null));
-    }
-
-    private function actionSubscribe(string $lang, array $action, array $data): void
-    {
-        $provider = (string) ($action['provider'] ?? throw new LouException("Subscribe action needs 'provider'"));
-        $email = $data[(string) ($action['email_field'] ?? 'email')] ?? '';
-        $fields = array_filter(['name' => $data['name'] ?? '', 'lang' => $lang]);
-        $list = (string) ($action['list'] ?? $action['group'] ?? '');
-        $now = gmdate('c', $this->time());
-        try {
-            $this->integrations->newsletter($provider, $action)->subscribe($email, $fields);
-            $status = 'synced';
-            $error = null;
-        } catch (\Throwable $e) {
-            $status = 'failed';
-            $error = mb_substr($e->getMessage(), 0, 500);
-        }
-        $this->db->run(
-            'INSERT INTO subscribers (email, name, provider, list, status, error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (email, provider, list) DO UPDATE SET status = excluded.status, error = excluded.error, updated_at = excluded.updated_at',
-            [$email, $fields['name'] ?? null, $provider, $list, $status, $error, $now, $now],
-        );
-        if (isset($e) && $status === 'failed') {
-            throw $e;
-        }
     }
 
     // ---------------------------------------------------------------- checks

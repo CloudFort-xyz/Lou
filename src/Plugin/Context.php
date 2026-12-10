@@ -74,6 +74,12 @@ final class Context
         return ProblemLog::for($this->app);
     }
 
+    /** What enabled plugins added to an extension point (Registry::extend()), in load order. @return list<mixed> */
+    public function extensions(string $name): array
+    {
+        return $this->plugins->registry()->extensions($name);
+    }
+
     /** Another enabled plugin's context (e.g. Newsletter talking to Forms), or null when it is off. */
     public function other(string $id): ?self
     {

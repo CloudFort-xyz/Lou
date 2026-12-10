@@ -16,14 +16,10 @@ use Lou\Http\Webhook;
 use Lou\Mail\LogMailer;
 use Lou\Mail\Mailer;
 use Lou\Mail\PhpMailerMailer;
-use Lou\Newsletter\MailchimpProvider;
-use Lou\Newsletter\MailerLiteProvider;
-use Lou\Newsletter\Provider;
-use Lou\Newsletter\WebhookProvider;
 use Lou\Support\Arr;
 
 /**
- * Builds the configured mailer, newsletter providers, captchas and webhooks.
+ * Builds the configured mailer, captchas and webhooks (newsletter providers come with the Newsletter plugin).
  * Non-secret settings come from site/config.php, secrets from .env.php.
  */
 final class Integrations
@@ -73,28 +69,6 @@ final class Integrations
     public function useMailer(Mailer $mailer): void
     {
         $this->mailer = $mailer;
-    }
-
-    /** @param array<string, mixed> $opts the action's options, overriding config newsletter.<provider> */
-    public function newsletter(string $provider, array $opts = []): Provider
-    {
-        $o = $opts + (array) $this->config("newsletter.$provider", []);
-        return match ($provider) {
-            'mailchimp'  => new MailchimpProvider(
-                $this->http,
-                (string) $this->env->require('mailchimp_key'),
-                (string) ($o['list'] ?? throw new LouException('Mailchimp needs a list id')),
-                (bool) ($o['double_opt_in'] ?? true),
-                (array) ($o['tags'] ?? []),
-            ),
-            'mailerlite' => new MailerLiteProvider(
-                $this->http,
-                (string) $this->env->require('mailerlite_key'),
-                isset($o['group']) ? (string) $o['group'] : null,
-            ),
-            'webhook'    => new WebhookProvider($this->webhook((string) ($o['webhook'] ?? throw new LouException("Newsletter webhook needs 'webhook' (a name in .env.php webhooks)")))),
-            default      => throw new LouException("Unknown newsletter provider '$provider'"),
-        };
     }
 
     /**

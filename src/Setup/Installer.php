@@ -230,6 +230,7 @@ final class Installer
                 $state[$id] = ['enabled' => true];
             }
             $settings['plugins'] = $state;
+            $settings['plugins_seen'] = Bootstrap::MOVED;   // nothing left for the first run to turn on
             Fs::writeJson($settingsFile, $settings);
             Plugins::forget($app);
             $app = new App($this->root);

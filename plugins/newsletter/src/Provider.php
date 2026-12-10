@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Lou\Newsletter;
+namespace Lou\Plugin\Newsletter;
 
 interface Provider
 {
