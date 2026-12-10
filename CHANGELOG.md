@@ -3,7 +3,7 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.11.0
 
 ### New
 
@@ -14,11 +14,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
   `php lou plugin list|install|enable|disable|remove` does the same from the command line. Plugins not made by
   Lou can be added only with `'local_plugins' => true` in `.env.php`, and uploading one asks for your password
   again. See "Plugins" in docs/SPEC.md (8.6).
-- **Forms is the first plugin.** Contact forms, the Forms page and
-  `php lou retry|submissions` now come with the Forms plugin. Updating changes nothing for a site that
-  has forms: Lou turns the plugin on by itself, from the copy that comes with the release. Sites without forms
-  no longer have a form endpoint at all.
-
+- **Forms is the first plugin.** Contact forms, the Forms page and `php lou retry|submissions` now come with
+  the Forms plugin. Updating changes nothing for a site that has forms: Lou turns the plugin on by itself, from
+  the copy that comes with the release. Sites without forms no longer have a form endpoint at all.
 - **Newsletter is a plugin too.** Newsletter sign-ups (the `subscribe` action for Mailchimp, MailerLite or a
   webhook) and the Subscribers page come with the Newsletter plugin, which needs Forms. A site with a subscribe
   action or stored subscribers gets it turned on by itself when it updates.
@@ -61,6 +59,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   language" note, the asterisk and the note had each dropped onto a row of their own.
 - **Entry form uses wide screens.** The entry and page fields form is wider, and on wide screens short fields
   (one-line text, dates, numbers, choices) sit two to a row. Text boxes, images, lists and groups stay full width.
+
+### Upgrading
+
+- After updating, rebuild the site once (the admin offers "Rebuild now") so the form endpoint comes
+  from the Forms plugin.
+- Templates using `$v->formAttrs()`, `$v->formFields()` or `$v->captcha()` keep working but get a build
+  warning; switch them to `$v->forms->attrs()`, `->fields()` and `->captcha()` when convenient.
 
 ## 0.10.1
 
