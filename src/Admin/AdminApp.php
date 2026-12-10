@@ -27,6 +27,8 @@ use Lou\Db\Database;
 use Lou\Http\Request;
 use Lou\Http\Response;
 use Lou\LouException;
+use Lou\Plugin\AdminContext;
+use Lou\Plugin\Plugins;
 use Lou\Setup\Updater;
 use Lou\Problems\ProblemLog;
 use Lou\Support\Fs;
@@ -50,6 +52,7 @@ final class AdminApp
     use Routes\AuthRoutes;
     use Routes\ProfileRoutes;
     use Routes\PageRoutes;
+    use Routes\PluginRoutes;
     use Routes\SiteDetailsRoutes;
     use Routes\CollectionRoutes;
     use Routes\ThemeRoutes;
@@ -57,7 +60,6 @@ final class AdminApp
     use Routes\MediaRoutes;
     use Routes\ReviewRoutes;
     use Routes\JobRoutes;
-    use Routes\SubmissionRoutes;
     use Routes\SettingsRoutes;
     use Routes\UpdateRoutes;
     use Routes\BackupRoutes;
@@ -161,13 +163,14 @@ final class AdminApp
         'GET job'             => 'editor',
         'POST job-cancel'     => 'editor',
         'POST share'          => 'contributor',
-        'GET submissions'     => 'editor',
-        'GET submission'      => 'editor',
-        'GET export'          => 'editor',
-        'GET subscribers'     => 'editor',
-        'POST delete-submission' => 'admin',
-        'POST submission-read' => 'editor',
-        'POST submissions-read-all' => 'editor',
+        'GET plugins'         => 'admin',
+        'POST plugin-enable'  => 'admin',
+        'POST plugin-disable' => 'admin',
+        'POST plugin-check'   => 'admin',
+        'POST plugin-install' => 'admin',
+        'POST plugin-upload'  => 'admin',
+        'GET plugin-remove'   => 'admin',
+        'POST plugin-remove'  => 'admin',
         'GET builds'          => 'admin',
         'GET share-links'     => 'admin',
         'POST rollback'       => 'admin',
@@ -356,10 +359,12 @@ final class AdminApp
         if (($hide = $this->hidden($req, $key)) !== null) {
             return $hide;
         }
-        if (!array_key_exists($key, self::ROUTES)) {
+        // plugins' pages come after Lou's own routes, which they can't replace (Registry::adminRoute())
+        $pluginRoute = array_key_exists($key, self::ROUTES) ? null : $this->plugins()->registry()->route($key);
+        if (!array_key_exists($key, self::ROUTES) && $pluginRoute === null) {
             return Response::html(404, 'Not found');
         }
-        $need = self::ROUTES[$key];
+        $need = $pluginRoute['role'] ?? self::ROUTES[$key];
 
         if ($need !== null) {
             if (!$this->user()) {
@@ -394,8 +399,12 @@ final class AdminApp
         }
 
         try {
-            $method = 'r' . str_replace('-', '', ucwords(strtolower($req->method) . '-' . $route, '-'));
-            $response = $this->$method();
+            if ($pluginRoute !== null) {
+                $response = $this->pluginRoute($pluginRoute, $key);
+            } else {
+                $method = 'r' . str_replace('-', '', ucwords(strtolower($req->method) . '-' . $route, '-'));
+                $response = $this->$method();
+            }
             return $need !== null && $req->method === 'GET' && !$this->oauthFlow ? $this->withAdminBar($response) : $response;
         } catch (LouException $e) {
             return $req->wantsJson()
@@ -779,12 +788,77 @@ final class AdminApp
         return $files;
     }
 
-    // ---------------------------------------------------------------- submissions
+    // ---------------------------------------------------------------- plugins' admin pages
 
-    /** Unread submissions, for the badge on Submissions in the side menu. */
-    private function unreadSubmissions(): int
+    /** The enabled plugins (Lou\Plugin\Plugins). */
+    private function plugins(): Plugins
     {
-        return (int) $this->db->run('SELECT COUNT(*) FROM submissions WHERE read_at IS NULL')->fetchColumn();
+        return Plugins::of($this->app);
+    }
+
+    /** What a plugin's admin code gets: the request, the user, translations and this admin's layout. */
+    private function adminContext(string $plugin): AdminContext
+    {
+        $ctx = $this->plugins()->context($plugin) ?? throw new LouException('The plugin {id} is not enabled', [], ['id' => $plugin]);
+        return new AdminContext($ctx, $this->req, $ctx->db($this->db), [
+            'user'   => fn (): ?string => $this->user(),
+            'role'   => fn (): string => $this->role(),
+            'tr'     => fn (string $m, array $v = []): string => $this->tr($m, $v),
+            'page'   => fn (string $title, string $file, array $vars, int $status): Response => $this->page($title, $file, $vars, $status),
+            'done'   => fn (string $route, string $message): Response => $this->done($route, $message),
+            'doneAt' => fn (string $query, string $message): Response => $this->doneAt($query, $message),
+            'time'   => fn (): int => $this->time(),
+            'render' => fn (string $file, array $vars): string => $this->renderView($file, $this->viewVars('', $file, $vars)),
+        ]);
+    }
+
+    /** A plugin's route: "GET submissions" → (new AdminPages($ctx))->rGetSubmissions(). */
+    private function pluginRoute(array $route, string $key): Response
+    {
+        [$method, $name] = explode(' ', $key, 2);
+        $fn = 'r' . str_replace('-', '', ucwords(strtolower($method) . '-' . $name, '-'));
+        $handler = new $route['class']($this->adminContext($route['plugin']));
+        if (!method_exists($handler, $fn)) {
+            return Response::html(404, 'Not found');
+        }
+        return $handler->$fn();
+    }
+
+    /** The side menu items of the enabled plugins, with their badge counts, for the signed-in user's role. @return list<array<string, mixed>> */
+    private function pluginMenu(): array
+    {
+        $out = [];
+        foreach ($this->plugins()->registry()->menu() as $item) {
+            if (!Users::atLeast($this->role(), $item['role'])) {
+                continue;
+            }
+            $count = 0;
+            if ($item['count'] !== null) {
+                try {
+                    $count = (int) ($item['count'])($this->adminContext($item['plugin']));
+                } catch (\Throwable) {
+                }
+            }
+            $out[] = ['route' => $item['route'], 'label' => $this->tr($item['label']), 'icon' => $item['icon'], 'role' => $item['role'],
+                'match' => $item['match'], 'count' => $count, 'title' => $item['countTitle'] !== '' ? $this->tr($item['countTitle'], ['n' => $count]) : ''];
+        }
+        return $out;
+    }
+
+    /** The Dashboard's lines and widgets from the enabled plugins. @return array{glance: list<string>, widgets: list<string>} */
+    private function pluginDashboard(): array
+    {
+        $out = ['glance' => [], 'widgets' => []];
+        foreach ($this->plugins()->registry()->dashboards() as $plugin => $fn) {
+            try {
+                $r = $fn($this->adminContext($plugin));
+                array_push($out['glance'], ...array_map('strval', (array) ($r['glance'] ?? [])));
+                array_push($out['widgets'], ...array_map('strval', (array) ($r['widgets'] ?? [])));
+            } catch (\Throwable $e) {
+                ProblemLog::for($this->app)->exception("plugin:$plugin", $e);
+            }
+        }
+        return $out;
     }
 
     // ---------------------------------------------------------------- builds, backups, redirects
@@ -992,9 +1066,37 @@ final class AdminApp
         return ['until' => $state['until'], 'siteUrl' => $this->app->siteUrl($this->req) . $this->app->endpoint('maintenance.php') . '?pass=' . $m->pass()];
     }
 
+    /** @param string $view a view in views/, or an absolute path (a plugin's view, see Lou\Plugin\AdminContext::page()) */
     private function page(string $title, string $view, array $vars, int $status = 200, string $layout = 'layout'): Response
     {
+        $vars = $this->viewVars($title, $view, $vars);
+        $content = $this->renderView($view, $vars);
+        $html = $this->renderView($layout, $vars + ['content' => $content]);
+        return new Response($status, $html, [
+            'Content-Type'            => 'text/html; charset=utf-8',
+            'X-Frame-Options'         => 'SAMEORIGIN',
+            'Referrer-Policy'         => 'same-origin',
+            'Content-Security-Policy' => $this->externalCaptcha ? self::CSP_CAPTCHA : self::CSP,
+        ]);
+    }
+
+    /** A view (in views/, or an absolute path) rendered with $vars, which come from viewVars(). @param array<string, mixed> $vars */
+    private function renderView(string $view, array $vars): string
+    {
         $e = static fn (mixed $s): string => Html::escape((string) $s);
+        $file = str_starts_with($view, '/') ? $view : __DIR__ . "/views/$view.php";
+        $render = static function (string $__file, array $__vars) use ($e): string {
+            extract($__vars, EXTR_SKIP);
+            ob_start();
+            require $__file;
+            return (string) ob_get_clean();
+        };
+        return $render($file, $vars);
+    }
+
+    /** What every admin view gets ($t, $csrf, $self, $time …) on top of its own $vars. @return array<string, mixed> */
+    private function viewVars(string $title, string $view, array $vars): array
+    {
         $vars += [
             'title'       => $title,
             'user'        => $this->session->get('user'),
@@ -1024,8 +1126,8 @@ final class AdminApp
             'imageMax'    => (int) ($this->app->config['admin']['image_max_width'] ?? 1920),
             // admins: a badge on Updates, and admin.js asks for the daily background check when one is due
             'updateAvailable' => $this->role() === 'admin' && $this->updater()->available(),
-            // editors and admins: a badge on Submissions with the unread count
-            'unreadSubmissions' => $this->session->get('user') && Users::atLeast($this->role(), 'editor') ? $this->unreadSubmissions() : 0,
+            // what enabled plugins add to the side menu (with their badges, e.g. unread submissions)
+            'pluginMenu'  => $this->session->get('user') && empty($this->oauthFlow) ? $this->pluginMenu() : [],
             // admins: a badge on Problems with the problems nobody has marked as seen
             'newProblems' => $this->session->get('user') && $this->role() === 'admin' ? $this->newProblems() : 0,
             'updateCheckDue'  => $this->role() === 'admin' && $this->updater()->autoCheckDue($this->time()),
@@ -1055,19 +1157,6 @@ final class AdminApp
             // "user:bence" → "bence", "llm:Claude" → "Claude (assistant)"
             'who'         => $this->who(...),
         ];
-        $render = static function (string $__file, array $__vars) use ($e): string {
-            extract($__vars, EXTR_SKIP);
-            ob_start();
-            require $__file;
-            return (string) ob_get_clean();
-        };
-        $content = $render(__DIR__ . "/views/$view.php", $vars);
-        $html = $render(__DIR__ . "/views/$layout.php", $vars + ['content' => $content]);
-        return new Response($status, $html, [
-            'Content-Type'            => 'text/html; charset=utf-8',
-            'X-Frame-Options'         => 'SAMEORIGIN',
-            'Referrer-Policy'         => 'same-origin',
-            'Content-Security-Policy' => $this->externalCaptcha ? self::CSP_CAPTCHA : self::CSP,
-        ]);
+        return $vars;
     }
 }

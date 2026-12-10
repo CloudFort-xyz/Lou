@@ -122,6 +122,7 @@ $diffList = static function (array $list, array $diffs) use ($e, $t, $diffPre): 
 };
 ?>
 <div class="page-head"><h1><?= $t('Review and publish') ?></h1></div>
+<?php require __DIR__ . '/_deprecations.php' ?>
 
 <ol class="flow" aria-label="<?= $t('Where changes are') ?>">
   <li class="<?= $nMine ? 'is-current' : '' ?>"><strong><?= $t('1. Your draft') ?></strong>

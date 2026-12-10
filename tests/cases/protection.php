@@ -111,10 +111,10 @@ test('protection: forms with the built-in check get its field and script, the to
     $home = (string) file_get_contents($app->outputDir() . '/index.html');
     check(!str_contains($home, 'name="pow"'), 'the newsletter form (no check) has no puzzle field');
 
-    $forms = new Lou\Forms\FormProcessor($app, $db, new Integrations($app, Env::load($app), new FakeHttp()));
+    $forms = new Lou\Plugin\Forms\FormProcessor($app, $db, new Integrations($app, Env::load($app), new FakeHttp()));
     $integrations = new Integrations($app, Env::load($app), new FakeHttp());
     $integrations->useMailer($mailer);
-    $forms = new Lou\Forms\FormProcessor($app, $db, $integrations);
+    $forms = new Lou\Plugin\Forms\FormProcessor($app, $db, $integrations);
     $token = json_decode($forms->handle(new Request('GET', ['token' => 'contact']))->body, true);
     check(isset($token['token'], $token['challenge']) && $token['challenge']['maxnumber'] === Protection::STRENGTHS['light'], 'the token response carries a puzzle');
     check(!isset(json_decode($forms->handle(new Request('GET', ['token' => 'newsletter']))->body, true)['challenge']), 'only for forms that use it');

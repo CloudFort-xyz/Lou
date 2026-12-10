@@ -28,7 +28,7 @@ test('submissions: older databases get read state, and their submissions start o
     $db->pdo->exec('DROP INDEX submissions_unread; ALTER TABLE submissions DROP COLUMN read_at; ALTER TABLE submissions DROP COLUMN read_by; PRAGMA user_version = 2');
     unset($db);
     $db = new Database($file);
-    check((int) $db->pdo->query('PRAGMA user_version')->fetchColumn() === 3, 'migrated to version 3');
+    check((int) $db->pdo->query('PRAGMA user_version')->fetchColumn() === 4, 'migrated to the latest version');
     check(is_read($db, $old), 'existing submissions count as read: no surprise badge after an update');
     check(!is_read($db, add_submission($db)), 'new submissions are unread');
 });

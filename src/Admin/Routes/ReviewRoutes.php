@@ -98,6 +98,8 @@ trait ReviewRoutes
                 'conflicts' => $s->conflicts(), 'preview' => $s->lastPreview()];
             $vars['views'] = $this->previewLinks($s, $vars['items'], $vars['preview']);
         }
+        // templates on staging (or live) that still use helpers which moved into a plugin
+        $vars['deprecated'] = \Lou\Plugin\Deprecations::find($this->app, Workspace::staging($this->app)->exists() ? Workspace::staging($this->app)->app()->siteDir : null);
         return $this->page($this->tr('Review'), 'review', $vars);
     }
 

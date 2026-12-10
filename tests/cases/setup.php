@@ -83,7 +83,7 @@ test('deploy: copies code, seeds site/ once, keeps site/, var/ and .env.php on l
     $target = temp_dir() . '/lou';
     $r = (new Deployer($repo))->deploy($target);
     check($r['seeded'], 'first deploy seeds site/');
-    foreach (['lou', 'src/App.php', 'stubs/_lou/submit.php', 'vendor-bundled', '.env.example.php', 'site/config.php'] as $p) {
+    foreach (['lou', 'src/App.php', 'stubs/_lou/admin.php', 'vendor-bundled', '.env.example.php', 'site/config.php'] as $p) {
         check(file_exists("$target/$p"), "missing $p");
     }
     check(is_executable("$target/lou"), 'lou is executable');

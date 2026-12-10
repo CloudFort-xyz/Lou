@@ -121,6 +121,16 @@ final class Release
         foreach (Fs::files("$src/site") as $rel) {
             $files["starters/example/$rel"] = (string) file_get_contents("$src/site/$rel");
         }
+        // the official plugins of this version, for new installs and for sites that need one right after updating
+        // (an older updater copies starters/ but knows nothing of plugins); Lou\Plugin\Bootstrap installs them
+        foreach (is_dir("$src/plugins") ? (scandir("$src/plugins") ?: []) : [] as $id) {
+            if ($id[0] === '.' || !is_file("$src/plugins/$id/plugin.json")) {
+                continue;
+            }
+            foreach (\Lou\Plugin\Package::files("$src/plugins/$id") as $rel) {
+                $files["starters/plugins/$id/$rel"] = (string) file_get_contents("$src/plugins/$id/$rel");
+            }
+        }
         foreach (['index.php', 'install.php'] as $f) {
             $files["public/$f"] = (string) file_get_contents(__DIR__ . "/stubs/$f");
         }
@@ -308,6 +318,18 @@ final class Release
             'secret' => base64_encode(sodium_crypto_sign_secretkey($pair)),
             'public' => base64_encode(sodium_crypto_sign_publickey($pair)),
         ];
+    }
+
+    /** A detached Ed25519 signature of $message (base64) with a key made by php lou release-key. */
+    public static function sign(string $message, string $secretKeyB64): string
+    {
+        return base64_encode(sodium_crypto_sign_detached($message, self::secret($secretKeyB64)));
+    }
+
+    /** Whether $secretKeyB64 belongs to this install's public key (or there is none to compare with). */
+    public static function keyMatches(string $secretKeyB64, ?string $publicKeyB64): bool
+    {
+        return $publicKeyB64 === null || base64_encode(sodium_crypto_sign_publickey_from_secretkey(self::secret($secretKeyB64))) === $publicKeyB64;
     }
 
     private static function secret(string $b64): string

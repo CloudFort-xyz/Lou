@@ -19,6 +19,7 @@ use Lou\Content\Visibility;
 use Lou\Content\Workspace;
 use Lou\Db\Database;
 use Lou\LouException;
+use Lou\Plugin\Plugins;
 use Lou\Problems\ProblemLog;
 use Lou\Support\Fs;
 use Lou\Support\JsonMerge;
@@ -728,14 +729,48 @@ final class Tools
             'taxonomies'    => $taxonomies ?? [],
             'page_fields'   => $pageFields ?? [],
             'templates'     => $templates,
-            'forms'         => array_map(fn ($f) => array_keys((array) ($f['fields'] ?? [])), (array) ($app->config['forms'] ?? [])),
+            // what the enabled plugins add (Forms: the forms and their fields), and their part of the guide
+            ...$this->pluginDescription($app),
             'site_error'    => $siteError,
             'draft'         => $s->hasChanges() ? ['files' => $s->changes(), 'conflicts' => $s->conflicts()] : null,
             'staging'       => Workspace::staging($this->app)->exists() ? Workspace::staging($this->app)->meta()['submissions'] : null,
             // people and other assistants on a page now or with unsubmitted changes to it: work elsewhere first if you can
             'others_working_on' => (object) $this->othersByPage(),
-            'guide'         => self::GUIDE,
+            'guide'         => self::GUIDE . $this->pluginGuides(),
         ];
+    }
+
+    /** describe_site keys from the enabled plugins: enabled_plugins, and Forms' forms. @return array<string, mixed> */
+    private function pluginDescription(App $app): array
+    {
+        $plugins = Plugins::of($this->app);
+        $out = ['enabled_plugins' => array_keys($plugins->active())];
+        if ($plugins->isActive('forms')) {
+            $out['forms'] = array_map(fn ($f) => array_keys((array) ($f['fields'] ?? [])), (array) ($app->config['forms'] ?? []));
+        }
+        foreach ($plugins->registry()->describers() as $id => $fn) {
+            if ($id === 'forms') {
+                continue;   // its forms are above, with their fields (from the draft's config)
+            }
+            try {
+                $ctx = $plugins->context($id);
+                $out += $ctx !== null ? (array) $fn($ctx) : [];
+            } catch (\Throwable) {
+            }
+        }
+        return $out;
+    }
+
+    /** The enabled plugins' parts of the guide (Registry::guide()). */
+    private function pluginGuides(): string
+    {
+        $out = '';
+        foreach (Plugins::of($this->app)->registry()->guides() as $id => $file) {
+            if (is_file($file)) {
+                $out .= "\n\n## Plugin: $id\n" . trim((string) file_get_contents($file)) . "\n";
+            }
+        }
+        return $out;
     }
 
     private const GUIDE = <<<'MD'
@@ -843,7 +878,7 @@ final class Tools
         $v->entry('author') / $v->related('authors') (linked entries), $v->prev(), $v->next(), $v->date('date', 'long'|'short'|'iso').
         In an entry's template the usual $v->text('lead'), $v->html('body'), $v->editable('lead') work on its fields.
         $v->lang(), $v->title() (page title, e.g. for an <h1>), $v->metaTitle(), $v->description(), $v->e($string)
-        Forms: <form<?= $v->formAttrs('contact') ?>><?= $v->formFields('contact') ?> … <?= $v->captcha('contact') ?></form>
+        Plugins (enabled_plugins in describe_site) add their own helpers as $v-><plugin>->…: see their parts of this guide below.
 
         ## Rules
         - Templates may only use $v, plain variables, loops/conditions and simple string/array functions. No I/O, no superglobals,

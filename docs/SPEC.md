@@ -48,10 +48,13 @@ lou/                      ← repository / install root (NOT web-accessible)
 ├── lou                   ← CLI: php lou build | serve | …
 ├── src/                  ← Lou core (namespace Lou\)
 ├── vendor-bundled/       ← bundled single libraries (PHPMailer), no Composer needed
+├── plugins/              ← installed official plugins, e.g. plugins/forms (see 8.6); in the repository
+│                           their source, in release zips copies under starters/plugins/
 ├── stubs/                ← files copied verbatim into every build
 │   ├── .htaccess         ← security headers, caching, PHP lockdown (+ generated redirects)
-│   └── _lou/             ← the endpoint folder (see 7): submit.php, admin.php, mcp.php, oauth.php,
-│                           forms.js, error.css, the admin's and editor's CSS/JS, its own .htaccess
+│   └── _lou/             ← the endpoint folder (see 7): admin.php, mcp.php, oauth.php, error.css,
+│                           the admin's and editor's CSS/JS, its own .htaccess, and enabled plugins'
+│                           stubs and files (Forms: submit.php, forms.js; see 8.6)
 ├── site/                 ← THE SITE (what clients and LLMs change)
 │   ├── config.php        ← site settings, languages, forms (no secrets)
 │   ├── menu.json         ← menu structure (page ids only)
@@ -862,6 +865,9 @@ opts in with one helper; pages without it load nothing extra.
 
 ## 7. Runtime endpoint for the site (`/_lou/submit`)
 
+Forms come with the **Forms plugin** (section 8.6): while it is disabled the
+endpoint folder has no `submit` stub and templates can't use `$v->forms`.
+
 **The endpoint folder.** `_lou/` in this document stands for the endpoint
 folder, set by `endpoint_dir` in `var/settings.json` (a server setting only;
 `site/config.php` can't change it). The web installer gives new installs the
@@ -984,7 +990,7 @@ definition up. Unknown ids are rejected.
   works once (its signature is kept in `rate_limits`). The format is ALTCHA's
   original SHA-256 one. Strength (largest `n`): light 20 000, normal 100 000,
   strong 500 000 (Spam protection page). Forms get the puzzle with their
-  timestamp token and solve it while the visitor types; `formFields()` adds
+  timestamp token and solve it while the visitor types; `$v->forms->fields()` adds
   the hidden field and `scripts()` loads `captcha.js` before `forms.js`. It
   stops scripts that don't run JavaScript and makes each post cost CPU time;
   it doesn't stop a real browser driven by a spammer, which is what Turnstile
@@ -1956,6 +1962,74 @@ only, with a badge for problems nobody has marked as seen).
     the redacted message and trace. Nothing about the site. The person reads
     it on GitHub and sends it, or not. The same text has a Copy button, for
     sending it to whoever looks after the site.
+
+### 8.6 Plugins
+
+Features that not every site needs, and that add attack surface, are
+**plugins**. A disabled plugin adds nothing: no address on the public site, no
+admin page, no command, no code that runs. The first official plugin is
+**Forms** (section 7: the submit endpoint, `$v->forms->…`, `forms.js`, the
+Forms and Subscribers pages, `php lou retry|submissions`). Lou itself keeps
+the mailer, the spam checks (`captcha.js`, proof of work, rate limits) and the
+database tables.
+
+```
+plugins/<id>/            official plugins (signed by Lou), installed from Settings → Plugins
+local-plugins/<id>/      plugins not made by Lou; only read with 'local_plugins' => true in .env.php
+  plugin.json            id, name, version, lou (e.g. ">=0.11 <1.0"), requires, summary,
+                         exposes {public_endpoints, stores_visitor_data, outside_services}, data {tables, var}
+  Plugin.php             <namespace>\Plugin implements Lou\Plugin\Plugin: register(Registry $r)
+  src/                   <namespace>\X → src/X.php (Lou\Plugin\<Id>\ official, LouLocal\<Id>\ local)
+  public/                files the build copies into the endpoint folder (Registry::asset())
+  views/  lang/  tests/  admin views; tests are left out of zips
+var/settings.json        "plugins": {"forms": {"enabled": true, "settings": {…}}}
+```
+
+**What a plugin can add** is a fixed list (`Lou\Plugin\Registry`): public
+endpoints (`<endpoint folder>/<name>`, a stub written by live builds that
+checks `var/settings.json` before loading any plugin code, so a stub left
+behind answers 404 once the plugin is off), assets, a template helper object
+(`$v-><id>`), deprecated aliases for old `$v` methods, database migrations
+(`plugin_schema` table), admin routes (after Lou's own, which they can't
+replace; login, role and CSRF are checked first) with side menu items and
+badges, dashboard lines, a part of the assistants' guide and `describe_site`
+keys, CLI commands, a usage check, and extension points for other plugins.
+Plugin code gets a `Context` (the install, its own settings, the database,
+mailer and outside services) or an `AdminContext`, never the admin or the
+builder.
+
+**Enabling and disabling** (admins only; Settings → Plugins or
+`php lou plugin enable|disable <id>`) save the setting and rebuild the live
+site; a failed rebuild puts the setting back. Disabling is refused while the
+live site uses the plugin (Forms: templates calling its helpers), with the
+files named. Removing needs the plugin disabled first and asks whether to keep
+its data (settings, rows of its tables) or delete it, with a backup first by
+default. A local plugin can only empty tables named after it.
+
+**Delivery.** Each plugin has its own version. The Plugins workflow builds
+`lou-plugin-<id>-<version>.zip` for every version not published yet, signed
+with Lou's release key, into the rolling `plugins` GitHub release, together
+with `plugins.json` and its signature. The admin downloads that list (it must
+be signed, and a list older than one already seen is refused), offers
+installs and updates, and checks each zip's checksum and signature. A zip can
+also be uploaded: signed by Lou it is an official plugin; unsigned it is
+accepted only with local plugins switched on in `.env.php`, after the admin
+types their password (and two-step code) again, and Settings → Plugins then
+warns that local plugins are allowed.
+
+**Updates of Lou.** Release zips carry a copy of each official plugin in
+`starters/plugins/`. The first time Lou looks at its plugins (no `plugins` key
+in `var/settings.json`) it turns on what the site already uses (Forms: forms
+in `site/config.php` or stored submissions), installing it from that copy, so
+updating from 0.10 changes nothing for a site. Later updates and deploys
+replace installed official plugins with a newer copy that came with Lou, never
+an older one.
+
+**Deprecations.** `$v->formAttrs()`, `$v->formFields()` and `$v->captcha()`
+still work and call `$v->forms->attrs()`, `->fields()` and `->captcha()`.
+Live builds warn about them, and Site health, Review and Settings → Plugins
+list where they are, with a prompt to paste into an assistant. They will be
+removed in a later version.
 
 ## 9. LLM bridge
 

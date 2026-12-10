@@ -395,7 +395,7 @@ test('admin: settings saves base_url, rebuilds the sitemap with it, and is admin
     check($r->status >= 400, 'invalid address rejected');
     $r = $admin->handle(admin_req('POST', 'settings', ['base_url' => 'https://lou.cloudfort.xyz/']));
     check($r->status === 303, $r->body);
-    check(Fs::readJson($app->varDir . '/settings.json') === ['base_url' => 'https://lou.cloudfort.xyz'], 'saved without trailing slash');
+    check(array_diff_key(Fs::readJson($app->varDir . '/settings.json'), ['plugins' => 1]) === ['base_url' => 'https://lou.cloudfort.xyz'], 'saved without trailing slash');
     $fresh = new App($app->root);
     check($fresh->baseUrlConfigured() && $fresh->config['base_url'] === 'https://lou.cloudfort.xyz', 'overrides site/config.php');
     contains(file_get_contents($fresh->outputDir() . '/sitemap.xml'), 'https://lou.cloudfort.xyz/');
