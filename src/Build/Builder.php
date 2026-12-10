@@ -6,6 +6,7 @@ namespace Lou\Build;
 
 use Lou\Admin\AdminAccess;
 use Lou\Admin\AdminBar;
+use Lou\Bridge\McpSwitch;
 use Lou\App;
 use Lou\Content\Embeds;
 use Lou\Content\Page;
@@ -241,6 +242,13 @@ final class Builder
                     (string) file_get_contents($this->app->stubsDir . '/.htaccess')));
                 Fs::copyDir($this->app->stubsDir . '/_lou', $endpoints);
                 SiteIcon::write($this->app, (string) ($state['homeHtml'] ?? ''), $tmp);   // the site's own icon for the admin's tabs
+                // assistants' endpoints only while Settings → MCP lets them in (McpSwitch writes and deletes them when it changes)
+                $mcpStubs = (new McpSwitch($this->app))->stubs();
+                foreach (['mcp', 'oauth'] as $name) {
+                    if (!in_array($name, $mcpStubs, true)) {
+                        @unlink("$endpoints/$name.php");
+                    }
+                }
                 foreach (glob($endpoints . '/*.php') ?: [] as $stub) {
                     // endpoint stubs require Lou core from outside the web root
                     Fs::write($stub, str_replace('__LOU_ROOT__', var_export($this->app->root, true), (string) file_get_contents($stub)));

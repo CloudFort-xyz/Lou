@@ -10,6 +10,7 @@ use Lou\Db\Database;
 use Lou\Env;
 use Lou\Http\Response;
 use Lou\Settings;
+use Lou\Support\Fs;
 
 /**
  * Whether assistants can reach the site at all (mcp.php and oauth.php), and what they may do there.
@@ -27,8 +28,11 @@ use Lou\Settings;
  *     'history' => true,           // list_site_updates, get_site_update
  *   ]
  *
- * While it is off, both endpoints answer every request with the site's own 404 page, exactly like an address that
- * doesn't exist, so nobody can tell an assistant bridge is installed. Nothing is deleted: tokens and sign-ins work
+ * While it is off, mcp.php and oauth.php are not on the live site at all (oauth.php also not while signing in is
+ * off): live builds leave them out, and switching writes or deletes them at once, without a build. When the timer
+ * runs out, the next request that reads the switch (any admin page, a leftover request to the endpoints) deletes
+ * them. A stub that is still there answers with the site's own 404 page, exactly like an address that doesn't
+ * exist, so nobody can tell an assistant bridge is installed. Nothing is deleted: tokens and sign-ins work
  * again as soon as it is turned back on. The timer needs no cron: it is checked on every request.
  *
  * Installs from before this switch existed have no 'mcp' key. The first time it is read, it is written once: on when
@@ -98,6 +102,7 @@ final class McpSwitch
             $raw = ['enabled' => false, 'expired' => $until] + array_diff_key($raw, ['until' => 1, 'enabled' => 1]);
             $this->store($raw);
             $this->db?->audit('admin', 'mcp', 'off (time was up)', null);
+            $this->syncStubs($raw);
         }
         $state = [
             'enabled'    => !empty($raw['enabled']) && !$this->lockedOff(),
@@ -121,6 +126,7 @@ final class McpSwitch
         $raw = ['enabled' => true] + ($seconds > 0 ? ['until' => $this->time() + $seconds] : []) + $raw;
         $this->store($this->stamp($raw, $by));
         $this->db?->audit('admin', 'mcp', $seconds > 0 ? 'on for ' . self::durationLabel($seconds) : 'on', $by);
+        $this->syncStubs($raw);
     }
 
     public function disable(string $by): void
@@ -129,6 +135,7 @@ final class McpSwitch
         unset($raw['until'], $raw['expired'], $raw['kept_on']);
         $this->store($this->stamp(['enabled' => false] + $raw, $by));
         $this->db?->audit('admin', 'mcp', 'off', $by);
+        $this->syncStubs(['enabled' => false] + $raw);
     }
 
     /** Saves the OPTIONS (missing keys keep their value). Returns the keys that changed. @return list<string> */
@@ -145,6 +152,7 @@ final class McpSwitch
         if ($changed) {
             $this->store($raw);
             $this->db?->audit('admin', 'mcp', implode(', ', $changed), $by);
+            $this->syncStubs($raw);
         }
         return $changed;
     }
@@ -191,6 +199,54 @@ final class McpSwitch
     public static function notFound(App $app): Response
     {
         return ErrorPages::response($app, 404);
+    }
+
+    // ---------------------------------------------------------------- the stubs on the live site
+
+    /**
+     * The endpoint stubs that belong on the live site in this state: mcp and oauth, or fewer. Before the switch was
+     * ever read on this install (no 'mcp' entry yet) both stay, and answer as the first read decides.
+     * @return list<string>
+     */
+    public function stubs(?array $state = null): array
+    {
+        if ($state === null) {
+            if ($this->stored() === null) {
+                return $this->lockedOff() ? [] : ['mcp', 'oauth'];
+            }
+            $state = $this->state();
+        }
+        if (empty($state['enabled']) || $this->lockedOff()) {
+            return [];
+        }
+        return ($state['oauth'] ?? true) ? ['mcp', 'oauth'] : ['mcp'];
+    }
+
+    /** Writes or deletes mcp.php and oauth.php in the live endpoint folder to match $raw (nothing published: nothing to do). */
+    private function syncStubs(array $raw): void
+    {
+        $dir = $this->app->outputDir() . $this->app->endpoint();
+        if (!is_dir($dir)) {
+            return;
+        }
+        $want = $this->stubs($raw);
+        foreach (['mcp', 'oauth'] as $name) {
+            $file = "$dir/$name.php";
+            if (!in_array($name, $want, true)) {
+                if (is_file($file)) {
+                    @unlink($file);
+                }
+            } elseif (!is_file($file)) {
+                Fs::write($file, self::stubSource($this->app, $name));
+                @chmod($file, 0644);
+            }
+        }
+    }
+
+    /** A stub from stubs/_lou/ with Lou's root filled in, as live builds write it. */
+    public static function stubSource(App $app, string $name): string
+    {
+        return str_replace('__LOU_ROOT__', var_export($app->root, true), (string) file_get_contents($app->stubsDir . "/_lou/$name.php"));
     }
 
     // ---------------------------------------------------------------- storage

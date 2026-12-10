@@ -14,6 +14,7 @@ use Lou\Settings;
  *
  * - Forms: site/config.php defines forms, or the database holds submissions.
  * - Newsletter: a form has a subscribe action, or the database holds subscribers.
+ * - Admin bar: the old switch ("admin_bar" in var/settings.json) is on. The switch itself goes.
  *
  * A plugin the site needs but that isn't installed is installed from the copy that came with this Lou (release zips
  * carry the official plugins in starters/plugins/, see Release::build()), with no download. New installs go through
@@ -26,7 +27,7 @@ final class Bootstrap
     }
 
     /** Features that became plugins, in the order they did. Each is looked at once per install. */
-    public const MOVED = ['forms', 'newsletter'];
+    public const MOVED = ['forms', 'newsletter', 'admin-bar'];
 
     public function run(): void
     {
@@ -59,6 +60,9 @@ final class Bootstrap
                     $s['plugins'][$id] ??= $st;   // never override a choice someone made meanwhile
                 }
                 $s['plugins_seen'] = array_values(array_unique([...(array) ($s['plugins_seen'] ?? []), ...self::MOVED]));
+                if (isset($state['admin-bar'])) {
+                    unset($s['admin_bar']);   // now the plugin's switch
+                }
                 return $s;
             });
         } catch (\Throwable) {
@@ -75,6 +79,9 @@ final class Bootstrap
         }
         if (self::subscribes($forms) || $this->hasRows('subscribers')) {
             $out[] = 'newsletter';
+        }
+        if (!empty($this->app->settings()['admin_bar'])) {
+            $out[] = 'admin-bar';
         }
         return $out;
     }

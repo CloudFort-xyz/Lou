@@ -8,12 +8,16 @@ use Lou\App;
 use Lou\Build\Builder;
 use Lou\Env;
 use Lou\Http\Request;
+use Lou\Plugin\Plugins;
+use Lou\Plugin\Stub;
 use Lou\Settings;
 use Lou\Support\Fs;
 
 /**
  * The admin bar: a slim bar at the top of the live site for people signed in to the admin (Settings → Admin bar,
- * off by default; each user can hide it under Profile).
+ * off by default; each user can hide it under Profile). Switching it on enables the official plugin "admin-bar"
+ * (plugins/admin-bar), which owns the public files bar.php and bar.css: while it is off they don't exist. The rest
+ * stays here, because the admin's own pages and its logout set and clear the cookie.
  *
  * Visitors never get any of it. Live pages stay plain static files, with no script and no link to the admin. While
  * the bar is on, every live build writes a marked region into the web root's .htaccess (`# LOU:ADMIN-BAR`). That
@@ -53,16 +57,37 @@ final class AdminBar
     {
     }
 
-    /** Site-wide switch (Settings → Admin bar), a server setting in var/settings.json. */
+    /** The official plugin that holds the bar's public files. */
+    public const PLUGIN = 'admin-bar';
+
+    /** Site-wide switch (Settings → Admin bar, Settings → Plugins): the plugin admin-bar is enabled. */
     public function enabled(): bool
     {
-        return !empty($this->app->settings()['admin_bar']);
+        return Plugins::of($this->app)->isActive(self::PLUGIN);
     }
 
-    /** Turns the bar on or off for the site and updates the live .htaccess at once (no publish needed). */
+    /**
+     * Turns the bar on or off for the site (enables or disables the plugin, installing the copy that came with Lou
+     * when needed) and updates the live site at once: no publish, no rebuild.
+     */
     public function setEnabled(bool $on): void
     {
-        Settings::put($this->app, 'admin_bar', $on ? true : null);
+        $installed = Plugins::of($this->app)->get(self::PLUGIN) !== null;
+        if ($on && !$installed) {
+            Plugins::installSeed($this->app, self::PLUGIN);
+        }
+        Settings::update($this->app, static function (array $s) use ($on, $installed): array {
+            unset($s['admin_bar']);   // the switch before the bar became a plugin
+            if ($on || $installed) {
+                $s['plugins'] = (array) ($s['plugins'] ?? []);
+                $s['plugins'][self::PLUGIN] = ['enabled' => $on] + (array) ($s['plugins'][self::PLUGIN] ?? []);
+            }
+            return $s;
+        });
+        Plugins::forget($this->app);
+        if ($on && !$this->enabled()) {
+            throw new \Lou\LouException(Plugins::of($this->app)->problems()[self::PLUGIN] ?? 'The admin bar plugin could not be loaded');
+        }
         $this->apply();
     }
 
@@ -221,7 +246,10 @@ final class AdminBar
         return (string) preg_replace_callback($re, static fn (): string => $region, $htaccess, 1);
     }
 
-    /** Puts the current state into the live .htaccess; a site built before the bar existed is rebuilt once. */
+    /**
+     * Puts the current state into the live site: the .htaccess region, and bar.php and bar.css in the endpoint folder
+     * (written while on, removed while off). A site built before the bar existed is rebuilt once.
+     */
     public function apply(): void
     {
         $file = $this->app->outputDir() . '/.htaccess';
@@ -234,9 +262,20 @@ final class AdminBar
             (new Builder(new App($this->app->root)))->build();
             return;
         }
+        $dir = $this->app->outputDir() . $this->app->endpoint();
+        $plugin = Plugins::of($this->app)->get(self::PLUGIN);
+        if ($this->enabled() && $plugin !== null && is_dir($dir)) {
+            // the files first, so the rule never points at a missing bar.php
+            Fs::write("$dir/bar.php", Stub::source($this->app->root, self::PLUGIN, 'bar'));
+            Fs::copyFile("$plugin->dir/public/bar.css", "$dir/bar.css");
+        }
         if ($new !== $now) {
             Fs::write($file, $new);
             @chmod($file, 0644);
+        }
+        if (!$this->enabled()) {
+            @unlink("$dir/bar.php");
+            @unlink("$dir/bar.css");
         }
     }
 
