@@ -15,7 +15,7 @@ text of its GitHub release (`php lou release-notes --version=X`).
 ### Changed
 
 - **Simpler Dashboard.** The line under the widgets about the page editor and assistants is gone. Assistants are
-  still set up under Settings → AI assistants.
+  still set up under Users → AI assistants.
 
 ## 0.11.1
 
