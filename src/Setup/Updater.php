@@ -276,6 +276,7 @@ final class Updater
     /** Downloads the release found by the last check and returns the zip's path in var/updates/. */
     public function download(): string
     {
+        $this->noUnfinishedJob();
         $last = $this->lastCheck();
         $url = is_array($last) ? (string) ($last['url'] ?? '') : '';
         if (!$this->trustedUrl($url)) {
@@ -288,6 +289,17 @@ final class Updater
         $file = $this->app->varDir . '/updates/lou-' . preg_replace('/[^0-9A-Za-z.-]/', '', (string) $last['version']) . '.zip';
         Fs::write($file, $res['body']);
         return $file;
+    }
+
+    /**
+     * Refuses while a publish or rebuild (Lou\Build\Job) is unfinished: a paused publish would keep waiting unseen
+     * behind the update, and the rebuild the update needs can't run until it is continued or cancelled.
+     */
+    private function noUnfinishedJob(): void
+    {
+        if (($job = \Lou\Build\Job::active($this->app)) !== null) {
+            throw \Lou\Build\Job::busy($job);
+        }
     }
 
     /**
@@ -305,6 +317,7 @@ final class Updater
         if (($why = $this->blocked()) !== null) {
             throw new LouException($why);
         }
+        $this->noUnfinishedJob();
         $dir = $this->app->varDir . '/updates/.unpacked-' . bin2hex(random_bytes(4));
         $release = Release::extract($zipFile, $dir, $unsigned ? false : $this->publicKey);
         try {

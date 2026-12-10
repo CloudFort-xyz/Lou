@@ -27,7 +27,8 @@ use Lou\Support\Git;
  * - render:  Builder::step() renders pages until the budget is used
  * - finish:  Builder::end() writes the rest and swaps the build in; (publish) previews, Git; then done
  *
- * The live site changes only in finish. One job at a time (var/jobs/active.json); while it is unfinished, a
+ * The live site changes only in finish. Its history entry stays pending until then (History::settle(), called by
+ * every live build), so history and the assistants never call an unfinished publish live. One job at a time (var/jobs/active.json); while it is unfinished, a
  * second publish and other live builds wait for it. A job nobody continues stays paused: the admin offers to
  * continue or cancel it, `php lou jobs run` finishes it, and after DROP_AFTER it is dropped.
  */
@@ -316,7 +317,8 @@ final class Job
         }
         $history = new History($this->app);
         $safety = basename((new Backup($this->app))->create(null, null, 30));
-        $entry = $history->record($s->changes(), $s->siteDir(), $this->by(), $meta['submissions']);
+        // pending until a live build swaps in (Builder::end settles it), so history never calls an unfinished publish live
+        $entry = $history->record($s->changes(), $s->siteDir(), $this->by(), $meta['submissions'], true);
         try {
             $applied = $s->apply(!empty($p['force']));
             DesignImport::confirm($this->app);
@@ -337,9 +339,6 @@ final class Job
         $applied = $this->data['applied'] ?? null;
         $git = null;
         if ($this->kind() === self::PUBLISH) {
-            if (!empty($this->data['history'])) {
-                (new History($this->app))->annotate((string) $this->data['history'], ['build' => $result['id']]);
-            }
             $previews->revokeSource('staging');
             $db?->audit('editor', 'publish', $result['id'] . ($applied ? ': ' . implode(', ', $applied) : ''), $this->by());
             if ($applied && !empty($this->app->config['git']['commit']) && Git::available($this->app->root)) {

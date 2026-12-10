@@ -1,6 +1,11 @@
 <p><a href="<?= $self ?>?r=history">← <?= $t('History') ?></a></p>
 <h1><?= $t('Published {!time}', ['time' => $time($entry['at'])]) ?></h1>
 <p><?= $t('by {name}', ['name' => $entry['by']]) ?></p>
+<?php if (!Lou\Content\History::isLive($entry)): ?>
+  <div class="notice notice-warn"><strong><?= $t('Not live yet.') ?></strong> <?= $t('The publish was not finished, so the live site doesn\'t show these changes yet. They go live with the next publish or rebuild.') ?></div>
+<?php elseif (isset($entry['live_at']) && strtotime($entry['live_at']) - strtotime($entry['at']) > 60): /* later than its publish: it waited (paused or cancelled) */ ?>
+  <p class="muted"><?= $t('Live since {!time}.', ['time' => $time($entry['live_at'])]) ?></p>
+<?php endif ?>
 <?php foreach ($entry['submissions'] as $sub): ?>
   <blockquote class="pre"><?= $sub['summary'] !== '' ? $e($sub['summary']) : $t('(no summary)') ?> <small class="muted">— <?= $e($who($sub['by'])) ?></small></blockquote>
 <?php endforeach ?>

@@ -8,7 +8,8 @@
   <tbody>
   <?php foreach ($entries as $en): ?>
     <tr>
-      <td><a href="<?= $self ?>?r=history-entry&amp;id=<?= $e($en['id']) ?>"><?= $time($en['at']) ?></a><small class="muted"><?= $t('by {name}', ['name' => $en['by']]) ?></small></td>
+      <td><a href="<?= $self ?>?r=history-entry&amp;id=<?= $e($en['id']) ?>"><?= $time($en['at']) ?></a><small class="muted"><?= $t('by {name}', ['name' => $en['by']]) ?></small>
+        <?php if (!Lou\Content\History::isLive($en)): ?><span class="badge badge-warn" title="<?= $t('The publish was not finished, so the live site doesn\'t show these changes yet. They go live with the next publish or rebuild.') ?>"><?= $t('Not live yet') ?></span><?php endif ?></td>
       <td><?php foreach ($en['submissions'] as $sub): ?><div><?= $sub['summary'] !== '' ? $e(mb_strimwidth($sub['summary'], 0, 120, '…')) : '<span class="muted">' . $t('(no summary)') . '</span>' ?> <small class="muted"><?= $e($who($sub['by'])) ?></small></div><?php endforeach ?></td>
       <td><?php foreach ($en['files'] as $path => $kind): ?><a href="<?= $self ?>?r=history&amp;file=<?= $e(rawurlencode($path)) ?>"><code><?= $e($path) ?></code></a><?= $kind !== 'modified' ? ' <small class="muted">' . $t($kind) . '</small>' : '' ?><br><?php endforeach ?></td>
     </tr>

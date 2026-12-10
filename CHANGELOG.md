@@ -48,6 +48,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### Fixed
 
+- **An unfinished publish no longer looks published.** If you leave the progress page, a publish pauses until
+  someone presses Continue. History and the dashboard now mark it "Not live yet" until a build really puts it on
+  the live site, and assistants see `status: "pending"` in `list_site_updates` plus an `unfinished_publish` note
+  in `describe_site`, so they can tell you to press Continue.
+- **No Lou update while a publish is waiting.** Updates shows "Finish the publish first" with a Continue link, and
+  the update (also `php lou update`) waits until the publish is continued or cancelled.
+- **The progress page asks before you leave it**, because leaving pauses the publish.
 - **No error right after updating.** Updating could leave one request failing ("Trait … not found") while PHP's
   opcode cache still held old files. Lou now clears that cache as soon as new code is in place.
 - **Entry form: the required `*` sits next to the field name.** With help text or a "the same in every
