@@ -11,6 +11,8 @@ use Lou\Build\Output;
 use Lou\Env;
 use Lou\LouException;
 use Lou\Mail\MailSettings;
+use Lou\Plugin\Bootstrap;
+use Lou\Plugin\Plugins;
 use Lou\Support\Fs;
 
 /**
@@ -219,6 +221,18 @@ final class Installer
             }
             Fs::writeJson($settingsFile, $settings);
             $app = new App($this->root);
+            // plugins: the ones ticked, plus any the site already uses (a site zip with forms needs Forms)
+            $state = [];
+            $want = array_unique([...array_filter(array_keys(Plugins::seeds($this->root)), static fn (string $id): bool => $get("plugin_$id") === '1'),
+                ...(new Bootstrap($app))->needed()]);
+            foreach ($want as $id) {
+                Plugins::installSeed($app, $id);
+                $state[$id] = ['enabled' => true];
+            }
+            $settings['plugins'] = $state;
+            Fs::writeJson($settingsFile, $settings);
+            Plugins::forget($app);
+            $app = new App($this->root);
             if ($mail['smtp'] !== null) {
                 Env::storeAdminSecret($app, 'smtp', $mail['smtp']);
             }
@@ -233,6 +247,7 @@ final class Installer
                 Fs::removeDir($siteDir);
                 @unlink($this->root . '/var/lou.sqlite');
                 @unlink($this->root . '/var/deploy-design.json');
+                Fs::removeDir($this->root . '/plugins');
             }
             throw $e;
         } finally {

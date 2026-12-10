@@ -115,6 +115,7 @@ final class InstallerApp
             'root'       => $this->installer->display($this->root),
             'keyFile'    => $this->installer->display($this->installer->keyFile()),
             'maxUpload'  => (string) ini_get('upload_max_filesize'),
+            'plugins'    => \Lou\Plugin\Plugins::seeds($this->root),
         ]);
         try {
             $this->installer->key();   // make sure the key file exists before anyone is asked for it

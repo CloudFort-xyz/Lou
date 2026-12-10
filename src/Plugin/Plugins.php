@@ -306,11 +306,33 @@ final class Plugins
      */
     public static function seedDir(App $app): ?string
     {
+        return self::seedDirFor($app->root);
+    }
+
+    /** seedDir() for an install root without an App yet (the web installer). */
+    public static function seedDirFor(string $root): ?string
+    {
         $code = dirname(__DIR__, 2);
         if (is_dir("$code/starters/plugins")) {
             return "$code/starters/plugins";
         }
-        return realpath($code) !== realpath($app->root) && is_dir("$code/plugins") ? "$code/plugins" : null;
+        return realpath($code) !== realpath($root) && is_dir("$code/plugins") ? "$code/plugins" : null;
+    }
+
+    /** The official plugins that came with this Lou (for the web installer). @return array<string, Manifest> */
+    public static function seeds(string $root): array
+    {
+        $dir = self::seedDirFor($root);
+        $out = [];
+        foreach ($dir !== null ? (glob("$dir/*/plugin.json") ?: []) : [] as $json) {
+            try {
+                $m = Manifest::fromDir(dirname($json), true);
+                $out[$m->id] = $m;
+            } catch (LouException) {
+            }
+        }
+        ksort($out);
+        return $out;
     }
 
     /** Installs the plugin that came with this Lou (seedDir()) into plugins/<id>, replacing what is there. */

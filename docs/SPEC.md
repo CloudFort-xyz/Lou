@@ -2011,7 +2011,9 @@ default. A local plugin can only empty tables named after it.
 with Lou's release key, into the rolling `plugins` GitHub release, together
 with `plugins.json` and its signature. The admin downloads that list (it must
 be signed, and a list older than one already seen is refused), offers
-installs and updates, and checks each zip's checksum and signature. A zip can
+installs and updates (the daily update check fetches it too: Updates lists
+plugin updates, Settings → Plugins shows a badge), and checks each zip's
+checksum and signature. The web installer asks which plugins to turn on. A zip can
 also be uploaded: signed by Lou it is an official plugin; unsigned it is
 accepted only with local plugins switched on in `.env.php`, after the admin
 types their password (and two-step code) again, and Settings → Plugins then

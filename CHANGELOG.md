@@ -19,6 +19,10 @@ text of its GitHub release (`php lou release-notes --version=X`).
   has forms: Lou turns the plugin on by itself, from the copy that comes with the release. Sites without forms
   no longer have a form endpoint at all.
 
+- **Plugin updates and the installer.** The daily update check also fetches Lou's plugin list: Dashboard →
+  Updates lists newer plugin versions, and Settings → Plugins shows a badge. The web installer asks which plugins
+  to turn on (a site that already uses one gets it either way).
+
 ### Changed
 
 - **New form helpers: `$v->forms->attrs()`, `$v->forms->fields()` and `$v->forms->captcha()`.** The old
