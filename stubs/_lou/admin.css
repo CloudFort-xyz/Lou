@@ -305,6 +305,9 @@ ul.small{font-size:13px;margin:.2rem 0}ul.small code{overflow-wrap:anywhere}
 /* a <pre> one-liner is as tall as the button: (button line - pre line) / 2 + the button's padding */
 .field-row>pre.code{border-radius:var(--radius);padding:calc((1.4em * 14 / 13 - 1.45em) / 2 + .38rem) .75rem}
 pre.wrap{white-space:pre-wrap;overflow-wrap:anywhere}
+/* CopyField::prose(): a prompt or report, full width and wrapping, with its Copy button underneath */
+.copy-block{margin:.5rem 0 1rem}
+.copy-block>pre.code{margin:0 0 .4rem;border-radius:var(--radius)}
 time{white-space:nowrap}
 .btn.is-done{border-color:var(--ok);color:var(--ok);background:var(--ok-bg)}
 .btn-primary.is-done{color:var(--on-accent);background:var(--ok)}
