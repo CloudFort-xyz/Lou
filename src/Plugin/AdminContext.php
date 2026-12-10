@@ -24,6 +24,16 @@ final class AdminContext
     ) {
     }
 
+    /**
+     * The same page, request and user, as another enabled plugin (null when it is off): for a plugin whose callback
+     * runs on another plugin's page (Forms' forms.submission-view) and renders its own views.
+     */
+    public function asPlugin(string $id): ?self
+    {
+        $other = $this->plugin->other($id);
+        return $other === null ? null : new self($other, $this->req, $this->db, $this->fn);
+    }
+
     public function app(): App
     {
         return $this->plugin->app;

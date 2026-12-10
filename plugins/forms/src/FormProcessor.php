@@ -55,11 +55,12 @@ final class FormProcessor
      */
     public static function withExtensions(App $app, Database $db, Integrations $integrations, array $actions, array $fields, ?int $now = null): self
     {
-        $pick = static function (array $list, string $interface): array {
+        // each is constructed with the App (a class without a constructor, or one that takes nothing, ignores it)
+        $pick = static function (array $list, string $interface) use ($app): array {
             $out = [];
             foreach ($list as $e) {
                 if (is_array($e) && is_string($e['name'] ?? null) && is_string($e['class'] ?? null) && is_subclass_of($e['class'], $interface)) {
-                    $out[$e['name']] = new $e['class']();
+                    $out[$e['name']] = new $e['class']($app);
                 }
             }
             return $out;
@@ -77,8 +78,13 @@ final class FormProcessor
         }
         $formId = $req->input('form');
         $def = $this->app->config['forms'][$formId] ?? null;
+        // too big for this form, or bigger than PHP's post_max_size (then PHP dropped the whole post, even the form id)
         if ($req->contentLength > self::MAX_BODY + (is_array($def) ? $this->extraBytes($def) : 0)) {
-            return new Response(413);
+            $lang = in_array($req->input('lang'), $this->app->config['languages'], true) ? $req->input('lang') : $this->app->config['default_language'];
+            $t = new Strings($this->app, $lang);
+            return $req->wantsJson()
+                ? Response::json(413, ['ok' => false, 'message' => $t->get('form.error.too_large'), 'errors' => (object) []])
+                : Response::html(413, $this->messagePage($t, $t->get('form.error.too_large'), [], $req->header('referer')));
         }
         $lang = in_array($req->input('lang'), $this->app->config['languages'], true)
             ? $req->input('lang') : $this->app->config['default_language'];

@@ -1990,6 +1990,14 @@ whose rules start with its name, e.g. `'cv' => 'file|types:pdf'`, is checked
 by `validate()` before anything is stored, may raise the request size limit
 with `maxBytes()`, and `store()` keeps it once the submission has its id; its
 return value is what the submission stores).
+Field types and actions are constructed with the `App`. Two more points
+reach the submission page: `forms.submission-view` (callables
+`fn(AdminContext, array $row): string`, HTML shown under the values) and
+`forms.submission-deleted` (`fn(AdminContext, int $id)`, after a submission
+is deleted). A callback that renders its own views first switches with
+`$a->asPlugin('<its id>')`. A post larger than the form allows (or than PHP's
+`post_max_size`, which drops the whole post) gets a 413 with
+`form.error.too_large`.
 
 ```
 plugins/<id>/            official plugins (signed by Lou), installed from Settings → Plugins
@@ -2052,6 +2060,51 @@ still work and call `$v->forms->attrs()`, `->fields()` and `->captcha()`.
 Live builds warn about them, and Site health, Review and Settings → Plugins
 list where they are, with a prompt to paste into an assistant. They will be
 removed in a later version.
+
+**Form uploads** (official plugin `form-uploads`, needs Forms) adds the
+`file` field type: `'cv' => 'file|required|types:pdf,docx|max_kb:5000'`,
+`'photos' => 'file|types:images|count:3'`. `types:` takes jpg, png, webp, gif,
+pdf, docx, xlsx, pptx, odt, ods, odp, txt or the groups `images`, `documents`,
+`text` (default: images and PDF); SVG, HTML, scripts, archives, doc/xls/ppt,
+RTF and macro-enabled formats are never accepted. Ceilings in code: 20 MB a
+file (`max_kb`), 10 files a field (`count`). `$v->forms->attrs()` adds
+`enctype="multipart/form-data"` to a form with a file field.
+
+- **Checks, before anything is stored** (after Forms' spam checks): the form
+  must have a security check and the signed timestamp token (so JavaScript is
+  needed); count and size; the storage quota and the visitor's daily bytes
+  (keyed by the hashed IP the submission keeps); then per file the extension,
+  the format's signature and finfo must agree (`Inspector`). Images: at most 40
+  megapixels by the header, then re-encoded by GD (`ImageProcessor`, max 2560
+  px wide), so EXIF/GPS and hidden payloads are gone. PDF: `%PDF-`/`%%EOF`,
+  refused when it names `/JavaScript`, `/JS`, `/Launch`, `/EmbeddedFile(s)`,
+  `/RichMedia`, `/XFA`, `/ImportData` or `/Encrypt`, also behind `#xx` name
+  escapes and inside Flate streams (up to 20 MB inflated). Office (OOXML,
+  ODF): read with `ZipArchive` without unpacking, at most 2 000 entries and
+  100 MB unpacked, no `..` names, the format's main part present, no
+  `vbaProject.bin`, `macroEnabled` types, `.bin` OLE parts, ActiveX or ODF
+  `Basic/`/`Scripts/`. txt: UTF-8 without NUL. A refusal names the field and
+  the reason (`form.error.file_type`, `file_size`, `file_count`,
+  `file_unsafe`, `file_failed`, `uploads_paused`).
+- **Storage:** `var/plugins/form-uploads/<submission id>/<32 hex>` (no
+  extension, 0600, a deny-all `.htaccess`), table `submission_files` (name
+  cleaned of paths, control and bidi characters; type; bytes; SHA-256; image
+  size). The submission stores "name (size)" for the field, which is what
+  emails and webhooks get: files are never attached or sent anywhere.
+- **Admin:** the submission page lists the files (thumbnails for images) with
+  Download (editors and admins; never through MCP). Downloads carry Lou's own
+  Content-Type, `attachment`, `nosniff`, `CSP: sandbox`,
+  `Cross-Origin-Resource-Policy: same-origin`, `no-store`, and are written to
+  the audit log. Deleting a submission deletes its files. **Form uploads**
+  (admins) shows storage use, the forms that take files, PHP's effective
+  limits, and the settings `plugins.form-uploads.settings`: `quota_mb` (500),
+  `visitor_mb` a day (30), `keep_days` (90; 0 keeps files until the submission
+  is deleted; a form's `keep_files_days` wins).
+- **Clean up** (no cron): the first Dashboard of the day, now and then on a
+  submit, the Clean up button and `php lou uploads cleanup` delete files past
+  their keep time (the row stays, marked), files of deleted submissions,
+  folders nothing knows and temp files older than an hour. A file the host's
+  malware scanner removed shows as missing.
 
 ## 9. LLM bridge
 
