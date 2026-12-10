@@ -349,3 +349,9 @@ test('plugins: the installer offers the plugins that came with Lou, and Updates 
     contains($plugins, '9.0.0 available');
     contains($plugins, '1 plugin update');
 });
+
+test('plugins: right after an update from 0.10, a cached old AdminApp still finds its traits', function () {
+    // 0.10's AdminApp used Routes\SubmissionRoutes; PHP's opcode cache can serve it for a moment after the update
+    check(trait_exists(Lou\Admin\Routes\SubmissionRoutes::class) && (new ReflectionClass(Lou\Admin\Routes\SubmissionRoutes::class))->getMethods() === [], 'empty stand-in trait');
+    contains((string) file_get_contents(dirname(__DIR__, 2) . '/src/Setup/Deployer.php'), 'self::clearOpcache();');
+});

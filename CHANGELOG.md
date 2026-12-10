@@ -37,6 +37,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 ### Fixed
 
+- **No error right after updating.** Updating could leave one request failing ("Trait … not found") while PHP's
+  opcode cache still held old files. Lou now clears that cache as soon as new code is in place.
 - **Entry form: the required `*` sits next to the field name.** With help text or a "the same in every
   language" note, the asterisk and the note had each dropped onto a row of their own.
 - **Entry form uses wide screens.** The entry and page fields form is wider, and on wide screens short fields

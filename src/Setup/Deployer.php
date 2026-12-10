@@ -110,6 +110,7 @@ final class Deployer
             Fs::removeDir($stage);
         }
         @chmod("$target/lou", 0755);
+        self::clearOpcache();
         // official plugins the install has get the newer version that came with this code (never an older one: a
         // plugin updated from the plugin list may be ahead of it)
         foreach (glob("$target/plugins/*/plugin.json") ?: [] as $json) {
@@ -239,5 +240,17 @@ final class Deployer
             throw new LouException("Cannot move $new to $dest");
         }
         is_dir($old) ? Fs::removeDir($old) : unlink($old);
+    }
+
+    /**
+     * PHP's opcode cache keeps compiled files by path and only looks at them again every few seconds (or never, on
+     * some hosts). After new code is swapped in, a request could run old cached files together with new ones, or
+     * look for a file that is gone. Clear it right away.
+     */
+    public static function clearOpcache(): void
+    {
+        if (function_exists('opcache_reset')) {
+            @opcache_reset();
+        }
     }
 }
