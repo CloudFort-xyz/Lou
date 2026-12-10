@@ -26,6 +26,13 @@ final class FormHelpers
     public function attrs(string $formId): string
     {
         $attrs = ' method="post" action="' . Html::escape($this->ctx->app->endpoint('submit')) . '" data-form';
+        // a form with a file field (Form uploads plugin) has to send multipart
+        foreach ((array) ($this->ctx->app->config['forms'][$formId]['fields'] ?? []) as $rules) {
+            if (explode('|', (string) $rules)[0] === 'file') {
+                $attrs .= ' enctype="multipart/form-data"';
+                break;
+            }
+        }
         if ($this->protection()->formCaptcha($formId) === 'recaptcha') {
             $attrs .= ' data-recaptcha="' . Html::escape($this->protection()->siteKey('recaptcha')) . '"';
         }

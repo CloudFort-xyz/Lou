@@ -83,7 +83,14 @@ final class AdminPages
             $row['read_by'] = $this->a->user();
             $this->a->db->run('UPDATE submissions SET read_at = ?, read_by = ? WHERE id = ? AND read_at IS NULL', [$row['read_at'], $row['read_by'], $row['id']]);
         }
-        return $this->a->page($this->a->tr('Submission #{id}', ['id' => $row['id']]), 'submission', ['row' => $row]);
+        // what other plugins show for it (Form uploads: the files that came with it)
+        $extra = [];
+        foreach ($this->a->plugin->extensions('forms.submission-view') as $fn) {
+            if (is_callable($fn)) {
+                $extra[] = (string) $fn($this->a, $row);
+            }
+        }
+        return $this->a->page($this->a->tr('Submission #{id}', ['id' => $row['id']]), 'submission', ['row' => $row, 'extra' => $extra]);
     }
 
     public function rGetExport(): Response
@@ -97,6 +104,11 @@ final class AdminPages
     {
         $id = (int) $this->a->req->input('id');
         $this->a->db->run('DELETE FROM submissions WHERE id = ?', [$id]);
+        foreach ($this->a->plugin->extensions('forms.submission-deleted') as $fn) {
+            if (is_callable($fn)) {
+                $fn($this->a, $id);
+            }
+        }
         $this->a->db->audit('admin', 'delete-submission', (string) $id, $this->a->user());
         return $this->a->done('submissions', $this->a->tr('The submission was deleted.'));
     }

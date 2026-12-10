@@ -28,6 +28,12 @@ text of its GitHub release (`php lou release-notes --version=X`).
   MCP on puts them back at once; when its time is up, they go on the next request.
 - **Forms can be extended by plugins.** Plugins can add form actions and field types (`forms.action`,
   `forms.field`), which is how Newsletter adds `subscribe` and how file uploads will come.
+- **Form uploads plugin.** Forms can take files: `'cv' => 'file|required|types:pdf,docx|max_kb:5000'`. Files
+  are checked by content (not by name), images are re-encoded so location data and anything hidden in them is
+  gone, PDFs with scripts, attachments or encryption and Office files with macros are refused, and everything
+  is kept outside the website. Editors download files on the submission's page; emails only name them. Admins
+  set the storage limit, a daily limit per visitor and how long files are kept (90 days by default) on the new
+  Form uploads page. See "Form uploads" in docs/SPEC.md (8.6).
 - **Plugin updates and the installer.** The daily update check also fetches Lou's plugin list: Dashboard →
   Updates lists newer plugin versions, and Settings → Plugins shows a badge. The web installer asks which plugins
   to turn on (a site that already uses one gets it either way).

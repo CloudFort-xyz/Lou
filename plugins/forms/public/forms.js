@@ -30,7 +30,7 @@
 
   function showErrors(form, errors) {
     Object.keys(errors || {}).forEach(function (name) {
-      var field = form.elements[name];
+      var field = form.elements[name] || form.elements[name + '[]'];   // name="photos[]" for several files
       if (!field || !field.insertAdjacentElement) return;
       field.setAttribute('aria-invalid', 'true');
       var msg = document.createElement('span');

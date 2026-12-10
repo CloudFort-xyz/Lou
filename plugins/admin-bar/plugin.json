@@ -2,7 +2,7 @@
     "id": "admin-bar",
     "name": "Admin bar",
     "version": "1.0.0",
-    "lou": ">=0.11 <1.0",
+    "lou": ">=0.10.1 <1.0",
     "summary": "A slim bar at the top of the live site for people signed in to the admin, with links to edit the page. Visitors never see it.",
     "exposes": {
         "public_endpoints": ["bar"],
