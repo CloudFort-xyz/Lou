@@ -1,0 +1,16 @@
+{
+    "id": "form-uploads",
+    "name": "Form uploads",
+    "version": "1.0.0",
+    "lou": ">=0.10.1 <1.0",
+    "requires": ["forms"],
+    "summary": "Lets visitors attach files (images, PDF, Office documents) to forms. Files are checked, kept outside the website and only staff can download them in the admin.",
+    "exposes": {
+        "stores_visitor_data": true,
+        "outside_services": []
+    },
+    "data": {
+        "tables": ["submission_files"],
+        "var": ["plugins/form-uploads"]
+    }
+}

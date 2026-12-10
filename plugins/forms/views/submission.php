@@ -9,6 +9,7 @@
     <dt><?= $e($k) ?></dt><dd class="pre"><?= $e($v) ?></dd>
   <?php endforeach ?>
 </dl>
+<?php foreach ($extra ?? [] as $html): ?><?= $html ?><?php endforeach ?>
 <?php if ($results): ?>
 <h2><?= $t('Actions') ?></h2>
 <ul><?php foreach ($results as $r): ?><li><?= $e($r['action']) ?>: <?= $r['ok'] ? $t('ok') : $t('failed: {error}', ['error' => $r['error'] ?? '']) ?></li><?php endforeach ?></ul>

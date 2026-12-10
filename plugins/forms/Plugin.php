@@ -11,7 +11,8 @@ use Lou\Plugin\Registry;
 /**
  * Forms: everything visitors send to the site. The public endpoint (<endpoint folder>/submit), the template helpers
  * ($v->forms->attrs/fields/captcha), forms.js, the Forms admin page and `php lou retry|submissions`. Other plugins add
- * actions and field types (extension points forms.action and forms.field).
+ * actions and field types (extension points forms.action and forms.field), and parts of the submission page
+ * (forms.submission-view, forms.submission-deleted).
  * Forms are defined under 'forms' in site/config.php; Lou keeps the mailer, the spam checks and the database.
  */
 final class Plugin implements \Lou\Plugin\Plugin
@@ -23,6 +24,10 @@ final class Plugin implements \Lou\Plugin\Plugin
         // $r->extend('forms.action', ['name' => …, 'class' => <Action>]), $r->extend('forms.field', ['name' => …, 'class' => <FieldType>])
         $r->extensionPoint('forms.action');
         $r->extensionPoint('forms.field');
+        // and to the submission page: fn(AdminContext, array $row): string HTML shown under the values (Form uploads: the files),
+        // and fn(AdminContext, int $id) called after a submission was deleted (to delete what belongs to it)
+        $r->extensionPoint('forms.submission-view');
+        $r->extensionPoint('forms.submission-deleted');
         $r->asset('forms.js');
         $r->viewHelpers(FormHelpers::class);
         // Lou 0.10 and earlier had these on $v itself; they keep working until the deprecation period ends
