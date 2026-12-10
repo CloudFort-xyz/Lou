@@ -41,4 +41,6 @@ test('copy fields: every Copy button on the admin pages sits in a .field-row nex
     contains($css, 'input,textarea,select{font:inherit;line-height:1.4;padding:.38rem .55rem;', 'fields have the line height and padding of .btn');
     contains($css, '.btn{font:inherit;display:inline-flex;align-items:center;gap:.35rem;padding:.38rem .85rem;border:1px solid var(--accent);border-radius:var(--radius);background:var(--btn-bg);color:var(--accent);cursor:pointer;text-decoration:none;line-height:1.4;');
     contains($css, '.field-row{display:flex;align-items:stretch;');
+    $p = CopyField::prose('prompt', "Line one <b>\nLine two", 'Copy the prompt', 'Copy');
+    check($p === '<div class="copy-block"><pre class="code wrap" id="prompt">Line one &lt;b&gt;' . "\n" . 'Line two</pre><button class="btn" type="button" data-copy="prompt" aria-label="Copy the prompt">Copy</button></div>', $p);
 });

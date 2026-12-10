@@ -11,6 +11,7 @@ namespace Lou\Admin;
  *
  *   <?= CopyField::value('sitemap-url', $url, $t('Sitemap address'), $t('Copy')) ?>     an address, token or key
  *   <?= CopyField::text('csp-policy', $policy, $t('Copy {what}', ['what' => 'CSP']), $t('Copy')) ?>  a command, config or list
+ *   <?= CopyField::prose('prompt', $prompt, $t('Copy the prompt'), $t('Copy')) ?>  a prompt or report: full width, wraps, button below
  *
  * The label is for screen readers: it names the field (value) or the button (text, e.g. "Copy the curl example").
  * Labels and button texts are HTML (what $t returns); the value is escaped here.
@@ -37,6 +38,18 @@ final class CopyField
         $wrap = str_contains($text, "\n") ? '' : ' wrap';
         return '<div class="field-row field-row-top">'
             . '<pre class="code' . $wrap . '" id="' . $id . '">' . self::e($text) . '</pre>'
+            . self::button($id, $button, false, $label) . '</div>';
+    }
+
+    /**
+     * Longer writing meant to be pasted elsewhere, such as a prompt for an assistant or a problem report: the text
+     * wraps across the full width (it never scrolls sideways) and the button sits underneath.
+     */
+    public static function prose(string $id, string $text, string $label, string $button): string
+    {
+        $id = self::id($id);
+        return '<div class="copy-block">'
+            . '<pre class="code wrap" id="' . $id . '">' . self::e($text) . '</pre>'
             . self::button($id, $button, false, $label) . '</div>';
     }
 

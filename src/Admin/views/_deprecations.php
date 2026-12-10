@@ -8,7 +8,7 @@
 <?php if ($deprecated): ?>
   <div class="notice notice-warn"><strong><?= $t('The site\'s templates use old form helpers.') ?></strong>
     <?= $t('They still work, but a later Lou version removes them. Ask your assistant to update them: copy this prompt and paste it into the chat.') ?>
-    <?= Lou\Admin\CopyField::text('deprecation-prompt', Lou\Plugin\Deprecations::prompt($deprecated), $t->plain('Prompt for your assistant'), $t->plain('Copy')) ?>
+    <?= Lou\Admin\CopyField::prose('deprecation-prompt', Lou\Plugin\Deprecations::prompt($deprecated), $t->plain('Prompt for your assistant'), $t->plain('Copy')) ?>
     <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
       <ul><?php foreach ($deprecated as $d): ?><li><code><?= $e($d['file']) ?>:<?= (int) $d['line'] ?></code> <code><?= $e($d['old']) ?></code> → <code><?= $e($d['new']) ?></code></li><?php endforeach ?></ul>
     </details></div>

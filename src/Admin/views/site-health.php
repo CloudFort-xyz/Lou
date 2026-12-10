@@ -87,7 +87,7 @@ $kindBadge = static fn (string $kind): string => match ($kind) {
       </dl>
       <?php if ($g['detail'] !== ''): ?><pre class="code problem-detail"><?= $e($g['detail']) ?></pre><?php endif ?>
       <p class="muted"><?= $t('This is what a report holds. Personal data, paths and keys were left out. Send it to whoever looks after the site, or, if it looks like a problem in Lou itself, report it on GitHub, where you can read it once more before sending.') ?></p>
-      <?= CopyField::text('report-' . $g['id'], $report, $t('Copy the report'), $t('Copy')) ?>
+      <?= CopyField::prose('report-' . $g['id'], $report, $t('Copy the report'), $t('Copy')) ?>
       <p><a class="btn" href="<?= $e(Reporter::issueUrl($g, $repo)) ?>" target="_blank" rel="noopener noreferrer"><?= $t('Report on GitHub') ?></a></p>
     </details>
   </li>
