@@ -2298,7 +2298,8 @@ without approval.
   rate-limited.
 - **REST fallback.** `POST /_lou/mcp.php?tool=<name>` with a JSON object body
   returns `{"ok": true, "result": …}`. `GET /_lou/mcp.php?openapi` describes
-  it (OpenAPI 3.1, generated from the same tool definitions).
+  it (OpenAPI 3.1, generated from the same tool definitions). Usage, errors
+  and limits are in [api.md](api.md).
 
 ### Drafts for assistants
 
