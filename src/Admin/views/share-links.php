@@ -3,7 +3,7 @@
 $base = rtrim((string) ($baseUrl ?? ''), '/');
 ?>
 <h1><?= $t('Shared preview links') ?></h1>
-<?php if (!$previews): ?><p class="muted"><?= $t('None. Create one from the page editor to show your draft to someone.') ?></p><?php else: ?>
+<?php if (!$previews): ?><div class="empty"><p class="muted"><?= $t('None. Create one from the page editor to show your draft to someone.') ?></p></div><?php else: ?>
 <table class="table list">
   <thead><tr><th><?= $t('Link') ?></th><th><?= $t('Kind') ?></th><th><?= $t('Expires') ?></th><th><span class="sr"><?= $t('Actions') ?></span></th></tr></thead>
   <tbody>

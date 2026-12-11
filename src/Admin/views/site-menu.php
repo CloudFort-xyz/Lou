@@ -32,8 +32,8 @@ $item = function (string $id, array $children = [], array $extra = []) use (&$it
         . '<button class="btn" type="button" data-act="down" title="' . $t('Move down') . '" aria-label="' . $t('Move down') . '">↓</button>'
         . '<button class="btn" type="button" data-act="out" title="' . $t('Move out of the submenu') . '" aria-label="' . $t('Move out of the submenu') . '">←</button>'
         . '<button class="btn" type="button" data-act="in" title="' . $t('Put under the item above (submenu)') . '" aria-label="' . $t('Put under the item above (submenu)') . '">→</button>'
-        . '<button class="btn btn-link link-danger" type="button" data-act="remove">' . $t('Remove') . '</button>'
-        . '</span><button class="btn menu-add" type="button" data-act="add">' . $t('Add to menu') . '</button></div>';
+        . '<button class="btn btn-small btn-danger" type="button" data-act="remove">' . $t('Remove') . '</button>'
+        . '</span><button class="btn btn-small menu-add" type="button" data-act="add">' . $t('Add to menu') . '</button></div>';
     if ($children) {
         $out .= '<ol>';
         foreach ($children as $c) {
@@ -74,7 +74,6 @@ $json = static function (array $items) use (&$json): array {
   </ul>
   <p class="muted"><?= $t('Removing a page from the menu doesn\'t delete it: it stays on the site at its address.') ?>
   <?= $t('Drag items by their handle, or use the arrow buttons. Hidden and “Only with the link” pages keep their place but don’t show in the menu until they are live.') ?></p>
-  <p class="sr" role="status" aria-live="polite" id="menu-status"></p>
   <p class="muted"><?= $t('Saving puts the changes in your draft. Nothing changes on the live site until they are published on the Review page.') ?></p>
-  <p><button class="btn btn-primary" type="submit"><?= $t('Save menu') ?></button></p>
+  <p><button class="btn btn-primary" type="submit"><?= $t('Save menu') ?></button><span class="sr" role="status" aria-live="polite" id="menu-status"></span></p>
 </form>

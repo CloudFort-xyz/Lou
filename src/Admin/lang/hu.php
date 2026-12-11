@@ -2380,4 +2380,8 @@ return [
     'Clean up from the command line: <code>php lou uploads cleanup</code>. Stored as <code>plugins.form-uploads.settings</code> in <code>var/settings.json</code>.' => 'Takarítás parancssorból: <code>php lou uploads cleanup</code>. Tárolás: <code>plugins.form-uploads.settings</code> a <code>var/settings.json</code> fájlban.',
     'This file is no longer kept.' => 'Ezt a fájlt már nem őrizzük.',
     '{n} file deleted.|{n} files deleted.' => '{n} fájl törölve.|{n} fájl törölve.',
+    'New file' => 'Új fájl',
+    'Drop the file here, or choose it.' => 'Húzd ide a fájlt, vagy válaszd ki.',
+    'Choose file' => 'Fájl kiválasztása',
+    'Before you paste' => 'Beillesztés előtt',
 ];

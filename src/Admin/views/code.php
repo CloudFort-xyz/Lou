@@ -23,14 +23,14 @@ $used = static fn (string $snippet): array => $snippet !== '' ? [$t('In use'), '
 <div class="page-head"><h1><?= $t('Custom code') ?></h1><?php require __DIR__ . '/_fold-all.php' ?></div>
 
 <div class="alert"><strong><?= $t('For analytics, tracking and chat tools.') ?></strong> <?= $t('Paste the code snippet your provider gives you, such as Google Analytics, a tag manager or a cookie banner. It is added to every page of the live site once it is published.') ?></div>
+<details class="fold fold-small before-paste"><summary><?= $t('Before you paste') ?></summary>
+  <p><strong><?= $t('Only paste code from services you trust.') ?></strong> <?= $t('It runs on every page for every visitor, with the same access as the site itself.') ?></p>
+  <p><strong><?= $t('Previews don\'t include this code.') ?></strong> <?= $t('The editor, the Review preview and shareable preview links never run it, so analytics don\'t count your own previews. Check the live site after publishing.') ?></p>
+</details>
 
 <?php if ($problems): ?>
   <div class="alert alert-error" role="alert"><strong><?= $t('Not saved.') ?></strong><ul><?php foreach ($problems as $p): ?><li><?= $e($p) ?></li><?php endforeach ?></ul></div>
 <?php endif ?>
-
-<div class="alert"><strong><?= $t('Previews don\'t include this code.') ?></strong> <?= $t('The editor, the Review preview and shareable preview links never run it, so analytics don\'t count your own previews. Check the live site after publishing.') ?></div>
-
-<div class="alert"><strong><?= $t('Only paste code from services you trust.') ?></strong> <?= $t('It runs on every page for every visitor, with the same access as the site itself.') ?></div>
 
 <?php if ($cspBlocked): ?>
   <div class="alert alert-error"><strong><?= $t('Part of this code will not work.') ?></strong><ul><?php foreach ($blocked as $b): ?><li><?= $e($b) ?></li><?php endforeach ?></ul></div>

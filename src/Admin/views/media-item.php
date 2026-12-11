@@ -85,7 +85,7 @@ $slot = $croppable ? ' data-image-slot data-current-src="' . $e($item['src']) . 
       <form method="post" action="<?= $self ?>?r=media-replace" enctype="multipart/form-data" class="media-replace"<?= $slot !== '' ? ' data-image-slot data-current-w="' . (int) $item['width'] . '" data-current-h="' . (int) $item['height'] . '"' : '' ?>>
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <input type="hidden" name="src" value="<?= $e($item['src']) ?>">
-        <input type="file" name="file" accept="<?= $e($accept) ?>" required>
+        <?= Lou\Admin\FileDrop::html($t('New file'), $t('Drop the file here, or choose it.'), $t('Choose file'), ['name' => 'file', 'accept' => $accept, 'required' => true]) ?>
         <?php if ($slot !== ''): ?><input type="hidden" name="crop" data-slot-crop><?php endif ?>
         <button class="btn btn-primary" type="submit"<?= $n > 0 ? ' data-confirm="' . $t('Replace this file everywhere it is used ({n} place)?|Replace this file everywhere it is used ({n} places)?', ['n' => $n]) . '"' : '' ?>><?= $t('Replace') ?></button>
       </form>

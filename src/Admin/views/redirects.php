@@ -9,9 +9,11 @@ asort($targets);
 ?>
 <div class="page-head">
   <h1><?= $t('Redirects') ?></h1>
-  <a class="btn" href="<?= $self ?>?r=redirects-import"><?= $t('Import') ?></a>
-  <?php if ($entries): ?><a class="btn" href="<?= $self ?>?r=redirects-export&amp;format=xlsx" download><?= $t('Export to Excel') ?></a>
-  <a class="btn" href="<?= $self ?>?r=redirects-export&amp;format=csv" download><?= $t('Export as CSV') ?></a><?php endif ?>
+  <div class="page-actions">
+    <a class="btn" href="<?= $self ?>?r=redirects-import"><?= $t('Import') ?></a>
+    <?php if ($entries): ?><a class="btn" href="<?= $self ?>?r=redirects-export&amp;format=xlsx" download><?= $t('Export to Excel') ?></a>
+    <a class="btn" href="<?= $self ?>?r=redirects-export&amp;format=csv" download><?= $t('Export as CSV') ?></a><?php endif ?>
+  </div>
 </div>
 <?php if ($undo): ?>
 <div class="alert">
@@ -22,8 +24,8 @@ asort($targets);
   </form>
 </div>
 <?php endif ?>
-<p class="muted"><?= $t('Created automatically when pages are renamed, moved or deleted. Removed pages point to the home page until you choose a better target.') ?></p>
-<?php if (!$entries): ?><p class="muted"><?= $t('No redirects yet.') ?></p><?php else: ?>
+<p class="lead muted"><?= $t('Created automatically when pages are renamed, moved or deleted. Removed pages point to the home page until you choose a better target.') ?></p>
+<?php if (!$entries): ?><div class="empty"><p class="muted"><?= $t('No redirects yet.') ?></p></div><?php else: ?>
 <table class="table list">
   <thead><tr><th><?= $t('From') ?></th><th><?= $t('To') ?></th><th><?= $t('Change') ?></th></tr></thead>
   <tbody>
@@ -57,6 +59,6 @@ asort($targets);
   <label><?= $t('From path') ?> <input name="from" placeholder="/old-campaign/" required pattern="/.*"></label>
   <label><?= $t('To page') ?> <select name="target"><?php foreach ($targets as $k => $label): ?><option value="<?= $e($k) ?>"><?= $e($label) ?></option><?php endforeach ?></select></label>
   <label><?= $t('or external URL') ?> <input name="url" type="url" placeholder="https://…"></label>
-  <button class="btn" name="action" value="page" type="submit"><?= $t('Add redirect') ?></button>
+  <button class="btn btn-primary" name="action" value="page" type="submit"><?= $t('Add redirect') ?></button>
 </form>
 <p class="muted"><?= $t('Redirect changes go live with the next publish.') ?></p>

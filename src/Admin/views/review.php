@@ -134,7 +134,7 @@ $diffList = static function (array $list, array $diffs) use ($e, $t, $diffPre): 
 </ol>
 
 <?php if (!$mine && !$open): ?>
-  <section class="card wide review-empty">
+  <section class="empty review-empty">
     <p><strong><?= $t('Nothing to review.') ?></strong> <?= $t('Edit a page under {!pages}: your changes are saved to your own draft and show up here, ready to submit.', ['pages' => '<a href="' . $self . '?r=pages">' . $t('Pages') . '</a>']) ?></p>
     <?php if ($unpublished && $canPublish): ?>
       <form method="post" action="<?= $self ?>?r=publish" class="inline">

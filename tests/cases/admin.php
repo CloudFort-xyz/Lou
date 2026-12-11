@@ -709,7 +709,7 @@ test('backup clean up: lists what a rule matches, deletes only the ticked ones',
     }
 
     $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
-    contains($page, 'href="/_lou/admin.php?r=backup-cleanup">Clean up</a>');
+    contains($page, '<li><a href="/_lou/admin.php?r=backup-cleanup"><span>Clean up backups</span></a></li>'); // in the submenu, not the page header
     $page = $admin->handle(admin_req('GET', 'backup-cleanup', [], $html))->body;
     contains($page, '<li><a href="/_lou/admin.php?r=backup-cleanup" aria-current="page"><span>Clean up backups</span></a></li>');
     contains($page, '5 backups, ');
@@ -787,7 +787,8 @@ test('admin: admins choose what a backup includes and what a restore puts back',
     // the list links to two subpages, which show as sub-items under Backups in the sidebar
     $page = $admin->handle(admin_req('GET', 'backups', [], $html))->body;
     contains($page, '<a class="btn btn-primary" href="/_lou/admin.php?r=backup-new">Create backup</a>');
-    contains($page, '<a class="btn" href="/_lou/admin.php?r=backup-restore">Restore a backup</a>');
+    check(!str_contains($page, '<a class="btn" href="/_lou/admin.php?r=backup-restore">'), 'the header keeps one main action; the submenu has Restore');
+    contains($page, '<li><a href="/_lou/admin.php?r=backup-restore"><span>Restore a backup</span></a></li>');
     contains($page, '<li class="has-sub open"><a href="/_lou/admin.php?r=backups">');
     contains($page, '<li><a href="/_lou/admin.php?r=backups" aria-current="page"><span>All backups</span></a></li>');
     contains($page, '<li><a href="/_lou/admin.php?r=backup-new"><span>Create backup</span></a></li>');

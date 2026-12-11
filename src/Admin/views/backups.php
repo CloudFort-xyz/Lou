@@ -1,10 +1,8 @@
 <div class="page-head">
   <h1><?= $t('Backups') ?></h1>
   <a class="btn btn-primary" href="<?= $self ?>?r=backup-new"><?= $t('Create backup') ?></a>
-  <a class="btn" href="<?= $self ?>?r=backup-restore"><?= $t('Restore a backup') ?></a>
-  <?php if ($files): ?><a class="btn" href="<?= $self ?>?r=backup-cleanup"><?= $t('Clean up') ?></a><?php endif ?>
 </div>
-<p class="muted"><?= $t('Content, images, templates and the database in one .zip. Passwords and API keys are not included.') ?></p>
+<p class="lead muted"><?= $t('Content, images, templates and the database in one .zip. Passwords and API keys are not included.') ?></p>
 <?php
 $core = ['content', 'media', 'design', 'database'];
 $names = static fn (array $list): string => implode(', ', array_map(static fn ($p) => $parts[$p][0], $list));
@@ -14,7 +12,7 @@ $names = static fn (array $list): string => implode(', ', array_map(static fn ($
 $madeAt = static fn (string $f): string => preg_match('/-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})\.zip$/', $f, $m)
     ? $time("$m[1]-$m[2]-$m[3]T$m[4]:$m[5]:$m[6]Z") : '';
 ?>
-<?php if (!$files): ?><p class="muted"><?= $t('No backups yet. One is also made automatically before every publish and restore.') ?></p><?php else: ?>
+<?php if (!$files): ?><div class="empty"><p class="muted"><?= $t('No backups yet. One is also made automatically before every publish and restore.') ?></p></div><?php else: ?>
 <table class="table list">
   <thead><tr><th><?= $t('Created') ?></th><th><?= $t('File') ?></th><th><?= $t('Contains') ?></th><th><?= $t('Size') ?></th><th><span class="sr"><?= $t('Actions') ?></span></th></tr></thead>
   <tbody>

@@ -7,7 +7,7 @@ $picked = $copy !== '' ? 'copy:' : (string) $firstType;
 ?>
 <p><a href="<?= $self ?>?r=pages">← <?= $t('Pages') ?></a></p>
 <h1><?= $t('Add a page') ?></h1>
-<p class="muted"><?= $t('The new page starts hidden, so you can fill it in first. It goes on the site when you choose “Show on the site” and the change is published.') ?></p>
+<p class="lead muted"><?= $t('The new page starts hidden, so you can fill it in first. It goes on the site when you choose “Show on the site” and the change is published.') ?></p>
 <form method="post" action="<?= $self ?>?r=page-new" class="stack">
   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
   <?php foreach ($langs as $l): ?>
