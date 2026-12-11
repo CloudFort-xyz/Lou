@@ -1493,8 +1493,6 @@ return [
     'until {!time}' => 'eddig: {!time}',
     'Assistants can connect to this site. Click for MCP settings.' => 'Az asszisztensek csatlakozhatnak ehhez az oldalhoz. Kattints az MCP beállításokhoz.',
     'Assistants can\'t connect to this site. Click for MCP settings.' => 'Az asszisztensek nem tudnak csatlakozni ehhez az oldalhoz. Kattints az MCP beállításokhoz.',
-    'Turn MCP off now' => 'MCP kikapcsolása most',
-    'Turn off' => 'Kikapcsolás',
     'Assistants can connect to this site.' => 'Az asszisztensek csatlakozhatnak ehhez az oldalhoz.',
     'What assistants can do' => 'Mit tehetnek az asszisztensek',
     'Make changes' => 'Módosítások',
