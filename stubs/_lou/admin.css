@@ -86,8 +86,9 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .topbar-spacer{flex:1}
 /* maintenance mode: a small switch, red and labelled while the site is down for visitors */
 .topbar-maint{display:flex;align-items:center;gap:.4rem;white-space:nowrap;height:var(--top-h);padding:0 .65rem;color:var(--side-ink)}
-.topbar-maint .switch{position:relative;flex:none;width:1.6rem;height:.9rem;border-radius:1rem;background:#3a4356;transition:background .15s}
-.topbar-maint .switch::after{content:"";position:absolute;top:.15rem;left:.15rem;width:.6rem;height:.6rem;border-radius:50%;background:#c6ccd8;transition:left .15s}
+/* the same switch shows MCP (green while assistants can connect) */
+.topbar .switch{position:relative;flex:none;width:1.6rem;height:.9rem;border-radius:1rem;background:#3a4356;transition:background .15s}
+.topbar .switch::after{content:"";position:absolute;top:.15rem;left:.15rem;width:.6rem;height:.6rem;border-radius:50%;background:#c6ccd8;transition:left .15s}
 .topbar-maint.is-on{color:#fff;font-weight:600;background:#912018}
 .topbar a.topbar-maint.is-on:hover{background:#b42318}
 .topbar-maint.is-on .switch{background:#f97066}
@@ -100,9 +101,10 @@ h1{font-size:1.45rem;font-weight:500;margin:0 0 1rem}h2{font-size:1.1rem;margin:
 .topbar-btn{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .topbar-mcp{display:flex;align-items:center;color:var(--side-ink)}
 .topbar-mcp form{display:flex}
-.topbar-mcp .dot{width:.5rem;height:.5rem;border-radius:50%;background:#8a93a3;flex:none}
-.topbar-mcp.is-on{color:#75e0a7}.topbar-mcp.is-on .dot{background:#32d583;box-shadow:0 0 0 3px rgba(50,213,131,.25)}
-.topbar-mcp-label{display:flex;align-items:center;gap:.35rem;padding:0 .65rem}
+.topbar-mcp a{gap:.4rem}
+.topbar-mcp.is-on{color:#75e0a7}.topbar-mcp.is-on .switch{background:#12b76a}
+.topbar-mcp.is-on .switch::after{left:.85rem;background:#fff}
+.topbar-mcp-label{display:flex;align-items:center;gap:.4rem;padding:0 .65rem}
 .topbar .topbar-mcp-off{color:#e6e9ef;text-decoration:underline;text-underline-offset:2px;padding-left:.2rem}
 .mcp-status{display:flex;flex-wrap:wrap;gap:.75rem 1.5rem;align-items:center;justify-content:space-between;margin:1rem 0}
 .mcp-status .big{font-size:1.05rem}.mcp-status .dot{display:inline-block;width:.65rem;height:.65rem;border-radius:50%;background:#8a93a3;margin-right:.4rem}

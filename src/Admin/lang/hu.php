@@ -1489,7 +1489,7 @@ return [
     'MCP is on until {!time}.' => 'Az MCP be van kapcsolva eddig: {!time}.',
     'MCP is on until you turn it off.' => 'Az MCP be van kapcsolva, amíg ki nem kapcsolod.',
     'MCP on' => 'MCP be',
-    'MCP off' => 'MCP ki',
+    'MCP access' => 'MCP elérés',
     'until {!time}' => 'eddig: {!time}',
     'Assistants can connect to this site. Click for MCP settings.' => 'Az asszisztensek csatlakozhatnak ehhez az oldalhoz. Kattints az MCP beállításokhoz.',
     'Assistants can\'t connect to this site. Click for MCP settings.' => 'Az asszisztensek nem tudnak csatlakozni ehhez az oldalhoz. Kattints az MCP beállításokhoz.',
