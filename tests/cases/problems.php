@@ -169,7 +169,7 @@ test('problems: the Site health page explains each problem in plain words, with 
     contains($page->body, 'An assistant tried to use a tool Lou doesn’t have: upload_font_file.');
     contains($page->body, 'A message sent with the form contact could not be saved.');
     contains($page->body, 'Lou may be missing something the assistant needed.', 'what to do');
-    contains($page->body, '<details class="fold-small"><summary>Technical details and reporting</summary>', 'technical details folded');
+    contains($page->body, '<details class="fold fold-small"><summary>Technical details and reporting</summary>', 'technical details folded');
     contains($page->body, 'https://github.com/Lou-CMS/Lou/issues/new?title=', 'report on GitHub');
     contains($page->body, 'target="_blank" rel="noopener noreferrer"');
     contains($page->body, 'class="count" title="2 new problems"', 'a badge in the menu');

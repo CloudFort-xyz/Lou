@@ -109,6 +109,7 @@ test('pages: the admin adds, copies and deletes pages in the draft; contributors
     contains($list, 'r=page-new');
     contains($list, 'r=page-delete&amp;page=about');
     $form = $admin->handle(admin_req('GET', 'page-new', [], $html));
+    contains($form->body, '<li><a href="/_lou/admin.php?r=pages" aria-current="page"><span>All pages</span>', 'the menu marks Pages → All pages');
     check($form->status === 200, $form->body);
     contains($form->body, 'name="title[hu]"');
     contains($form->body, 'value="copy:"');

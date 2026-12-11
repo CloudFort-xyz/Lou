@@ -20,7 +20,7 @@ return [
         ['route' => 'site-health', 'label' => $t->plain('Site health'), 'role' => 'admin', 'count' => (int) ($newProblems ?? 0), 'title' => $t->plain('{n} new problem|{n} new problems', ['n' => (int) ($newProblems ?? 0)])],
     ]],
     ['route' => 'pages', 'label' => $t->plain('Pages'), 'icon' => 'file', 'children' => [
-        ['route' => 'pages', 'label' => $t->plain('All pages')],
+        ['route' => 'pages', 'label' => $t->plain('All pages'), 'match' => ['page-new']],
         ['route' => 'site-menu', 'label' => $t->plain('Menu')],
         ['route' => 'site-details', 'label' => $t->plain('Site details')],
         ['route' => 'share-links', 'label' => $t->plain('Shared links'), 'role' => 'admin'],
@@ -63,7 +63,7 @@ return [
     ]],
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'count' => (int) ($pluginUpdateCount ?? 0),
         'title' => $t->plain('{n} plugin update|{n} plugin updates', ['n' => (int) ($pluginUpdateCount ?? 0)]), 'children' => [
-        ['route' => 'settings', 'label' => $t->plain('General')],
+        ['route' => 'settings', 'label' => $t->plain('General'), 'match' => ['maintenance']],
         ['route' => 'email', 'label' => $t->plain('Email')],
         ['route' => 'search-engines', 'label' => $t->plain('Search engines')],
         ['route' => 'redirects', 'label' => $t->plain('Redirects'), 'match' => ['redirects-import']],

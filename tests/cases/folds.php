@@ -80,3 +80,21 @@ test('settings pages: Email and Custom code fold their sections, and open the on
     contains($code, '<span class="badge">Strict</span>');
     check(strpos($code, 'name="head"') > strpos($code, 'id="head"') && strpos($code, 'name="csp[script-src]"') > strpos($code, 'id="csp"'), 'fields are in their cards');
 });
+
+test('admin views: every small fold also has the fold class, so it shows its arrow', function () {
+    $files = [...glob(dirname(__DIR__, 2) . '/src/Admin/views/*.php'), ...glob(dirname(__DIR__, 2) . '/plugins/*/views/*.php')];
+    check(count($files) > 20, 'views found');
+    foreach ($files as $f) {
+        check(!preg_match('/class="fold-small/', (string) file_get_contents($f)), basename($f) . ': fold-small without fold');
+    }
+});
+
+test('phones: list tables stack as cards with their column names, and the top bar leaves the account to the menu', function () {
+    $css = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.css');
+    $js = (string) file_get_contents(dirname(__DIR__, 2) . '/stubs/_lou/admin.js');
+    contains($css, '@media(max-width:40rem){' . "\n" . '  .table.list:not(.media-list){display:block');
+    contains($css, 'td::before{content:attr(data-label)', 'each value shows its column name');
+    contains($js, "td.setAttribute('data-label', names[i].text)", 'admin.js copies the names from the header row');
+    contains($css, '.topbar-user,.topbar>form.inline,.topbar-maint:not(.is-on),.topbar-mcp:not(.is-on){display:none!important}', 'only what is on stays in the phone top bar');
+    contains($css, 'body.menu-open .sidebar{transform:none;box-shadow:', 'the closed menu casts no shadow');
+});

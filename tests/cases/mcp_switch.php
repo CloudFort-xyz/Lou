@@ -185,7 +185,7 @@ test('mcp: Settings → MCP turns it on for a while or until turned off, and the
     $page = $admin->handle(mcp_req('GET', 'mcp'));
     check($page->status === 200, 'renders');
     contains($page->body, 'class="topbar-mcp"');
-    contains($page->body, '<span class="switch" aria-hidden="true"></span>MCP access<span class="sr">: Off</span>');
+    contains($page->body, '<span class="switch" aria-hidden="true"></span><span class="label-long">MCP access</span><span class="label-short">MCP</span><span class="sr">: Off</span>');
     contains($page->body, 'name="duration"');
     contains($page->body, 'href="/_lou/admin.php?r=mcp" aria-current="page"');
 
@@ -195,7 +195,7 @@ test('mcp: Settings → MCP turns it on for a while or until turned off, and the
     check($s['enabled'] && $s['until'] > time() + 14000 && $s['changed_by'] === 'bence', json_encode($s));
     $page = mcp_admin($app, $db)->handle(mcp_req('GET', 'pages'));
     contains($page->body, 'class="topbar-mcp is-on"');
-    contains($page->body, '<span class="switch" aria-hidden="true"></span>MCP access<span class="sr">: On</span>');
+    contains($page->body, '<span class="switch" aria-hidden="true"></span><span class="label-long">MCP access</span><span class="label-short">MCP</span><span class="sr">: On</span>');
     check(!str_contains($page->body, 'name="back" value="r=pages"'), 'no Turn off button in the top bar: the switch opens Settings → MCP');
 
     // Settings → MCP can send back to any admin page (with its query)

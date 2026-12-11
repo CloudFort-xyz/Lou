@@ -109,6 +109,21 @@
     });
   });
 
+  // List tables turn into cards on phones (admin.css): each cell shows its column name, taken from the header row.
+  document.querySelectorAll('table.list').forEach(function (table) {
+    var names = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {
+      return { text: th.textContent.trim(), span: th.colSpan || 1 };
+    });
+    table.querySelectorAll('tbody tr').forEach(function (tr) {
+      var col = 0, i = 0, left = names[0] ? names[0].span : 0;
+      Array.prototype.forEach.call(tr.children, function (td) {
+        while (names[i] && col >= left) { i++; left += names[i] ? names[i].span : 0; }
+        if (!td.hasAttribute('data-label') && names[i]) td.setAttribute('data-label', names[i].text);
+        col += td.colSpan || 1;
+      });
+    });
+  });
+
   // Buttons only needed without JavaScript (Upload, Filter): the forms below send themselves.
   document.querySelectorAll('[data-js-hide]').forEach(function (b) { b.hidden = true; });
   // Filter forms that apply as soon as a choice changes (and the search on Enter)
