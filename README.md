@@ -105,7 +105,7 @@ claude mcp add --transport http lou https://example.com/_app/mcp.php --header "A
 
 Apps that take only a URL and can't sign in can use `https://example.com/_app/mcp.php?key=lou_…` with no authentication set. The assistant only ever writes to its own draft. Templates it writes are checked against an allowlist, because template PHP runs on the server at build time. Nothing goes live until someone publishes it.
 
-Scripts and OpenAPI connectors that don't speak MCP can call the same tools over plain HTTP (`POST …/mcp.php?tool=<name>`, described at `…/mcp.php?openapi`): see [docs/api.md](docs/api.md).
+The full guide (every app, tokens, tools, limits and the protocol) is in [docs/mcp.md](docs/mcp.md).
 
 Set `'git' => ['commit' => true]` in `site/config.php` to commit `site/` after each publish, if the install is a Git checkout. Lou never pushes.
 

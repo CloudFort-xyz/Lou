@@ -19,8 +19,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **MCP in the top bar looks like Maintenance.** It shows the same small switch (green while assistants can
   connect) and reads "MCP access" in both states, instead of a dot with "MCP on" / "MCP off". Admins still open
   Settings → MCP from it, and "Turn off" still switches it off in one click.
-- **HTTP API documented.** `docs/api.md` explains the plain HTTP endpoints of the assistant bridge
-  (`mcp.php?tool=…`, `?openapi`): turning them on, tokens, every tool, what a caller can do, errors and limits.
+- **MCP guide.** `docs/mcp.md` explains the MCP bridge in full: turning it on, connecting each app (signing in or
+  tokens), how an assistant works, every tool, what it can and can't do, protocol details, errors and limits.
 
 ## 0.11.1
 
