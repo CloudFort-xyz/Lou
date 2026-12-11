@@ -64,20 +64,12 @@ $shell = !empty($user) && empty($flow);
     <a class="topbar-maint hide-sm" href="<?= $self ?>?r=maintenance" title="<?= $t('Take the site down for visitors for a while') ?>"><span class="switch" aria-hidden="true"></span><?= $t('Maintenance') ?></a>
   <?php endif ?>
   <?php if (!empty($mcpState) && ($mcpState['enabled'] || $role === 'admin')): $mcpOn = $mcpState['enabled']; ?>
-    <?php // MCP status (Settings → MCP), the same switch as maintenance: admins can open the page or turn it off in one click; editors only see it while it is on ?>
+    <?php // MCP status (Settings → MCP), the same switch as maintenance: admins click it for Settings → MCP; editors only see it while it is on ?>
     <span class="topbar-mcp<?= $mcpOn ? ' is-on' : '' ?>">
       <?php $label = '<span class="switch" aria-hidden="true"></span>' . $t('MCP access') . '<span class="sr">: ' . ($mcpOn ? $t('On') : $t('Off')) . '</span>'
           . ($mcpOn && $mcpState['until'] ? '<span class="hide-sm">&nbsp;' . $t('until {!time}', ['time' => $time($mcpState['until'])]) . '</span>' : ''); ?>
       <?php if ($role === 'admin'): ?>
         <a href="<?= $self ?>?r=mcp" title="<?= $mcpOn ? $t('Assistants can connect to this site. Click for MCP settings.') : $t('Assistants can\'t connect to this site. Click for MCP settings.') ?>"><?= $label ?></a>
-        <?php if ($mcpOn): ?>
-          <form method="post" action="<?= $self ?>?r=mcp-switch" class="inline">
-            <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-            <input type="hidden" name="mcp" value="off">
-            <input type="hidden" name="back" value="<?= $e(http_build_query($requestQuery ?? ['r' => $route])) ?>">
-            <button class="topbar-btn topbar-mcp-off" type="submit" title="<?= $t('Turn MCP off now') ?>"><?= $t('Turn off') ?></button>
-          </form>
-        <?php endif ?>
       <?php else: ?>
         <span class="topbar-mcp-label" title="<?= $t('Assistants can connect to this site.') ?>"><?= $label ?></span>
       <?php endif ?>

@@ -179,7 +179,7 @@ test('mcp: site/config.php can\'t turn it on, and .env.php can keep it off for g
     contains($admin->handle(mcp_req('GET', 'mcp'))->body, '<code>.env.php</code>');
 });
 
-test('mcp: Settings → MCP turns it on for a while or until turned off, and the top bar turns it off in one click', function () {
+test('mcp: Settings → MCP turns it on for a while or until turned off, and the top bar switch opens it', function () {
     [$app, $db] = mcp_setup();
     $admin = mcp_admin($app, $db);
     $page = $admin->handle(mcp_req('GET', 'mcp'));
@@ -196,9 +196,9 @@ test('mcp: Settings → MCP turns it on for a while or until turned off, and the
     $page = mcp_admin($app, $db)->handle(mcp_req('GET', 'pages'));
     contains($page->body, 'class="topbar-mcp is-on"');
     contains($page->body, '<span class="switch" aria-hidden="true"></span>MCP access<span class="sr">: On</span>');
-    contains($page->body, 'name="back" value="r=pages"');
+    check(!str_contains($page->body, 'name="back" value="r=pages"'), 'no Turn off button in the top bar: the switch opens Settings → MCP');
 
-    // one click from any page, and back to that page (with its query)
+    // Settings → MCP can send back to any admin page (with its query)
     $r = $admin->handle(mcp_req('POST', 'mcp-switch', ['mcp' => 'off', 'back' => 'r=edit&page=about&lang=en']));
     check($r->headers['Location'] === '/_lou/admin.php?r=edit&page=about&lang=en', $r->headers['Location']);
     check(!(new McpSwitch($app, $db))->on(), 'off');
