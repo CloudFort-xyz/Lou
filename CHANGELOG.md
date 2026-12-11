@@ -16,6 +16,9 @@ text of its GitHub release (`php lou release-notes --version=X`).
 
 - **Simpler Dashboard.** The line under the widgets about the page editor and assistants is gone. Assistants are
   still set up under Users → AI assistants.
+- **MCP in the top bar looks like Maintenance.** It shows the same small switch (green while assistants can
+  connect) and reads "MCP access" in both states, instead of a dot with "MCP on" / "MCP off". Admins still open
+  Settings → MCP from it, and "Turn off" still switches it off in one click.
 
 ## 0.11.1
 
