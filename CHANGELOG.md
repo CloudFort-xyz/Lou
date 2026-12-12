@@ -3,6 +3,14 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
+## 0.11.3
+
+### Changed
+
+- **More professional Hungarian in the admin.** About 160 Hungarian admin texts were reworded: the casual phrasing
+  is gone, the admin addresses you the same way everywhere, Redo reads "Újra", and the same terms are used
+  throughout. Nothing else changes.
+
 ## 0.11.2
 
 ### New
