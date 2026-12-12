@@ -22,6 +22,12 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **MCP guide.** `docs/mcp.md` explains the MCP bridge in full: turning it on, connecting each app (signing in or
   tokens), how an assistant works, every tool, what it can and can't do, protocol details, errors and limits.
 
+### Fixed
+
+- **No open_basedir warning in Site health.** On hosts with `open_basedir` set, turning on maintenance mode no
+  longer logs "is_link(): open_basedir restriction in effect. File(/etc/localtime)…". Lou only looks at
+  `/etc/localtime` for the server's time zone when PHP is allowed to, and otherwise uses PHP's own zone.
+
 ## 0.11.1
 
 ### Fixed
