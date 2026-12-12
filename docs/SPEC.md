@@ -829,7 +829,8 @@ opts in with one helper; pages without it load nothing extra.
 - **Texts.** `search.label`, `search.submit`, `search.count` (`{n}`),
   `search.count_one`, `search.none`, `search.min`, `search.error` and
   `search.nojs` in `site/content/strings/<lang>.json`; Lou's own English,
-  Hungarian and German text when the site lacks one.
+  Hungarian and German text when the site lacks one. `search.placeholder`
+  puts a placeholder in the box; there is none unless the site sets it.
 - **What goes in.** The text of each live page's `<main>` (or of `<body>`
   without `header`, `nav` and `footer`), split into the title, the
   headings (`h1` to `h3`), the description and the body. Left out:
