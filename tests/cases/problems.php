@@ -245,3 +245,37 @@ test('problems: a GitHub report holds the problem, the Lou and PHP versions and 
     contains($q['body'], 'at src/A.php:9');
     check(!str_contains($q['body'], 'Példa Kft.') && !str_contains($q['body'], 'example.com'), 'no site name or address');
 });
+
+test('problems: a rate limit is one entry per assistant, whatever tools hit it, and old per-tool entries are folded', function () {
+    [$log, $root] = problem_log(1_800_000_000);
+    $msg = 'Rate limit reached (300 calls per 10 minutes). Wait a few minutes.';
+    $log->record('mcp-rate-limit', 'mcp', $msg, ['tool' => 'read_site_file', 'who' => 'Claude (Ann)']);
+    ProblemLog::resetNoted();   // each MCP call is its own PHP process
+    $log->record('mcp-rate-limit', 'mcp', $msg, ['tool' => 'write_site_file', 'who' => 'Claude (Ann)']);
+    ProblemLog::resetNoted();
+    $log->record('mcp-rate-limit', 'mcp', $msg, ['tool' => 'read_site_file', 'who' => 'Claude (Ann)']);
+    $log->record('mcp-rate-limit', 'mcp', $msg, ['tool' => 'list_pages', 'who' => 'Copilot (Bob)']);
+    $groups = $log->groups();
+    check(count($groups) === 2, 'one entry per assistant, not per tool (got ' . count($groups) . ')');
+    $ann = array_values(array_filter($groups, fn ($g) => $g['vars']['who'] === 'Claude (Ann)'))[0];
+    check($ann['count'] === 3, 'all three calls counted');
+    check($ann['tools'] === ['write_site_file', 'read_site_file'], 'the tools that hit it, latest last: ' . json_encode($ann['tools']));
+
+    // an install upgraded from 0.11 has one entry per tool: they are folded into one
+    $file = "$root/var/logs/problems.json";
+    $old = ['reported_at' => 0, 'groups' => []];
+    foreach (['aaaa' => ['read_site_file', 1_799_999_000, true], 'bbbb' => ['write_site_file', 1_799_999_500, false]] as $id => [$tool, $last, $seen]) {
+        $old['groups'][$id] = ['id' => $id, 'code' => 'mcp-rate-limit', 'kind' => 'assistant', 'source' => 'mcp', 'message' => $msg,
+            'vars' => ['tool' => $tool, 'who' => 'Claude (Ann)'], 'detail' => '', 'where' => '', 'count' => 2, 'first' => $last - 100,
+            'last' => $last, 'version' => '0.11.0', 'seen' => $seen, 'reported' => false];
+    }
+    Fs::writeJson($file, $old);
+    $groups = $log->groups();
+    check(count($groups) === 1, 'folded into one');
+    check($groups[0]['count'] === 4 && $groups[0]['seen'] === false && $groups[0]['first'] === 1_799_999_000 - 100, 'counts added, still new, first kept');
+    check($groups[0]['tools'] === ['read_site_file', 'write_site_file'], 'both tools listed');
+    ProblemLog::resetNoted();
+    $log->record('mcp-rate-limit', 'mcp', $msg, ['tool' => 'list_pages', 'who' => 'Claude (Ann)']);
+    check(count($log->groups()) === 1 && $log->groups()[0]['count'] === 5, 'a new hit lands on the folded entry');
+    check($log->delete($groups[0]['id']) && $log->groups() === [], 'the folded entry can be deleted');
+});

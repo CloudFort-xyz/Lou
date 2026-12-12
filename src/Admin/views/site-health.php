@@ -82,6 +82,7 @@ $kindBadge = static fn (string $kind): string => match ($kind) {
       <dl class="problem-facts">
         <dt><?= $t('Code') ?></dt><dd><code><?= $e($g['code']) ?></code></dd>
         <dt><?= $t('Where') ?></dt><dd><code><?= $e($g['source']) ?></code><?php if ($g['where'] !== ''): ?> · <code><?= $e($g['where']) ?></code><?php endif ?></dd>
+        <?php if (!empty($g['tools'])): ?><dt><?= $t('Tools') ?></dt><dd><?php foreach ((array) $g['tools'] as $i => $tool): ?><?= $i ? ', ' : '' ?><code><?= $e((string) $tool) ?></code><?php endforeach ?></dd><?php endif ?>
         <dt><?= $t('First seen') ?></dt><dd><?= $time((int) $g['first']) ?></dd>
         <dt><?= $t('Lou version') ?></dt><dd><?= $e($g['version']) ?></dd>
       </dl>

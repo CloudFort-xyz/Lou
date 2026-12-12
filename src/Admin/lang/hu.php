@@ -2208,6 +2208,7 @@ return [
     'Technical details and reporting' => 'Technikai részletek és jelentés',
     'Where' => 'Hol',
     'First seen' => 'Először',
+    'Tools' => 'Eszközök',
     'Lou version' => 'Lou-verzió',
     'This is what a report holds. Personal data, paths and keys were left out. Send it to whoever looks after the site, or, if it looks like a problem in Lou itself, report it on GitHub, where you can read it once more before sending.' => 'Egy jelentés ennyit tartalmaz. A személyes adatok, elérési utak és kulcsok kimaradtak belőle. Küldd el annak, aki a webhelyet gondozza, vagy ha magában a Lou-ban lévő hibának tűnik, jelentsd a GitHubon, ahol küldés előtt még egyszer elolvashatod.',
     'Copy the report' => 'Jelentés másolása',
