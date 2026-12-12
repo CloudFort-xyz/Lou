@@ -3,7 +3,7 @@
 What changed in each Lou release. The release workflow publishes a version's section here as the
 text of its GitHub release (`php lou release-notes --version=X`).
 
-## Unreleased
+## 0.11.2
 
 ### New
 
@@ -23,6 +23,13 @@ text of its GitHub release (`php lou release-notes --version=X`).
   Settings → MCP; the "Turn off" link next to it is gone.
 - **MCP guide.** `docs/mcp.md` explains the MCP bridge in full: turning it on, connecting each app (signing in or
   tokens), how an assistant works, every tool, what it can and can't do, protocol details, errors and limits.
+- **The admin works better on phones.** Tables turn into stacked cards, Log out sits in the side menu, the top
+  bar shows only the Lou icon plus Maintenance and MCP pills, and the page editor has a slim bar at the bottom.
+- **Tidier admin pages.** Spacing, headings and buttons match across pages, file uploads use the same drop box
+  as Media, and the assistants page is called "AI assistants".
+- **Maintenance mode in the Settings menu**, so it can be turned on from a phone too.
+- **Copy boxes for prompts and reports** (the old form helpers prompt, Site health problem reports) are full
+  width and wrap, with the Copy button below.
 
 ### Fixed
 
