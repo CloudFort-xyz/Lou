@@ -27,6 +27,10 @@ text of its GitHub release (`php lou release-notes --version=X`).
 - **No open_basedir warning in Site health.** On hosts with `open_basedir` set, turning on maintenance mode no
   longer logs "is_link(): open_basedir restriction in effect. File(/etc/localtime)…". Lou only looks at
   `/etc/localtime` for the server's time zone when PHP is allowed to, and otherwise uses PHP's own zone.
+- **One Site health entry per rate-limited assistant.** When an assistant hit the MCP rate limit, Site health showed
+  one identical-looking entry for every tool it happened to call while waiting. The limit counts all of an
+  assistant's calls, so it is now one entry per assistant, and the technical details list the tools. Existing
+  duplicates are folded into one.
 
 ## 0.11.1
 

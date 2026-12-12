@@ -147,7 +147,7 @@ final class ProblemLog
                 $clean[$k] = Redact::line(Redact::text((string) $v, $this->root), $k === 'note' ? 1000 : 200);
             }
         }
-        $id = substr(hash('sha256', implode("\0", [$code, $source, self::normalise($message), $clean['tool'] ?? '', $where])), 0, 16);
+        $id = substr(hash('sha256', implode("\0", [$code, $source, self::normalise($message), self::groupBy($code, $clean), $where])), 0, 16);
         if (isset(self::$noted[$this->root . '|' . $id])) {
             return;
         }
@@ -173,6 +173,7 @@ final class ProblemLog
                 'source'   => $source,
                 'message'  => $message,
                 'vars'     => $clean,
+                'tools'    => self::addTool((array) ($g['tools'] ?? []), $clean['tool'] ?? ''),
                 'detail'   => $detail,
                 'where'    => $where,
                 'count'    => (int) ($g['count'] ?? 0) + 1,
@@ -319,7 +320,48 @@ final class ProblemLog
         $file = $this->dir() . '/problems.json';
         $data = is_file($file) ? json_decode((string) @file_get_contents($file), true) : null;
         $groups = is_array($data['groups'] ?? null) ? array_filter($data['groups'], static fn ($g): bool => is_array($g) && isset($g['id'], $g['code'], $g['kind'], $g['last'])) : [];
-        return ['groups' => $groups, 'reported_at' => (int) ($data['reported_at'] ?? 0)];
+        return ['groups' => self::mergeRateLimits($groups), 'reported_at' => (int) ($data['reported_at'] ?? 0)];
+    }
+
+    /**
+     * Rate limits noted by Lou 0.11 and older were grouped by tool, so one assistant could have several identical
+     * entries. Fold them into the one entry per assistant that write() now uses.
+     * @param array<string, array<string, mixed>> $groups
+     * @return array<string, array<string, mixed>>
+     */
+    private static function mergeRateLimits(array $groups): array
+    {
+        $out = [];
+        foreach ($groups as $key => $g) {
+            if ($g['code'] !== 'mcp-rate-limit') {
+                $out[$key] = $g;
+                continue;
+            }
+            $vars = array_map('strval', (array) ($g['vars'] ?? []));
+            $id = substr(hash('sha256', implode("\0", ['mcp-rate-limit', (string) ($g['source'] ?? ''), self::normalise((string) ($g['message'] ?? '')), self::groupBy('mcp-rate-limit', $vars), (string) ($g['where'] ?? '')])), 0, 16);
+            $tools = (array) ($g['tools'] ?? (isset($vars['tool']) ? [$vars['tool']] : []));
+            $have = $out[$id] ?? null;
+            if ($have === null) {
+                $out[$id] = ['id' => $id, 'tools' => []] + $g;
+                foreach ($tools as $t) {
+                    $out[$id]['tools'] = self::addTool($out[$id]['tools'], (string) $t);
+                }
+                continue;
+            }
+            $newer = (int) $g['last'] > (int) $have['last'] ? $g : $have;
+            $merged = $newer;
+            $merged['id'] = $id;
+            $merged['count'] = (int) ($have['count'] ?? 0) + (int) ($g['count'] ?? 0);
+            $merged['first'] = min((int) ($have['first'] ?? $have['last']), (int) ($g['first'] ?? $g['last']));
+            $merged['seen'] = !empty($have['seen']) && !empty($g['seen']);
+            $merged['reported'] = !empty($have['reported']) && !empty($g['reported']);
+            $merged['tools'] = $have['tools'];
+            foreach ($tools as $t) {
+                $merged['tools'] = self::addTool($merged['tools'], (string) $t);
+            }
+            $out[$id] = $merged;
+        }
+        return $out;
     }
 
     private function save(array $data): void
@@ -354,6 +396,32 @@ final class ProblemLog
             @rename($file, "$file.1");
         }
         @file_put_contents($file, $line, FILE_APPEND);
+    }
+
+    /**
+     * What else, besides the code and the message, makes two problems "the same". Usually the tool an assistant
+     * called, so each refused tool is its own entry. A rate limit counts every call of one assistant, whatever the
+     * tool, so it is one entry per assistant: grouping it by tool made identical-looking entries, one per tool that
+     * happened to hit the limit (the tools are listed in the technical details instead).
+     * @param array<string, string> $vars
+     */
+    private static function groupBy(string $code, array $vars): string
+    {
+        return $code === 'mcp-rate-limit' ? 'who:' . ($vars['who'] ?? '') : ($vars['tool'] ?? '');
+    }
+
+    /**
+     * The tools a group was noted for, the latest last, at most 10.
+     * @param array<mixed> $tools
+     * @return list<string>
+     */
+    private static function addTool(array $tools, string $tool): array
+    {
+        $tools = array_values(array_filter(array_map('strval', $tools), static fn (string $t): bool => $t !== '' && $t !== $tool));
+        if ($tool !== '') {
+            $tools[] = $tool;
+        }
+        return array_slice($tools, -10);
     }
 
     /** Lou's message without what changes from one time to the next (numbers, quoted values), to group by. */
