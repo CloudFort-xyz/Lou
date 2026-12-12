@@ -63,7 +63,8 @@ return [
     ]],
     ['route' => 'settings', 'label' => $t->plain('Settings'), 'icon' => 'gear', 'role' => 'admin', 'count' => (int) ($pluginUpdateCount ?? 0),
         'title' => $t->plain('{n} plugin update|{n} plugin updates', ['n' => (int) ($pluginUpdateCount ?? 0)]), 'children' => [
-        ['route' => 'settings', 'label' => $t->plain('General'), 'match' => ['maintenance']],
+        ['route' => 'settings', 'label' => $t->plain('General')],
+        ['route' => 'maintenance', 'label' => $t->plain('Maintenance mode')], // also the way in on phones, where the top bar switch shows only while it is on
         ['route' => 'email', 'label' => $t->plain('Email')],
         ['route' => 'search-engines', 'label' => $t->plain('Search engines')],
         ['route' => 'redirects', 'label' => $t->plain('Redirects'), 'match' => ['redirects-import']],

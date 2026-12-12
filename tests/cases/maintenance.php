@@ -178,7 +178,7 @@ test('maintenance: admin page turns it on and off, the top bar shows it, and onl
     $page = $admin->handle(admin_req('GET', 'maintenance', [], $html))->body;
     contains($page, 'topbar-maint is-on');
     contains($page, '<span class="label-long">Maintenance on</span><span class="label-short">Maintenance</span>', 'a short label for phones');
-    contains($page, '<li><a href="/_lou/admin.php?r=settings" aria-current="page"><span>General</span>', 'the menu marks Settings → General');
+    contains($page, '<li><a href="/_lou/admin.php?r=maintenance" aria-current="page"><span>Maintenance mode</span>', 'Settings → Maintenance mode is in the menu, so phones reach it while it is off');
     contains($page, '/_lou/maintenance.php?pass=', 'site link hands out a pass');
     contains($page, 'Fejlesztés miatt zárva.', 'message shown for editing');
     // changing the message keeps the end time
