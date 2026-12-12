@@ -78,7 +78,7 @@ $kindBadge = static fn (string $kind): string => match ($kind) {
     <p class="problem-msg"><?= $e($g['message']) ?></p>
     <p class="muted problem-when"><?= $t('{n} time, last {!time}|{n} times, last {!time}', ['n' => (int) $g['count'], 'time' => $time((int) $g['last'])]) ?><?php if (isset($vars['who']) && !isset($vars['note'])): ?> · <?= $e($vars['who']) ?><?php endif ?></p>
     <p class="problem-hint"><?= $t(ProblemLog::HINT[$g['code']] ?? ProblemLog::HINT['php-error']) ?></p>
-    <details class="fold-small"><summary><?= $t('Technical details and reporting') ?></summary>
+    <details class="fold fold-small"><summary><?= $t('Technical details and reporting') ?></summary>
       <dl class="problem-facts">
         <dt><?= $t('Code') ?></dt><dd><code><?= $e($g['code']) ?></code></dd>
         <dt><?= $t('Where') ?></dt><dd><code><?= $e($g['source']) ?></code><?php if ($g['where'] !== ''): ?> · <code><?= $e($g['where']) ?></code><?php endif ?></dd>

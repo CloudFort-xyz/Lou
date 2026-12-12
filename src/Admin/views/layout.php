@@ -56,17 +56,17 @@ $shell = !empty($user) && empty($flow);
   <?php if (!empty($maintenance)): ?>
     <?php $maintTitle = $t('The site is down for visitors: they see the maintenance page.') ?>
     <?php if ($role === 'admin'): ?>
-      <a class="topbar-maint is-on" href="<?= $self ?>?r=maintenance" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><span class="maint-label"><?= $t('Maintenance on') ?></span></a>
+      <a class="topbar-maint is-on" href="<?= $self ?>?r=maintenance" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><span class="maint-label"><span class="label-long"><?= $t('Maintenance on') ?></span><span class="label-short"><?= $t('Maintenance') ?></span></span></a>
     <?php else: ?>
-      <span class="topbar-maint is-on" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><span class="maint-label"><?= $t('Maintenance on') ?></span></span>
+      <span class="topbar-maint is-on" title="<?= $maintTitle ?>"><span class="switch" aria-hidden="true"></span><span class="maint-label"><span class="label-long"><?= $t('Maintenance on') ?></span><span class="label-short"><?= $t('Maintenance') ?></span></span></span>
     <?php endif ?>
   <?php elseif ($role === 'admin'): ?>
-    <a class="topbar-maint hide-sm" href="<?= $self ?>?r=maintenance" title="<?= $t('Take the site down for visitors for a while') ?>"><span class="switch" aria-hidden="true"></span><?= $t('Maintenance') ?></a>
+    <a class="topbar-maint" href="<?= $self ?>?r=maintenance" title="<?= $t('Take the site down for visitors for a while') ?>"><span class="switch" aria-hidden="true"></span><?= $t('Maintenance') ?></a>
   <?php endif ?>
   <?php if (!empty($mcpState) && ($mcpState['enabled'] || $role === 'admin')): $mcpOn = $mcpState['enabled']; ?>
     <?php // MCP status (Settings → MCP), the same switch as maintenance: admins click it for Settings → MCP; editors only see it while it is on ?>
     <span class="topbar-mcp<?= $mcpOn ? ' is-on' : '' ?>">
-      <?php $label = '<span class="switch" aria-hidden="true"></span>' . $t('MCP access') . '<span class="sr">: ' . ($mcpOn ? $t('On') : $t('Off')) . '</span>'
+      <?php $label = '<span class="switch" aria-hidden="true"></span><span class="label-long">' . $t('MCP access') . '</span><span class="label-short">MCP</span><span class="sr">: ' . ($mcpOn ? $t('On') : $t('Off')) . '</span>'
           . ($mcpOn && $mcpState['until'] ? '<span class="hide-sm">&nbsp;' . $t('until {!time}', ['time' => $time($mcpState['until'])]) . '</span>' : ''); ?>
       <?php if ($role === 'admin'): ?>
         <a href="<?= $self ?>?r=mcp" title="<?= $mcpOn ? $t('Assistants can connect to this site. Click for MCP settings.') : $t('Assistants can\'t connect to this site. Click for MCP settings.') ?>"><?= $label ?></a>
@@ -96,6 +96,12 @@ $shell = !empty($user) && empty($flow);
       </ul>
     <?php endif ?></li>
   <?php endforeach ?>
+  <?php // phones: the top bar has no room for the account, so Log out sits at the end of the menu ?>
+  <li class="sep side-account" role="separator"></li>
+  <li class="side-account"><form method="post" action="<?= $self ?>?r=logout">
+    <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
+    <button class="side-logout" type="submit"><?= $t('Log out') ?> <small><?= $e($user) ?></small></button>
+  </form></li>
   </ul>
 </nav>
 <?php endif ?>

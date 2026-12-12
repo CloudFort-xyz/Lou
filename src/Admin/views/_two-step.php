@@ -19,7 +19,7 @@ use Lou\Admin\CopyField;
   <?php if ($totpOn): ?>
     <p><?= $t('After your password, you also type the 6-digit code from your authenticator app. Someone who learns your password still can’t log in.') ?></p>
     <p class="muted"><?= $t('On since {!time}. {n} recovery code left.|On since {!time}. {n} recovery codes left.', ['time' => $time($totpSince), 'n' => $recoveryLeft]) ?></p>
-    <details class="fold-small"><summary><?= $t('Recovery codes or turn it off') ?></summary>
+    <details class="fold fold-small"><summary><?= $t('Recovery codes or turn it off') ?></summary>
       <form method="post" action="<?= $self ?>?r=totp-recovery" class="actions">
         <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
         <input type="password" name="password" autocomplete="current-password" required aria-label="<?= $t('Current password') ?>" placeholder="<?= $t('Current password') ?>">
@@ -41,7 +41,7 @@ use Lou\Admin\CopyField;
       <li><?= $t('Open an authenticator app on your phone, for example Google Authenticator, Microsoft Authenticator or the one in your password manager, and add an account.') ?></li>
       <li><?= $t('Scan this QR code with it:') ?>
         <div class="qr-box"><?= $totpQr /* SVG built by Lou\Support\QrCode from fixed parts and escaped text */ ?></div>
-        <details class="fold-small"><summary><?= $t('Can’t scan it?') ?></summary>
+        <details class="fold fold-small"><summary><?= $t('Can’t scan it?') ?></summary>
           <p><?= $t('Type this key into the app instead (time-based, 6 digits):') ?></p>
           <?= CopyField::value('totp-secret', $totpSecret, $t('Key'), $t('Copy')) ?>
           <p class="muted"><?= $t('On the phone itself, this link opens the app directly:') ?> <a href="<?= $e($totpUri) ?>"><?= $t('Add to authenticator app') ?></a></p>
@@ -63,7 +63,7 @@ use Lou\Admin\CopyField;
       <button class="btn<?= $totpRequired ? ' btn-primary' : '' ?>" type="submit"><?= $t('Set up two-step login') ?></button>
     </form>
   <?php endif ?>
-  <details class="fold-small"><summary><?= $t('Technical details') ?></summary>
+  <details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
     <p class="muted"><?= $t('Standard time-based one-time passwords (TOTP, RFC 6238): HMAC-SHA1, 6 digits, 30-second steps, one step of clock drift allowed, and each code works only once. The key is stored in <code>var/users.json</code>; recovery codes are stored only as SHA-256 hashes. Wrong codes count towards the login limits.') ?></p>
   </details>
 </section>

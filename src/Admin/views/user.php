@@ -84,7 +84,7 @@ $hidden = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '"><input ty
     </tbody>
   </table>
 <?php endif ?>
-<details class="fold-small"><summary><?= $t('Technical details') ?></summary>
+<details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
 <ul class="muted">
   <li><?= $t('Created {!time}', ['time' => $time($record['created'])]) ?></li>
   <li><?= $t('Session version {n}: it goes up when the password changes or on “Sign out everywhere”, and every session started before that ends on its next request.', ['n' => (int) ($record['sv'] ?? 0)]) ?></li>

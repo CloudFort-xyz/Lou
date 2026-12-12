@@ -42,7 +42,7 @@
   <p><button class="btn btn-primary" type="submit"><?= $t('Save custom CSS') ?></button></p>
 </form>
 
-<details class="fold-small"><summary><?= $t('Technical details') ?></summary>
+<details class="fold fold-small"><summary><?= $t('Technical details') ?></summary>
   <ul class="muted">
     <li><?= $t('Stored in <code>site/custom.css</code>, not in the theme. Builds publish it as <code>/custom.css</code> with a version number for caching, and link it right before <code>&lt;/head&gt;</code> on every page, also in previews and the editor.') ?></li>
     <li><?= $t('Only CSS rules: HTML tags such as <code>&lt;style&gt;</code> are refused. The site\'s strict security policy blocks fonts, images and <code>@import</code> from other sites, so upload them to the site and use their <code>/assets/</code> address.') ?></li>

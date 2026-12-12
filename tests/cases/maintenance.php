@@ -166,7 +166,8 @@ test('maintenance: admin page turns it on and off, the top bar shows it, and onl
     [$admin, , $app, $db] = admin_setup();
     $html = ['headers' => ['accept' => 'text/html']];
     $page = $admin->handle(admin_req('GET', 'dashboard', [], $html))->body;
-    contains($page, 'class="topbar-maint hide-sm" href="/_lou/admin.php?r=maintenance"', 'off: the switch in the top bar');
+    contains($page, 'class="topbar-maint" href="/_lou/admin.php?r=maintenance"', 'off: the switch in the top bar');
+    contains($page, '<button class="side-logout" type="submit">Log out', 'phones: Log out at the end of the menu');
     contains($admin->handle(admin_req('POST', 'maintenance', ['for' => '7'], $html))->body, 'Choose how long', 'odd length refused');
     check(!(new Maintenance($app))->isOn(), 'not turned on by an odd length');
     $r = $admin->handle(admin_req('POST', 'maintenance', ['for' => '60', 'message' => ['hu' => 'Fejlesztés miatt zárva.', 'en' => 'The site is down for maintenance for a short while. Please come back a little later.']], $html));
@@ -176,6 +177,8 @@ test('maintenance: admin page turns it on and off, the top bar shows it, and onl
     check($state['messages'] === ['hu' => 'Fejlesztés miatt zárva.'], 'only changed messages are stored: ' . json_encode($state['messages']));
     $page = $admin->handle(admin_req('GET', 'maintenance', [], $html))->body;
     contains($page, 'topbar-maint is-on');
+    contains($page, '<span class="label-long">Maintenance on</span><span class="label-short">Maintenance</span>', 'a short label for phones');
+    contains($page, '<li><a href="/_lou/admin.php?r=settings" aria-current="page"><span>General</span>', 'the menu marks Settings → General');
     contains($page, '/_lou/maintenance.php?pass=', 'site link hands out a pass');
     contains($page, 'Fejlesztés miatt zárva.', 'message shown for editing');
     // changing the message keeps the end time
