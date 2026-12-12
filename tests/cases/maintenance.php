@@ -221,3 +221,18 @@ test('maintenance: on nginx or Caddy the page warns that the server needs the li
     contains($page, 'This site runs on nginx, which doesn’t read <code>.htaccess</code>.');
     contains($page, '<details class="fold fold-small" open>', 'snippets shown');
 });
+
+test('maintenance: under open_basedir /etc/localtime is not looked at, so PHP logs no warning', function () {
+    check(Fs::reachable('/etc/localtime', ''), 'no open_basedir: anything goes');
+    check(!Fs::reachable('/etc/localtime', '/home/acme/www' . PATH_SEPARATOR . '/tmp'), 'outside the allowed folders');
+    check(Fs::reachable('/tmp/x', '/home/acme/www' . PATH_SEPARATOR . '/tmp'), 'inside an allowed folder');
+    check(Fs::reachable(getcwd() . '/x', '.'), '"." is the working folder');
+    // in a child PHP with open_basedir set, the check itself warns about nothing and says no
+    $script = 'require ' . var_export(dirname(__DIR__, 2) . '/src/Support/Fs.php', true) . ';'
+        . 'set_error_handler(function ($n, $m) { echo "WARN:$m"; return true; });'
+        . 'echo Lou\Support\Fs::reachable("/etc/localtime") ? "yes" : "no";'
+        . 'if (Lou\Support\Fs::reachable("/etc/localtime")) { is_link("/etc/localtime"); }';
+    $out = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' -n -d open_basedir=' . escapeshellarg(sys_get_temp_dir() . PATH_SEPARATOR . dirname(__DIR__, 2) . '/src')
+        . ' -r ' . escapeshellarg($script) . ' 2>&1');
+    check($out === 'no', 'child output: ' . $out);
+});

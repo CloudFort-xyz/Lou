@@ -122,6 +122,28 @@ final class Fs
         return $x !== false && $y !== false && $x['ino'] !== 0 && $x['ino'] === $y['ino'] && $x['dev'] === $y['dev'];
     }
 
+    /**
+     * Whether PHP may look at $path under open_basedir (shared hosts often set it), so a check outside the allowed
+     * folders can be skipped instead of logging a warning. $basedir defaults to the ini value; empty allows all.
+     * Mirrors PHP's own rule: each entry is a plain prefix of the path, "." being the working folder.
+     */
+    public static function reachable(string $path, ?string $basedir = null): bool
+    {
+        $basedir ??= (string) ini_get('open_basedir');
+        if ($basedir === '') {
+            return true;
+        }
+        foreach (explode(PATH_SEPARATOR, $basedir) as $dir) {
+            if ($dir === '.') {
+                $dir = (string) getcwd();
+            }
+            if ($dir !== '' && str_starts_with($path, $dir)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static function link(string $from, string $to): bool
     {
         return function_exists('link') && @link($from, $to);

@@ -177,12 +177,13 @@ final class Maintenance
 
     /**
      * $at as %{TIME} shows it: YYYYMMDDHHMMSS in the web server's local time zone. PHP's own default zone can be set
-     * differently in php.ini, so the system zone (TZ, /etc/localtime) is preferred.
+     * differently in php.ini, so the system zone (TZ, /etc/localtime) is preferred. Under open_basedir (common on
+     * shared hosts) /etc is usually off limits, so it isn't looked at there and PHP's zone is used.
      */
     public function serverTime(int $at): string
     {
         $zone = getenv('TZ') ?: '';
-        if ($zone === '' && is_link('/etc/localtime')) {
+        if ($zone === '' && Fs::reachable('/etc/localtime') && is_link('/etc/localtime')) {
             $zone = (string) preg_replace('#^.*/zoneinfo/#', '', (string) readlink('/etc/localtime'));
         }
         try {
