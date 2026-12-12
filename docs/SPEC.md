@@ -1945,9 +1945,12 @@ only, with a badge for problems nobody has marked as seen).
 - **Grouped.** Each problem has a code (`ProblemLog::CODES`), a kind (error,
   warning or assistant) and a plain sentence plus a hint of what to do
   (`ProblemLog::SAY`, `::HINT`, translated). The same code, place, message
-  (without numbers and quoted values) and file:line make one group with a
-  count, first and last time, the Lou version and the latest message and
-  technical details. The page shows the sentence, the hint and how often,
+  (without numbers and quoted values), file:line and, for assistants, the
+  tool make one group with a count, first and last time, the Lou version,
+  the tools it was noted for and the latest message and technical details.
+  A rate limit counts every call of one assistant, so it is grouped by
+  assistant instead of by tool (older per-tool rate-limit groups are folded
+  into it when the log is read). The page shows the sentence, the hint and how often,
   with the details (code, where, stack trace) and a ready report folded
   away. Filters: all, errors and warnings, assistants. "Mark all as seen"
   clears the badge until a new problem (or a seen one) happens again;
