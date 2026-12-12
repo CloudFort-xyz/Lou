@@ -839,7 +839,7 @@ return [
     'Enter a valid email address.' => 'Adj meg egy érvényes e-mail-címet.',
     'Make someone else an administrator before removing the last one.' => 'Előbb tegyél meg valaki mást adminisztrátornak, mielőtt az utolsó adminisztrátort törlöd.',
     // ------------------------------------------------------------------ two-step login
-    'AI assistants are not users: they connect from the AI assistants tab (by signing in, or with a token) and work in their own draft like a contributor, but can also change templates and design files. They never publish.' => 'Az MI-asszisztensek nem felhasználók: az MI-asszisztensek fülön csatlakoznak (bejelentkezéssel vagy tokennel), és egy közreműködőhöz hasonlóan a saját piszkozatukban dolgoznak, de a sablonokat és a dizájnfájlokat is módosíthatják. Sosem tesznek közzé semmit.',
+    'AI assistants are not users: they connect from the AI assistants page (by signing in, or with a token) and work in their own draft like a contributor, but can also change templates and design files. They never publish.' => 'Az MI-asszisztensek nem felhasználók: az MI-asszisztensek oldalon csatlakoznak (bejelentkezéssel vagy tokennel), és egy közreműködőhöz hasonlóan a saját piszkozatukban dolgoznak, de a sablonokat és a dizájnfájlokat is módosíthatják. Sosem tesznek közzé semmit.',
     'Two-step login' => 'Kétlépcsős bejelentkezés',
     'on' => 'be',
     'off' => 'ki',
@@ -868,7 +868,6 @@ return [
     'Protect your account with a second step: after your password, you type a 6-digit code from an app on your phone. Someone who learns your password still can’t log in.' => 'Védd a fiókod egy második lépéssel: a jelszavad után egy, a telefonodon futó alkalmazás 6 jegyű kódját is beírod. Aki megtudja a jelszavad, az sem tud belépni.',
     'Set up two-step login' => 'Kétlépcsős bejelentkezés beállítása',
     'Standard time-based one-time passwords (TOTP, RFC 6238): HMAC-SHA1, 6 digits, 30-second steps, one step of clock drift allowed, and each code works only once. The key is stored in <code>var/users.json</code>; recovery codes are stored only as SHA-256 hashes. Wrong codes count towards the login limits.' => 'Szabványos időalapú egyszer használatos jelszavak (TOTP, RFC 6238): HMAC-SHA1, 6 jegy, 30 másodperces lépések, egy lépésnyi óraeltérés megengedett, és minden kód csak egyszer használható. A kulcs a <code>var/users.json</code> fájlban van, a helyreállító kódokat csak SHA-256 hash-ként tároljuk. A hibás kódok beleszámítanak a bejelentkezési korlátokba.',
-    'People' => 'Személyek',
     'AI assistants' => 'MI-asszisztensek',
     'Open your authenticator app and type the 6-digit code it shows for this site.' => 'Nyisd meg a hitelesítő alkalmazásod, és írd be az ehhez az oldalhoz tartozó 6 jegyű kódot.',
     'Code' => 'Kód',
@@ -2384,4 +2383,5 @@ return [
     'Drop the file here, or choose it.' => 'Húzd ide a fájlt, vagy válaszd ki.',
     'Choose file' => 'Fájl kiválasztása',
     'Before you paste' => 'Beillesztés előtt',
+    'Page options' => 'Oldal lehetőségei',
 ];

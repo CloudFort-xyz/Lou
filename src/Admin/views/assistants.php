@@ -23,8 +23,7 @@ $enableToo = static function (string $id) use ($e, $t, $mcpOff, $mcpLocked): str
 };
 $instructions = 'You edit a website through the Lou tools. Always call describe_site first and follow its rules. Build a preview, share the preview link, and only submit for review when the user is happy with it.';
 ?>
-<h1><?= $t('Users') ?></h1>
-<?php require __DIR__ . '/_users-tabs.php' ?>
+<h1><?= $t('AI assistants') ?></h1>
 <p class="lead"><?= $t('Let an AI assistant such as Claude or ChatGPT change your site\'s layout, design, menus and content. Nothing it does goes live by itself: its changes wait for you on the {!review} page.', ['review' => '<a href="' . $self . '?r=review">' . $t('Review') . '</a>']) ?></p>
 
 <?php if ($mcpLocked): ?>
