@@ -23,7 +23,7 @@ $canSelect = $folder !== ':theme';
   <h1><?= $t('Media') ?></h1>
   <span class="muted"><?= $t('{n} file|{n} files', ['n' => $uploadCount]) ?></span>
 </div>
-<p class="muted media-intro"><?= $t('Images and files for your pages. New uploads, replacements and deletions go to your draft, and reach the site when they are published on the Review page.') ?></p>
+<p class="lead muted media-intro"><?= $t('Images and files for your pages. New uploads, replacements and deletions go to your draft, and reach the site when they are published on the Review page.') ?></p>
 
 <form method="post" action="<?= $self ?>?r=media-upload" enctype="multipart/form-data" class="media-drop" data-media-upload>
   <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
@@ -57,7 +57,7 @@ $canSelect = $folder !== ':theme';
         <li class="media-theme"><a href="<?= $link(['folder' => ':theme', 'type' => '']) ?>"<?= $folder === ':theme' ? ' aria-current="page"' : '' ?>><span><?= $t('Theme images') ?></span> <span class="count-muted"><?= $themeCount ?></span></a></li>
         <?php endif ?>
       </ul>
-      <details class="media-new-folder">
+      <details class="fold fold-small media-new-folder">
         <summary><?= $t('New folder') ?></summary>
         <form method="post" action="<?= $self ?>?r=media-folder">
           <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">

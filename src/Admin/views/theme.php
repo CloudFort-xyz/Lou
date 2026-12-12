@@ -76,7 +76,7 @@
   <p><?= $t('<strong>Design only:</strong> the site\'s templates, styles, scripts and design images are updated from the zip. Page texts, menus, settings and uploaded photos on this server are never changed, even if the zip contains them. Nothing goes live until you have checked a preview and published it.') ?> <?= $t('The zip is also kept under Themes.') ?></p>
   <form method="post" action="<?= $self ?>?r=design-upload" enctype="multipart/form-data" class="stack">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <label><?= $t('Site zip') ?> <input type="file" name="site" accept=".zip" required></label>
+    <?= Lou\Admin\FileDrop::html($t('Site zip'), $t('Drop the file here, or choose it.'), $t('Choose file'), ['name' => 'site', 'accept' => '.zip', 'required' => true]) ?>
     <label class="check"><input type="checkbox" name="review" value="1" checked> <?= $t('Send it to Review right away, with a preview') ?></label>
     <p><button class="btn btn-primary" type="submit"><?= $t('Upload the design') ?></button></p>
   </form>

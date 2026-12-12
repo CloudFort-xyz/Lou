@@ -9,7 +9,7 @@ $share = $quota > 0 ? min(100, (int) round($used * 100 / $quota)) : 100;
 $forever = $settings['keep_days'] === 0;
 ?>
 <div class="page-head"><h1><?= $t('Form uploads') ?></h1></div>
-<p class="muted"><?= $t('Files visitors attach to forms. They are kept outside the website, and editors download them on each submission’s page.') ?></p>
+<p class="lead muted"><?= $t('Files visitors attach to forms. They are kept outside the website, and editors download them on each submission’s page.') ?></p>
 
 <div class="widget">
   <p><strong><?= $t('{used} of {quota} used', ['used' => Names::size($used), 'quota' => Names::size($quota)]) ?></strong> <small class="muted"><?= $t('{n} file|{n} files', ['n' => $count]) ?></small></p>

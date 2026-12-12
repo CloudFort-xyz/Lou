@@ -27,7 +27,7 @@ $target = static function (array $r) use ($e, $statusName): string {
   <p><?= $t('Bring in redirects from a spreadsheet, for example the addresses of an earlier website. You see what would change before anything is saved.') ?></p>
   <form method="post" action="<?= $self ?>?r=redirects-import" enctype="multipart/form-data" class="stack">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-    <label><?= $t('Spreadsheet (.xlsx or .csv)') ?> <input type="file" name="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required></label>
+    <?= Lou\Admin\FileDrop::html($t('Spreadsheet (.xlsx or .csv)'), $t('Drop the file here, or choose it.'), $t('Choose file'), ['name' => 'file', 'accept' => '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'required' => true]) ?>
     <fieldset class="plain"><legend><?= $t('What to do with the current redirects') ?></legend>
       <ul class="choices">
         <li><label class="choice"><input type="radio" name="mode" value="merge" checked> <span><strong><?= $t('Add to them') ?></strong><br><small class="muted"><?= $t('New addresses are added, addresses already in the list get the file’s target, everything else stays.') ?></small></span></label></li>

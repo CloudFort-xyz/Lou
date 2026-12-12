@@ -1,5 +1,5 @@
 <h1><?= $t('Subscribers') ?></h1>
-<?php if (!$rows): ?><p class="muted"><?= $t('No newsletter sign-ups synced to a provider yet.') ?></p><?php else: ?>
+<?php if (!$rows): ?><div class="empty"><p class="muted"><?= $t('No newsletter sign-ups synced to a provider yet.') ?></p></div><?php else: ?>
 <table class="table list">
   <thead><tr><th><?= $t('Email') ?></th><th><?= $t('Name') ?></th><th><?= $t('Provider') ?></th><th><?= $t('Status') ?></th><th><?= $t('Updated') ?></th></tr></thead>
   <tbody>

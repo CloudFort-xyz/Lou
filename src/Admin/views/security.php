@@ -205,7 +205,7 @@ $cspBadge = match ($cspMode) {
     <label class="check"><input type="checkbox" name="require_2fa" value="1"<?= $require2fa ? ' checked' : '' ?>> <?= $t('Require two-step login for everyone') ?></label>
     <p class="muted"><?= $t('People who haven’t set it up are asked to do so the next time they open the admin, and can’t do anything else until they have. Turn it on for yourself first, on your Profile page.') ?></p>
     <p class="muted"><?= $t('Who has it turned on, and resetting it for a lost phone, are on the Users page.') ?> <a href="<?= $self ?>?r=users"><?= $t('Users') ?></a></p>
-    <p><button class="btn" type="submit"><?= $t('Save') ?></button></p>
+    <p><button class="btn btn-primary" type="submit"><?= $t('Save') ?></button></p>
   </form>
 <?= FoldCard::close() ?>
 
@@ -238,7 +238,7 @@ $cspBadge = match ($cspMode) {
   <form method="post" action="<?= $self ?>?r=security-permissions" class="stack">
     <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
     <?php foreach ($features as $f => [$label, $example]): $mode = $permissions->mode($f) ?>
-      <fieldset class="stack perm-feature">
+      <fieldset class="stack plain perm-feature">
         <legend><strong><?= $label ?></strong> <small class="muted"><?= $example ?></small></legend>
         <label class="check"><input type="radio" name="mode[<?= $e($f) ?>]" value="off"<?= $mode === PermissionsPolicy::OFF ? ' checked' : '' ?>> <?= $t('Off (recommended)') ?></label>
         <label class="check"><input type="radio" name="mode[<?= $e($f) ?>]" value="self"<?= $mode === PermissionsPolicy::SELF ? ' checked' : '' ?>> <?= $t('This site only') ?></label>

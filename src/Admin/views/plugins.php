@@ -22,7 +22,7 @@ $csrfField = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
   <?php if (!$rows): ?>
     <p class="muted"><?= $t('No plugins are installed.') ?></p>
   <?php else: ?>
-  <table class="table list table-stack">
+  <table class="table list table-stack plugins-table">
     <thead><tr><th><?= $t('Plugin') ?></th><th><?= $t('Status') ?></th><th><span class="sr"><?= $t('Actions') ?></span></th></tr></thead>
     <tbody>
     <?php foreach ($rows as $id => $row): $m = $row['m']; ?>
@@ -101,7 +101,7 @@ $csrfField = '<input type="hidden" name="_csrf" value="' . $e($csrf) . '">';
   <details class="fold fold-small"><summary><?= $t('Upload a plugin zip instead') ?></summary>
     <form method="post" action="<?= $self ?>?r=plugin-upload" enctype="multipart/form-data" class="stack"><?= $csrfField ?>
       <p><?= $t('For a server that can\'t reach GitHub, or a plugin you already have as a zip.') ?></p>
-      <label><?= $t('Plugin zip') ?> <input type="file" name="plugin" accept=".zip" required></label>
+      <?= Lou\Admin\FileDrop::html($t('Plugin zip'), $t('Drop the file here, or choose it.'), $t('Choose file'), ['name' => 'plugin', 'accept' => '.zip', 'required' => true]) ?>
       <?php if ($localAllowed): ?>
         <p class="muted"><small><?= $t('For a plugin not made by Lou, type your password again. It runs code on the server, so only install plugins you trust.') ?></small></p>
         <label><?= $t('Your password') ?> <input type="password" name="password" autocomplete="current-password"></label>

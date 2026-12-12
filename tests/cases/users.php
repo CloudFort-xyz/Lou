@@ -453,12 +453,11 @@ test('totp: admins can require it for everyone (after turning it on themselves) 
     contains($list, '<span class="badge">on</span>');
 });
 
-test('users: assistants live under Users as a tab', function () {
+test('users: assistants live under Users as a sub-page', function () {
     [$admin] = admin_setup();
     $page = $admin->handle(admin_req('GET', 'assistants', [], HTML))->body;
-    contains($page, '<nav class="tabs"');
     check(!str_contains($page, '?r=assistants"><svg') && !str_contains($page, '?r=assistants" aria-current="page"><svg'), 'no separate Assistants menu item');
-    check((bool) preg_match('#<li class="has-sub open"><a href="[^"]*\?r=users"><svg#', $page), 'the Users section is open on the assistants tab');
+    check((bool) preg_match('#<li class="has-sub open"><a href="[^"]*\?r=users"><svg#', $page), 'the Users section is open on the assistants page');
     contains($page, '?r=assistants" aria-current="page"><span>AI assistants</span>', 'its AI assistants sub-page is the current one');
     contains($admin->handle(admin_req('GET', 'users', [], HTML))->body, 'Manage assistants');
 });

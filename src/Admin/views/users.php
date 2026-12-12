@@ -5,7 +5,6 @@
 /** @var callable $time */
 ?>
 <h1><?= $t('Users') ?></h1>
-<?php require __DIR__ . '/_users-tabs.php' ?>
 <p class="lead"><?= $t('The people who can sign in to this admin. Give everyone their own login, so you can see who changed what and remove one person without affecting the others.') ?></p>
 
 <?php require __DIR__ . '/_new-link.php' ?>

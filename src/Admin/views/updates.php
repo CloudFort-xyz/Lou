@@ -53,7 +53,7 @@
     <p class="muted"><?= $t('For servers that can\'t reach GitHub: download <code>lou-&lt;version&gt;.zip</code> from the {!releases} and upload it here (up to {max}). Unpacking the zip over the install with FTP works too, then rebuild here.', ['max' => $maxUpload, 'releases' => '<a href="' . $e($releases) . '" target="_blank" rel="noopener">' . $t('releases page') . '</a>']) ?></p>
     <form method="post" action="<?= $self ?>?r=update-upload" enctype="multipart/form-data" class="stack">
       <input type="hidden" name="_csrf" value="<?= $e($csrf) ?>">
-      <label><?= $t('Release zip') ?> <input type="file" name="release" accept=".zip" required></label>
+      <?= Lou\Admin\FileDrop::html($t('Release zip'), $t('Drop the file here, or choose it.'), $t('Choose file'), ['name' => 'release', 'accept' => '.zip', 'required' => true]) ?>
       <label class="check"><input type="checkbox" name="allow_older" value="1"> <?= $t('Allow an older version (going back after a bad update)') ?></label>
       <?php if ($unsignedAllowed): ?><p class="muted"><?= $t('Unsigned zips (test builds) are allowed on this install by <code>.env.php</code>. You’ll see a security warning and confirm before one is installed.') ?></p><?php endif ?>
       <p><button class="btn" type="submit"<?= $jobWaiting ? ' disabled aria-describedby="update-job"' : '' ?>><?= $t('Upload and update') ?></button></p>

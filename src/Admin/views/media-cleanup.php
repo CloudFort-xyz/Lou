@@ -5,7 +5,7 @@
 $m = require __DIR__ . '/_media.php';
 ?>
 <div class="page-head"><h1><?= $t('Clean up unused files') ?></h1></div>
-<p class="muted media-intro"><?= $t('No page, entry, site detail, setting or theme file mentions these uploads. Untick the ones you want to keep.') ?></p>
+<p class="lead muted media-intro"><?= $t('No page, entry, site detail, setting or theme file mentions these uploads. Untick the ones you want to keep.') ?></p>
 
 <?php if ($items === []): ?>
   <div class="empty media-empty">

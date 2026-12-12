@@ -124,6 +124,32 @@
     });
   });
 
+  // File pickers that look like the Media upload box (Lou\Admin\FileDrop): a file can be dropped on the box,
+  // and the box shows the chosen file's name instead of its hint.
+  document.querySelectorAll('[data-file-drop]').forEach(function (box) {
+    var input = box.querySelector('input[type=file]');
+    var name = box.querySelector('[data-file-name]');
+    var hint = name.innerHTML;
+    input.addEventListener('change', function () {
+      var files = Array.prototype.map.call(input.files, function (f) { return f.name; });
+      name.textContent = files.join(', ');
+      if (!files.length) name.innerHTML = hint;
+      box.classList.toggle('has-file', files.length > 0);
+    });
+    ['dragenter', 'dragover'].forEach(function (ev) {
+      box.addEventListener(ev, function (e) { e.preventDefault(); box.classList.add('is-over'); });
+    });
+    ['dragleave', 'drop'].forEach(function (ev) {
+      box.addEventListener(ev, function (e) { if (ev === 'drop' || !box.contains(e.relatedTarget)) box.classList.remove('is-over'); });
+    });
+    box.addEventListener('drop', function (e) {
+      e.preventDefault();
+      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+      input.files = e.dataTransfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+
   // Buttons only needed without JavaScript (Upload, Filter): the forms below send themselves.
   document.querySelectorAll('[data-js-hide]').forEach(function (b) { b.hidden = true; });
   // Filter forms that apply as soon as a choice changes (and the search on Enter)

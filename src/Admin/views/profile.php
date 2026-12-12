@@ -99,6 +99,6 @@ $sampleAt = (new DateTimeImmutable('@' . $sample))->setTimezone(new DateTimeZone
       <label><?= $t('New password again') ?> <input type="password" name="new_password2" autocomplete="new-password" minlength="10" required></label>
     </div>
     <p class="muted"><?= $t('At least 10 characters. A few random words are easy to remember and hard to guess.') ?></p>
-    <p><button class="btn" type="submit"><?= $t('Change password') ?></button></p>
+    <p><button class="btn btn-primary" type="submit"><?= $t('Change password') ?></button></p>
   </form>
 </section>

@@ -1,8 +1,8 @@
 <?php /** @var Lou\Content\Page $page */ ?>
 <div class="editor" data-page="<?= $e($page->id) ?>" data-lang="<?= $e($page->lang) ?>" data-can-slug="<?= $canSlug ? '1' : '' ?>" data-assets="<?= $e($assets) ?>" data-seo="<?= $e(json_encode($seo, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) ?>">
   <aside class="panel">
-    <p><a href="<?= $self ?>?r=pages">← <?= $t('Pages') ?></a></p>
-    <div class="langs">
+    <p class="panel-back"><a href="<?= $self ?>?r=pages">← <?= $t('Pages') ?></a></p>
+    <?php ob_start() ?>
       <?php foreach ($site->languages() as $l): ?>
         <?php if ($site->page($page->id, $l)): ?>
           <a href="<?= $self ?>?r=edit&amp;page=<?= $e($page->id) ?>&amp;lang=<?= $e($l) ?>"<?= $l === $page->lang ? ' aria-current="page"' : '' ?>><?= $e(strtoupper($l)) ?></a>
@@ -10,13 +10,17 @@
           <span class="muted" title="<?= $t('No translation') ?>"><?= $e(strtoupper($l)) ?></span>
         <?php endif ?>
       <?php endforeach ?>
-    </div>
+    <?php $langLinks = ob_get_clean() ?>
+    <div class="langs"><?= $langLinks ?></div>
     <?php require __DIR__ . '/_presence.php' ?>
     <div class="draft-bar">
       <div class="row undo-row">
+        <a class="bar-only bar-back" href="<?= $self ?>?r=pages" aria-label="<?= $t('Pages') ?>" title="<?= $t('Pages') ?>">←</a>
+        <span class="bar-only langs"><?= $langLinks ?></span>
         <button class="btn" type="button" id="undo"<?= $history['undo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['undo'] ?? '') ?>" aria-label="<?= $t('Undo') ?>" title="<?= $t('Undo') ?>">↶</button>
         <button class="btn" type="button" id="redo"<?= $history['redo'] === null ? ' disabled' : '' ?> data-label="<?= $e($history['redo'] ?? '') ?>" aria-label="<?= $t('Redo') ?>" title="<?= $t('Redo') ?>">↷</button>
         <a class="btn btn-primary" href="<?= $self ?>?r=review" title="<?= $t('Review and submit') ?>"><?= $t('Review') ?></a>
+        <button class="btn bar-only" type="button" id="panel-toggle" aria-expanded="false" aria-label="<?= $t('Page options') ?>" title="<?= $t('Page options') ?>">☰</button>
       </div>
       <p id="status" class="muted" role="status" aria-live="polite"><?= !empty($flash) ? $e($flash) : ($drafted ? $t('Your changes are saved in your draft. Nobody else sees them until you submit.') : $t('No changes yet. Edits are saved to your own draft.')) ?></p>
     </div>

@@ -25,6 +25,14 @@
     status.className = error ? 'alert alert-error' : 'muted';
   }
 
+  // Phones: ☰ in the slim top bar opens the other panels as a sheet (admin.css), and closes it again.
+  var panel = editor.querySelector('.panel'), panelToggle = document.getElementById('panel-toggle');
+  if (panelToggle) panelToggle.addEventListener('click', function () {
+    var open = panel.classList.toggle('sheet-open');
+    panelToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) panel.scrollTop = 0;
+  });
+
   // undo / redo (server side, per page; see EditHistory.php)
   var undoBtn = document.getElementById('undo');
   var redoBtn = document.getElementById('redo');

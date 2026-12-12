@@ -5,7 +5,7 @@
 $kb = static fn (int $bytes): string => $bytes >= 1048576 ? number_format($bytes / 1048576, 1) . ' MB' : number_format(max(1, (int) round($bytes / 1024))) . ' KB';
 ?>
 <div class="page-head"><h1><?= $t('Clean up backups') ?></h1></div>
-<p class="muted"><?= $t('Free up space by deleting old backups. Choose which ones, check the list, untick any you want to keep, then delete.') ?></p>
+<p class="lead muted"><?= $t('Free up space by deleting old backups. Choose which ones, check the list, untick any you want to keep, then delete.') ?></p>
 
 <?php if ($all === []): ?>
   <p class="muted"><?= $t('There are no backups yet. Nothing to clean up.') ?></p>
