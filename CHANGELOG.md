@@ -11,6 +11,8 @@ text of its GitHub release (`php lou release-notes --version=X`).
   update: Dashboard → At a glance and Updates → Rebuild the live site both have the button. It builds every page
   again from what is published (nothing new goes live) with the usual progress bar. Right after an update,
   Updates shows the "Rebuild now" prompt at the top. `php lou build` does the same from the command line.
+- **Search box placeholder.** Set `search.placeholder` in `site/content/strings/<lang>.json` (for example
+  "Search") and the site search box shows it while empty. There is none unless the site sets it.
 
 ### Changed
 

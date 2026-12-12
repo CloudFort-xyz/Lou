@@ -450,18 +450,21 @@ final class View
     /**
      * The site search box (SPEC 6.4): a form with a combobox that search.js fills with results as the visitor types.
      * Nothing is downloaded until the box is used. With a page that uses the "search" template, Enter opens it with
-     * all results; without one, Enter opens the highlighted (or first) result. Texts: search.* strings.
+     * all results; without one, Enter opens the highlighted (or first) result. Texts: search.* strings. A placeholder
+     * only when the site sets search.placeholder (Lou has no default for it).
      */
     public function search(): string
     {
         $this->needsSearchJs = true;
         $s = SearchIndex::strings($this->site, $this->page->lang);
         $id = 'search-' . ++$this->searchBoxes;
+        $placeholder = $this->site->string($this->page->lang, 'search.placeholder') ?? ''; // none unless the site sets one
         $results = $this->searchPageUrl();
         return '<form class="search" role="search" method="get"' . ($results !== '' ? ' action="' . Html::escape($results) . '"' : '')
             . $this->searchData() . ">\n"
             . '  <label class="search__label" for="' . $id . '">' . Html::escape($s['label']) . "</label>\n"
             . '  <input class="search__input" id="' . $id . '" name="q" type="search" autocomplete="off" spellcheck="false"'
+            . ($placeholder !== '' ? ' placeholder="' . Html::escape($placeholder) . '"' : '')
             . ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="' . $id . "-list\">\n"
             . '  <button class="search__submit" type="submit">' . Html::escape($s['submit']) . "</button>\n"
             . '  <ul class="search__list" id="' . $id . '-list" role="listbox" aria-label="' . Html::escape($s['label']) . "\" hidden></ul>\n"

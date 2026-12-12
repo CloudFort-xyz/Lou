@@ -191,6 +191,21 @@ test('search: texts come from the site strings, else Lou\'s defaults', function 
     contains((string) file_get_contents("$root/public/en/index.html"), '>Find &lt;it&gt;</label>', 'texts are escaped');
 });
 
+test('search: a placeholder only when the site sets search.placeholder', function () {
+    $root = install();
+    (new Builder(new App($root)))->build();
+    check((bool) preg_match('/<input class="search__input"[^>]*>/', (string) file_get_contents("$root/public/en/index.html"), $m), 'has a box');
+    check(!str_contains($m[0], 'placeholder='), 'none by default');
+    editJson("$root/site/content/strings/en.json", function ($d) {
+        $d['search.placeholder'] = 'Search "here"';
+        return $d;
+    });
+    (new Builder(new App($root)))->build();
+    $html = (string) file_get_contents("$root/public/en/index.html");
+    contains($html, ' placeholder="Search &quot;here&quot;"', 'set and escaped');
+    check(!str_contains($html, 'data-placeholder'), 'not passed to search.js');
+});
+
 test('search: the editor can leave a page out of the search', function () {
     $root = install();
     $store = new ContentStore(new App($root));
